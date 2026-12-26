@@ -396,7 +396,7 @@ func _build_splash_ui() -> void:
 	card.add_child(vb)
 
 	var sponsor := Label.new()
-	sponsor.text = "The game sponsored and developed by Blackswan Team\nwww.blackswanofficial.xyz  •  Native Godot 4 3D Engine (v8.3 ULTIMATE)"
+	sponsor.text = "The game sponsored and developed by Blackswan Team\nwww.blackswanofficial.xyz  •  Native Godot 4 3D Engine (v8.4 ULTIMATE)"
 	sponsor.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sponsor.add_theme_font_size_override("font_size", 16)
 	sponsor.add_theme_color_override("font_color", Color(0.92, 0.96, 1.0))
@@ -1257,28 +1257,29 @@ func _open_settings_modal() -> void:
 # AUTOMATED VISUAL VERIFICATION SCREENSHOT CAPTURE (--screenshot-mode)
 # ==============================================================================
 func _run_screenshot_capture() -> void:
-	# Shot 1: Starting Grid on Level 1 Curved Coastal Track + Top-Right Minimap + Realistic Grey Asphalt
+	# Shot 1: Clean 2x5 Motorsport Starting Grid (260m straight, white grid boxes, Start Lights Gantry, Scrolling GPS Radar!)
 	splash_panel.visible = false
 	menu_root.visible = false
 	GameData.current_level = 1
 	_start_selected_race()
 	for i in range(6):
 		await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.3-suhaila-countdown.png")
-	print("SAVED_SHOT: countdown")
+	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.4-suhaila-grid-start.png")
+	print("SAVED_SHOT: grid-start")
 
-	# Shot 2: Sweeping Left/Right Coastal Curve on Level 1 + Top-Right Minimap with Live Player & Opponent Dots!
+	# Shot 2: Smooth Realistic Coastal Highway Bend (Level 1 at z=-680m) + Scrolling GPS Radar showing upcoming curve!
 	race_ctrl.skip_countdown_now()
-	race_ctrl.player_z = -310.0
-	race_ctrl.prev_player_z = -310.0
+	race_ctrl.player_z = -680.0
+	race_ctrl.prev_player_z = -680.0
+	race_ctrl.player_lane_x = 0.0
 	for i in range(race_ctrl.rivals.size()):
-		race_ctrl.rivals[i].z = -330.0 - float(i) * 18.0
+		race_ctrl.rivals[i].z = -705.0 - float(i) * 22.0
 	for i in range(8):
 		await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.3-suhaila-curve-left.png")
-	print("SAVED_SHOT: curve-left")
+	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.4-suhaila-smooth-turn.png")
+	print("SAVED_SHOT: smooth-turn")
 
-	# Shot 3: Different Curved Track (Level 2 Canyon S-Curves) + Weapon Active + Top-Right Minimap!
+	# Shot 3: Level 2 Sunset Canyon Highway Smooth Curve + Mounted 3D Turret + Scrolling GPS Radar!
 	GameData.current_level = 2
 	_start_selected_race()
 	race_ctrl.skip_countdown_now()
@@ -1286,17 +1287,18 @@ func _run_screenshot_capture() -> void:
 		if str(pk.weapon.effect) == "rocket":
 			race_ctrl._equip_weapon(pk.weapon)
 			break
-	race_ctrl.player_z = -460.0
-	race_ctrl.prev_player_z = -460.0
+	race_ctrl.player_z = -740.0
+	race_ctrl.prev_player_z = -740.0
+	race_ctrl.player_lane_x = 0.0
 	for i in range(race_ctrl.rivals.size()):
-		race_ctrl.rivals[i].z = -478.0 - float(i) * 16.0
+		race_ctrl.rivals[i].z = -765.0 - float(i) * 20.0
 	race_ctrl.weapon_cd = 0.0
 	race_ctrl._last_fire_ms = -1000
 	race_ctrl.trigger_fire_action()
 	for i in range(8):
 		await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.3-suhaila-curve-action.png")
-	print("SAVED_SHOT: curve-action")
+	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.4-suhaila-canyon-action.png")
+	print("SAVED_SHOT: canyon-action")
 
 	get_tree().quit(0)
 
@@ -1367,9 +1369,17 @@ func _run_automated_weapon_test() -> void:
 	assert(int(l1.curve_style) != int(l2.curve_style), "FAIL: Levels 1 and 2 must have different curve styles!")
 	var max_lat := 0.0
 	for sz in range(1, 40):
-		max_lat = maxf(max_lat, absf(WorldBuilder.get_road_x(-float(sz) * 150.0, float(l1.curve_seed), float(l1.curve_amp), int(l1.curve_style))))
+		max_lat = maxf(max_lat, absf(WorldBuilder.get_road_x(-float(sz) * 200.0, float(l1.curve_seed), float(l1.curve_amp), int(l1.curve_style))))
 	assert(max_lat > 45.0, "FAIL: Curved track lateral deflection too small!")
 	assert(minimap_ctrl != null and minimap_ctrl.visible and minimap_ctrl.mouse_filter == Control.MOUSE_FILTER_IGNORE, "FAIL: Top-Right Minimap missing or blocks touch!")
 	print("TEST_PASS: Curved Tracks (L1=%s max_lat=%.1fm, L2=%s, L15=%s) & Top-Right Minimap Verified!" % [str(l1.curve_style_name), max_lat, str(l2.curve_style_name), str(l15.curve_style_name)])
-	print("ALL_V83_AUTOMATED_TESTS_PASSED!")
+	# 6) Verify 260m Dead-Straight Starting Grid + Real Downloaded Professional OGG Audio Streams!
+	assert(absf(WorldBuilder.get_road_x(-120.0, float(l1.curve_seed), float(l1.curve_amp), int(l1.curve_style))) < 0.01, "FAIL: First 260m must be straight for clean Starting Grid!")
+	assert(AudioManager.bgm_player != null and AudioManager.bgm_player.stream != null and AudioManager.bgm_player.stream.get_length() > 10.0, "FAIL: Menu BGM OGG missing!")
+	assert(AudioManager.bgm_player.playing == true, "FAIL: Menu BGM must be actively playing!")
+	assert(AudioManager.sfx_streams.size() >= 20, "FAIL: Expected >=20 real professional OGG SFX streams!")
+	for k in ["engine_v12", "explosion", "rocket_launch", "countdown_beep", "victory_fanfare", "police_siren", "heli_rotor"]:
+		assert(AudioManager.sfx_streams.has(k) and AudioManager.sfx_streams[k].get_length() > 0.1, "FAIL: Missing real OGG SFX: " + k)
+	print("TEST_PASS: 260m Clean Starting Grid + All %d Real Professional OGG Audio Streams & Audible BGM (%.1fs, playing=true) Verified!" % [AudioManager.sfx_streams.size(), AudioManager.bgm_player.stream.get_length()])
+	print("ALL_V84_AUTOMATED_TESTS_PASSED!")
 	get_tree().quit(0)

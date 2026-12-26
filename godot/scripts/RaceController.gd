@@ -87,7 +87,7 @@ func start_race(lvl: int, env_node: WorldEnvironment, sun_node: DirectionalLight
 	player_hp = clampf(100.0 - float(st.damage) * 0.65, 25.0, 100.0)
 	player_z = -4.0
 	prev_player_z = -4.0
-	player_lane_x = 0.0
+	player_lane_x = -3.8
 	player_y = 0.0
 	player_speed = 0.0
 	countdown_active = true
@@ -158,10 +158,11 @@ func _spawn_rivals() -> void:
 		var col: Array = rival_colors[i % rival_colors.size()]
 		var c := CarBuilder.build_fast_ai_car(col[0], col[1], false, 1.0)
 		track_root.add_child(c)
-		var grid_row := int(i / 3)
-		var grid_col := i % 3
-		var lane := (-5.2 + float(grid_col) * 5.2) + (0.6 if grid_row % 2 == 1 else -0.6)
-		var start_z := -11.5 - float(grid_row) * 8.5 - float(grid_col) * 1.4
+		var slot := i + 1 # slot 0 is Player (Row 5 Left); slots 1..9 fill the exact 2x5 F1/GT grid ahead!
+		var grid_row := int(slot / 2)
+		var grid_col := slot % 2
+		var lane := -3.8 if grid_col == 0 else 3.8
+		var start_z := -4.0 - float(grid_row) * 10.0
 		var r_name: String = GameData.mp_players[i] if (GameData.multiplayer_mode and i < GameData.mp_players.size()) else names[i]
 		var tag := Label3D.new()
 		tag.text = r_name
@@ -267,7 +268,7 @@ func _spawn_weapon_pickups() -> void:
 	var tex_cache: Dictionary = {}
 	for i in range(count):
 		var w: Dictionary = pool[i % pool.size()]
-		var z := -95.0 - float(i) * ((track_len - 220.0) / float(maxi(1, count - 1)))
+		var z := -150.0 - float(i) * ((track_len - 220.0) / float(maxi(1, count - 1)))
 		var lane := 0.0 if i == 0 else (-5.8 + float((i * 3) % 5) * 2.9)
 		var rx := WorldBuilder.get_road_x(z, float(level_cfg.curve_seed), float(level_cfg.curve_amp), int(level_cfg.get("curve_style", 0)))
 
@@ -542,10 +543,10 @@ func _process(delta: float) -> void:
 		_update_player_transform(delta)
 		_update_rivals_grid_positions()
 		# Slight dramatic grid pan so player sees all 9 sleek rival supercars lined up ahead!
+		AudioManager.update_loop("engine_v12", true, -11.0, 0.72 + sin(countdown_t * 6.0) * 0.04)
 		if camera != null and player_car != null:
-			var sway := sin(countdown_t * 1.15) * 1.1
-			camera.global_position = camera.global_position.lerp(player_car.global_position + Vector3(sway, 3.55, 8.6), clampf(delta * 6.0, 0.0, 1.0))
-			camera.look_at(player_car.global_position + Vector3(0.0, 1.3, -18.0), Vector3.UP)
+			camera.global_position = camera.global_position.lerp(Vector3(0.0, 3.85, 5.2), clampf(delta * 8.0, 0.0, 1.0))
+			camera.look_at(Vector3(0.0, 1.4, -26.0), Vector3.UP)
 		emit_signal("hud_updated", {
 			"kmh": 0, "pos": _compute_player_position(), "total": rivals.size() + 1,
 			"level": int(level_cfg.level), "biome": str(level_cfg.biome.name),
@@ -608,7 +609,8 @@ func _process(delta: float) -> void:
 	if throttle < -0.2:
 		player_speed = lerpf(player_speed, 22.0, delta * 3.0)
 	else:
-		player_speed = lerpf(player_speed, target_spd, delta * (2.6 if boost_timer > 0.0 else 1.4))
+		var accel_rate := 2.6 if boost_timer > 0.0 else (0.85 if race_time < 3.5 else 1.35)
+		player_speed = lerpf(player_speed, target_spd, clampf(delta * accel_rate, 0.0, 1.0))
 
 	player_z -= player_speed * delta
 	var steer_spd := 24.0 * GameData.get_steer_multiplier()
@@ -681,9 +683,9 @@ func _update_player_transform(delta: float) -> void:
 	var smoke: CPUParticles3D = player_car.get_node_or_null("Visual/DamageSmoke")
 	var fire: CPUParticles3D = player_car.get_node_or_null("Visual/DamageFire")
 	if smoke:
-		smoke.emitting = (player_hp < 68.0)
+		smoke.emitting = (not countdown_active and player_hp < 68.0)
 	if fire:
-		fire.emitting = (player_hp < 45.0)
+		fire.emitting = (not countdown_active and player_hp < 45.0)
 
 	# Smooth chase camera with FOV kick & shake
 	if camera != null:
@@ -722,7 +724,8 @@ func _update_rivals(delta: float) -> void:
 		elif dz_to_p < -220.0:
 			spd *= 0.88
 
-		r.cur_speed = lerpf(float(r.get("cur_speed", 0.0)), spd, clampf(delta * 1.85, 0.0, 1.0))
+		var r_accel := 0.82 if race_time < 3.5 else 1.45
+		r.cur_speed = lerpf(float(r.get("cur_speed", 0.0)), spd, clampf(delta * r_accel, 0.0, 1.0))
 		r.z -= float(r.cur_speed) * delta
 		var rx := WorldBuilder.get_road_x(float(r.z), float(level_cfg.curve_seed), float(level_cfg.curve_amp), int(level_cfg.get("curve_style", 0)))
 		var ryaw := WorldBuilder.get_road_heading(float(r.z), float(level_cfg.curve_seed), float(level_cfg.curve_amp), int(level_cfg.get("curve_style", 0)))
@@ -1079,16 +1082,16 @@ func _step_countdown(delta: float) -> void:
 		_countdown_step = step
 		match step:
 			0:
-				AudioManager.play_sfx("ui_click", 1.0, 0.78)
+				AudioManager.play_sfx("countdown_beep", -2.0, 0.88)
 				emit_signal("countdown_updated", "3", Color(1.0, 0.22, 0.20), true)
 			1:
-				AudioManager.play_sfx("ui_click", 1.0, 0.90)
+				AudioManager.play_sfx("countdown_beep", -2.0, 0.96)
 				emit_signal("countdown_updated", "2", Color(1.0, 0.56, 0.10), true)
 			2:
-				AudioManager.play_sfx("ui_click", 1.0, 1.05)
+				AudioManager.play_sfx("countdown_beep", -1.5, 1.06)
 				emit_signal("countdown_updated", "1", Color(1.0, 0.88, 0.14), true)
 			3:
-				AudioManager.play_sfx("ui_click", 1.5, 1.25)
+				AudioManager.play_sfx("countdown_beep", -1.0, 1.24)
 				emit_signal("countdown_updated", "READY...", Color(0.18, 0.92, 1.0), true)
 			4:
 				countdown_active = false

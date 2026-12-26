@@ -2,26 +2,35 @@ extends RefCounted
 class_name WorldBuilder
 
 static func get_road_x(z: float, seed_val: float, amp: float, style: int = 0) -> float:
-	# Smooth ease-in from Starting Grid (z >= 0 -> 0 offset; ramps cleanly over 0..-65m into bold curves!)
-	var d := maxf(0.0, -z)
-	var ramp := clampf(d / 65.0, 0.0, 1.0)
-	ramp = ramp * ramp * (3.0 - 2.0 * ramp)
-	var s := float(style % 6)
+	# First 260m is 100% DEAD STRAIGHT for an orderly, iconic 2x5 Motorsport Starting Grid!
+	var d := maxf(0.0, -z - 260.0)
+	if d <= 0.0:
+		return 0.0
+	# Realistic Grand Prix / Highway Turn Segments:
+	# Each 820m macro-sector = ~340m fast straightaway + ~480m smooth sweeping corner (~10-14 memorable turns per 10km race!)
+	var seg_len := 820.0
+	var seg_idx := int(floor(d / seg_len))
+	var local_d := fmod(d, seg_len)
 	var x := 0.0
-	match int(s):
-		0: # Sweeping Coastal Bends (dramatic left & right ocean arcs)
-			x = sin(d * 0.0052 + 0.2) * amp + sin(d * 0.0021 + seed_val) * (amp * 0.48)
-		1: # Canyon S-Curves (rhythmic alternating left-right S-waves)
-			x = sin(d * 0.0068 + seed_val * 0.4) * (amp * 0.85) + sin(d * 0.0136) * (amp * 0.34)
-		2: # Chicane Gauntlet (sharp technical left-right chicanes + fast sweeps)
-			x = sin(d * 0.0045 + seed_val) * (amp * 0.65) + cos(d * 0.0115 + 0.5) * (amp * 0.42)
-		3: # Double Hairpin Highway (wide sweeping hairpins with bold apexes)
-			x = sin(d * 0.0038 + seed_val * 0.7) * (amp * 1.15) - cos(d * 0.0076) * (amp * 0.38)
-		4: # Serpentine Ridge (continuous winding mountain twists)
-			x = sin(d * 0.0078 + seed_val) * (amp * 0.72) + cos(d * 0.0034 - seed_val) * (amp * 0.58)
-		_: # Grand Prix Apex (asymmetrical left/right racing corners)
-			x = -sin(d * 0.0058 + 0.35) * (amp * 0.92) + sin(d * 0.0102 + seed_val) * (amp * 0.36)
-	return x * ramp
+	# Accumulate smooth lateral offset from completed sectors (deterministic per level!)
+	for k in range(seg_idx):
+		x += _sector_delta_x(k, seed_val, amp, style)
+	# Within current sector: first 300m is straight, next 520m eases smoothly via C2 quintic smoothstep!
+	if local_d > 300.0:
+		var t := clampf((local_d - 300.0) / 520.0, 0.0, 1.0)
+		var smooth := t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
+		x += _sector_delta_x(seg_idx, seed_val, amp, style) * smooth
+	return x
+
+static func _sector_delta_x(k: int, seed_val: float, amp: float, style: int) -> float:
+	# Deterministic, natural left/right highway bend sequence per level (bounded nicely so road stays scenic!)
+	var h := sin(float(k + 1) * 1.91 + seed_val * 2.13 + float(style) * 1.17)
+	var dir := 1.0 if h >= 0.0 else -1.0
+	# Gentle alternating bias so track never drifts infinitely off-map
+	if k % 3 == 2:
+		dir = -dir
+	var mag := (0.48 + 0.42 * absf(cos(float(k) * 1.37 + seed_val))) * minf(amp, 95.0)
+	return dir * mag
 
 static func get_road_heading(z: float, seed_val: float, amp: float, style: int = 0) -> float:
 	var x0 := get_road_x(z, seed_val, amp, style)
@@ -226,6 +235,7 @@ static func build_race_track(parent: Node3D, level_cfg: Dictionary) -> void:
 
 	# --- 6. Start & Finish Cheering Crowd Grandstands + Stylized Female Models ---
 	_build_grandstand_complex(parent, 0.0, get_road_x(0.0, seed_val, amp, style), "START — SUHAILA RACING")
+	_build_starting_grid_markings(parent)
 	_build_grandstand_complex(parent, -track_len, get_road_x(-track_len, seed_val, amp, style), "FINISH LINE — SUHAILA CHAMPION")
 
 static func _add_quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Vector3) -> void:
@@ -789,3 +799,36 @@ static func build_garage_workshop(parent: Node3D) -> Node3D:
 	garage.add_child(sparks)
 
 	return garage
+
+static func _build_starting_grid_markings(parent: Node3D) -> void:
+	# Clean white F1/GT 2x5 Starting Grid boxes on the asphalt + Start Lights Gantry at z=-56m!
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for row in range(5):
+		var gz := -4.0 - float(row) * 10.0
+		for gx in [-3.8, 3.8]:
+			# Front chalk bar + 2 side chalk ticks for each car's starting slot
+			_add_quad(st, Vector3(gx - 1.5, 0.07, gz - 2.6), Vector3(gx + 1.5, 0.07, gz - 2.6), Vector3(gx - 1.5, 0.07, gz - 2.2), Vector3(gx + 1.5, 0.07, gz - 2.2), Vector3.UP)
+			_add_quad(st, Vector3(gx - 1.5, 0.07, gz - 2.6), Vector3(gx - 1.2, 0.07, gz - 2.6), Vector3(gx - 1.5, 0.07, gz - 0.6), Vector3(gx - 1.2, 0.07, gz - 0.6), Vector3.UP)
+			_add_quad(st, Vector3(gx + 1.2, 0.07, gz - 2.6), Vector3(gx + 1.5, 0.07, gz - 2.6), Vector3(gx + 1.2, 0.07, gz - 0.6), Vector3(gx + 1.5, 0.07, gz - 0.6), Vector3.UP)
+	# Crisp checkered start line right ahead of Row 1 at z=-50m
+	_add_quad(st, Vector3(-11.4, 0.07, -50.8), Vector3(11.4, 0.07, -50.8), Vector3(-11.4, 0.07, -49.6), Vector3(11.4, 0.07, -49.6), Vector3.UP)
+	var m := MeshInstance3D.new(); m.mesh = st.commit()
+	var mat := StandardMaterial3D.new(); mat.albedo_color = Color(0.96, 0.98, 1.0); mat.roughness = 0.4; mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.material_override = mat
+	parent.add_child(m)
+
+	# Overhead Motorsport Start Lights Gantry (5 glowing red/amber/green lamps!)
+	var gantry := Node3D.new(); gantry.name = "StartLightsGantry"; gantry.position = Vector3(0, 0, -56.0)
+	var dark := StandardMaterial3D.new(); dark.albedo_color = Color(0.12, 0.14, 0.18); dark.metallic = 0.85; dark.roughness = 0.25
+	for sx in [-12.6, 12.6]:
+		var p := MeshInstance3D.new(); var pm := BoxMesh.new(); pm.size = Vector3(0.9, 8.8, 0.9)
+		p.mesh = pm; p.material_override = dark; p.position = Vector3(sx, 4.4, 0); gantry.add_child(p)
+	var beam := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(26.2, 1.35, 1.0)
+	beam.mesh = bm; beam.material_override = dark; beam.position = Vector3(0, 8.4, 0); gantry.add_child(beam)
+	for li in range(5):
+		var lamp := MeshInstance3D.new(); var lm := SphereMesh.new(); lm.radius = 0.42; lm.height = 0.84
+		var lmat := StandardMaterial3D.new()
+		lmat.albedo_color = Color(1.0, 0.18, 0.12); lmat.emission_enabled = true; lmat.emission = Color(1.0, 0.20, 0.10); lmat.emission_energy_multiplier = 3.2
+		lamp.mesh = lm; lamp.material_override = lmat; lamp.position = Vector3(-4.0 + float(li) * 2.0, 7.6, 0.55)
+		gantry.add_child(lamp)
+	parent.add_child(gantry)

@@ -5,46 +5,52 @@ var loop_players: Dictionary = {}
 var oneshot_pool: Array[AudioStreamPlayer] = []
 var pool_idx: int = 0
 var bgm_player: AudioStreamPlayer = null
-var _bgm_target_db: float = -6.0
+var _bgm_target_db: float = -1.5
 var _bgm_tween: Tween = null
 
 const SFX_FILES := [
 	"engine_v12", "nitro_roar", "rocket_launch", "explosion", "crash_metal",
 	"fire_burn", "police_siren", "heli_rotor", "crowd_cheer", "garage_wrench",
 	"paint_spray", "ui_click", "weapon_pickup", "jet_ignition", "launch_burnout",
-	"gear_shift", "tire_screech", "brake_squeal", "bomb_whistle", "wind_rush"
+	"gear_shift", "tire_screech", "brake_squeal", "bomb_whistle", "wind_rush",
+	"countdown_beep", "victory_fanfare"
 ]
+
+const LOOP_KEYS := ["engine_v12", "nitro_roar", "fire_burn", "police_siren", "heli_rotor", "wind_rush"]
 
 func _ready() -> void:
 	for name_key in SFX_FILES:
-		var path := "res://assets/audio/%s.wav" % name_key
+		var path := "res://assets/audio/%s.ogg" % name_key
 		if ResourceLoader.exists(path):
 			var st = load(path)
 			if st:
+				if st is AudioStreamOggVorbis and LOOP_KEYS.has(name_key):
+					st.loop = true
 				sfx_streams[name_key] = st
-	for i in range(10):
+
+	for i in range(12):
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		oneshot_pool.append(p)
-	# Startup / Loading / Menu BGM
+
+	# Audible, Seamless Stereo Racing Menu BGM (plays continuously on Intro, Main Screen, Garage, Menus & Starting Grid!)
 	bgm_player = AudioStreamPlayer.new()
-	if ResourceLoader.exists("res://assets/audio/bgm_suhaila_theme.wav"):
-		var bgm_st = load("res://assets/audio/bgm_suhaila_theme.wav")
-		if bgm_st is AudioStreamWAV:
-			bgm_st.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	bgm_player.name = "MenuBGMPlayer"
+	var bgm_path := "res://assets/audio/bgm_suhaila_theme.ogg"
+	if ResourceLoader.exists(bgm_path):
+		var bgm_st = load(bgm_path)
+		if bgm_st is AudioStreamOggVorbis:
+			bgm_st.loop = true
 		bgm_player.stream = bgm_st
 	bgm_player.volume_db = _bgm_target_db
 	add_child(bgm_player)
 	if GameData.sound_enabled and bgm_player.stream != null:
 		bgm_player.play()
 
-	for loop_key in ["engine_v12", "nitro_roar", "fire_burn", "police_siren", "heli_rotor", "wind_rush"]:
+	for loop_key in LOOP_KEYS:
 		var lp := AudioStreamPlayer.new()
 		if sfx_streams.has(loop_key):
-			var stream: AudioStream = sfx_streams[loop_key]
-			if stream is AudioStreamWAV:
-				stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-			lp.stream = stream
+			lp.stream = sfx_streams[loop_key]
 		lp.volume_db = -80.0
 		add_child(lp)
 		loop_players[loop_key] = lp
@@ -61,7 +67,7 @@ func set_sound_enabled(enabled: bool) -> void:
 			bgm_player.volume_db = _bgm_target_db
 			bgm_player.play()
 
-func play_sfx(key: String, volume_db: float = -4.0, pitch: float = 1.0) -> void:
+func play_sfx(key: String, volume_db: float = -3.0, pitch: float = 1.0) -> void:
 	if not GameData.sound_enabled:
 		return
 	if not sfx_streams.has(key):
@@ -69,11 +75,11 @@ func play_sfx(key: String, volume_db: float = -4.0, pitch: float = 1.0) -> void:
 	var p: AudioStreamPlayer = oneshot_pool[pool_idx]
 	pool_idx = (pool_idx + 1) % oneshot_pool.size()
 	p.stream = sfx_streams[key]
-	p.volume_db = minf(volume_db, -2.5)
-	p.pitch_scale = pitch
+	p.volume_db = clampf(volume_db, -40.0, 0.0)
+	p.pitch_scale = clampf(pitch, 0.4, 2.5)
 	p.play()
 
-func update_loop(key: String, active: bool, volume_db: float = -8.0, pitch: float = 1.0) -> void:
+func update_loop(key: String, active: bool, volume_db: float = -6.0, pitch: float = 1.0) -> void:
 	if not loop_players.has(key):
 		return
 	var lp: AudioStreamPlayer = loop_players[key]
@@ -81,8 +87,8 @@ func update_loop(key: String, active: bool, volume_db: float = -8.0, pitch: floa
 		if lp.playing:
 			lp.stop()
 		return
-	lp.volume_db = minf(volume_db, -4.5)
-	lp.pitch_scale = clampf(pitch, 0.4, 3.0)
+	lp.volume_db = clampf(volume_db, -40.0, -1.0)
+	lp.pitch_scale = clampf(pitch, 0.45, 2.6)
 	if not lp.playing and lp.stream != null:
 		lp.play()
 
@@ -93,13 +99,13 @@ func stop_all_loops() -> void:
 			lp.stop()
 
 func set_bgm_mode(in_race: bool) -> void:
-	_bgm_target_db = -24.0 if in_race else -6.0
+	_bgm_target_db = -14.5 if in_race else -1.5
 	if bgm_player == null:
 		return
 	if GameData.sound_enabled and not bgm_player.playing and bgm_player.stream != null:
-		bgm_player.volume_db = -30.0
+		bgm_player.volume_db = -20.0
 		bgm_player.play()
 	if _bgm_tween != null and _bgm_tween.is_valid():
 		_bgm_tween.kill()
 	_bgm_tween = create_tween()
-	_bgm_tween.tween_property(bgm_player, "volume_db", _bgm_target_db, 1.05 if in_race else 0.85).set_trans(Tween.TRANS_SINE)
+	_bgm_tween.tween_property(bgm_player, "volume_db", _bgm_target_db, 1.0 if in_race else 0.75).set_trans(Tween.TRANS_SINE)
