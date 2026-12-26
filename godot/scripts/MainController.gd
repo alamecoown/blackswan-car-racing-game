@@ -45,6 +45,10 @@ var hud_hp: ProgressBar = null
 var hud_nitro: ProgressBar = null
 var hud_prog: ProgressBar = null
 var hud_weapon: Label = null
+var hud_weapon_bar: ProgressBar = null
+var fire_btn_ref: Button = null
+var joy_ctrl: VirtualJoystick = null
+var touch_steer_root: Control = null
 var hud_target: Label = null
 var hud_toast: Label = null
 var toast_timer: float = 0.0
@@ -64,12 +68,15 @@ func _ready() -> void:
 
 	GameData.profile_changed.connect(_refresh_garage_ui)
 	GameData.graphics_changed.connect(_on_graphics_changed)
+	GameData.controls_changed.connect(_apply_control_mode)
 
 	_build_all_ui()
 	_enter_garage()
 
 	# Automated visual verification mode (--screenshot-mode)
-	if "--screenshot-mode" in OS.get_cmdline_user_args():
+	if "--run-weapon-test" in OS.get_cmdline_user_args():
+		call_deferred("_run_automated_weapon_test")
+	elif "--screenshot-mode" in OS.get_cmdline_user_args():
 		call_deferred("_run_screenshot_capture")
 
 func _process(delta: float) -> void:
@@ -188,9 +195,21 @@ func _on_hud_updated(s: Dictionary) -> void:
 	hud_prog.value = float(s.progress) * 100.0
 	var w: Dictionary = s.weapon
 	if w.is_empty():
-		hud_weapon.text = "WEAPON: NONE (Drive over road icons)"
+		hud_weapon.text = "WEAPON: NONE (Drive into road crates)"
+		if hud_weapon_bar:
+			hud_weapon_bar.visible = false
+		if fire_btn_ref:
+			fire_btn_ref.text = "FIRE\nWEAPON"
+			fire_btn_ref.modulate = Color(1, 1, 1, 0.85)
 	else:
-		hud_weapon.text = "ACTIVE: %s  (%.1fs)" % [str(w.name).to_upper(), float(s.weapon_timer)]
+		var wt: float = float(s.weapon_timer)
+		hud_weapon.text = "ACTIVE: %s  (%.1fs)" % [str(w.name).to_upper(), wt]
+		if hud_weapon_bar:
+			hud_weapon_bar.visible = true
+			hud_weapon_bar.value = (wt / 20.0) * 100.0
+		if fire_btn_ref:
+			fire_btn_ref.text = "FIRE!\n" + str(w.icon)
+			fire_btn_ref.modulate = Color(1.25, 1.05, 0.45, 1.0)
 	var tname: String = str(s.target_name)
 	hud_target.text = ("[LOCKED: %s]" % tname) if tname != "" else "[SCANNING TARGET...]"
 
@@ -254,6 +273,14 @@ func _wire_instant_multitouch(btn: Button, on_down: Callable, on_up: Callable = 
 				if on_up.is_valid():
 					on_up.call()
 				btn.accept_event()
+		elif ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
+			if ev.pressed:
+				on_down.call()
+				btn.accept_event()
+			else:
+				if on_up.is_valid():
+					on_up.call()
+				btn.accept_event()
 	)
 
 func _build_all_ui() -> void:
@@ -309,7 +336,7 @@ func _build_splash_ui() -> void:
 	card.add_child(vb)
 
 	var sponsor := Label.new()
-	sponsor.text = "The game sponsored and developed by Blackswan Team\nwww.blackswanofficial.xyz  •  Native Godot 4 3D Engine (v7.2)"
+	sponsor.text = "The game sponsored and developed by Blackswan Team\nwww.blackswanofficial.xyz  •  Native Godot 4 3D Engine (v7.3)"
 	sponsor.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sponsor.add_theme_font_size_override("font_size", 16)
 	sponsor.add_theme_color_override("font_color", Color(0.92, 0.96, 1.0))
@@ -641,43 +668,96 @@ func _build_race_hud_ui() -> void:
 	hud_weapon.add_theme_color_override("font_color", Color(0.95, 0.92, 0.35))
 	hud_root.add_child(hud_weapon)
 
+	hud_weapon_bar = ProgressBar.new()
+	hud_weapon_bar.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	hud_weapon_bar.position = Vector2(-170, 128)
+	hud_weapon_bar.custom_minimum_size = Vector2(340, 12)
+	hud_weapon_bar.max_value = 100.0
+	hud_weapon_bar.show_percentage = false
+	hud_weapon_bar.visible = false
+	hud_weapon_bar.add_theme_stylebox_override("fill", _make_panel_style(Color(1.0, 0.72, 0.08), Color(1, 0.95, 0.4), 5))
+	hud_weapon_bar.add_theme_stylebox_override("background", _make_panel_style(Color(0.06, 0.08, 0.14, 0.8), Color(0.3, 0.4, 0.5), 5))
+	hud_root.add_child(hud_weapon_bar)
+
 	hud_toast = Label.new()
 	hud_toast.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	hud_toast.position = Vector2(-280, 138)
-	hud_toast.custom_minimum_size = Vector2(560, 34)
+	hud_toast.position = Vector2(-300, 146)
+	hud_toast.custom_minimum_size = Vector2(600, 36)
 	hud_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hud_toast.add_theme_font_size_override("font_size", 20)
+	hud_toast.add_theme_font_size_override("font_size", 22)
 	hud_toast.visible = false
 	hud_root.add_child(hud_toast)
 
-	# Bottom-Left Virtual Analog Joystick
-	var joy := VirtualJoystick.new()
-	joy.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	joy.offset_left = 14; joy.offset_bottom = -12; joy.offset_top = -282; joy.offset_right = 314
-	joy.joystick_moved.connect(func(v: Vector2): race_ctrl.joy_input = v)
-	hud_root.add_child(joy)
+	# Left-Side Steering Controls: BIG_JOYSTICK (136px radius!) OR PUBG_FLOATING (left half of screen!)
+	joy_ctrl = VirtualJoystick.new()
+	joy_ctrl.joystick_moved.connect(func(v: Vector2): race_ctrl.joy_input = v)
+	hud_root.add_child(joy_ctrl)
+
+	# TOUCH_STEER Mode: Large Left / Right Touch Pads
+	touch_steer_root = Control.new()
+	touch_steer_root.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	touch_steer_root.offset_left = 14; touch_steer_root.offset_right = 380; touch_steer_root.offset_top = -175; touch_steer_root.offset_bottom = -18
+	touch_steer_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud_root.add_child(touch_steer_root)
+
+	var left_pad := _make_btn("◀\nLEFT", Color(0.08, 0.14, 0.24, 0.72), 22)
+	left_pad.position = Vector2(0, 0); left_pad.custom_minimum_size = Vector2(168, 150)
+	_wire_instant_multitouch(left_pad, func(): race_ctrl.touch_steer_dir = -1.0, func(): race_ctrl.touch_steer_dir = 0.0)
+	left_pad.button_down.connect(func(): race_ctrl.touch_steer_dir = -1.0)
+	left_pad.button_up.connect(func(): race_ctrl.touch_steer_dir = 0.0)
+	touch_steer_root.add_child(left_pad)
+
+	var right_pad := _make_btn("▶\nRIGHT", Color(0.08, 0.14, 0.24, 0.72), 22)
+	right_pad.position = Vector2(182, 0); right_pad.custom_minimum_size = Vector2(168, 150)
+	_wire_instant_multitouch(right_pad, func(): race_ctrl.touch_steer_dir = 1.0, func(): race_ctrl.touch_steer_dir = 0.0)
+	right_pad.button_down.connect(func(): race_ctrl.touch_steer_dir = 1.0)
+	right_pad.button_up.connect(func(): race_ctrl.touch_steer_dir = 0.0)
+	touch_steer_root.add_child(right_pad)
+
+	_apply_control_mode()
 
 	# Bottom-Right Action / Fire & 3X Power Booster Buttons
-	var fire_btn := _make_btn("FIRE
-WEAPON", Color(0.88, 0.16, 0.12, 0.92), 18)
-	fire_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	fire_btn.offset_left = -265; fire_btn.offset_right = -145; fire_btn.offset_top = -135; fire_btn.offset_bottom = -25
-	fire_btn.button_down.connect(func(): race_ctrl.trigger_fire_action())
-	hud_root.add_child(fire_btn)
+	fire_btn_ref = _make_btn("FIRE\nWEAPON", Color(0.88, 0.16, 0.12, 0.94), 18)
+	fire_btn_ref.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	fire_btn_ref.offset_left = -270; fire_btn_ref.offset_right = -146; fire_btn_ref.offset_top = -142; fire_btn_ref.offset_bottom = -22
+	_wire_instant_multitouch(fire_btn_ref, func(): race_ctrl.trigger_fire_action())
+	hud_root.add_child(fire_btn_ref)
 
-	var boost_btn := _make_btn("3X
-BOOST", Color(0.08, 0.62, 0.92, 0.94), 18)
+	var boost_btn := _make_btn("3X JET\nBOOST", Color(0.08, 0.62, 0.92, 0.95), 18)
 	boost_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	boost_btn.offset_left = -132; boost_btn.offset_right = -16; boost_btn.offset_top = -155; boost_btn.offset_bottom = -25
-	boost_btn.button_down.connect(func(): race_ctrl.trigger_power_booster())
+	boost_btn.offset_left = -134; boost_btn.offset_right = -14; boost_btn.offset_top = -162; boost_btn.offset_bottom = -22
+	_wire_instant_multitouch(boost_btn, func(): race_ctrl.set_boost_held(true), func(): race_ctrl.set_boost_held(false))
 	hud_root.add_child(boost_btn)
+
+func _apply_control_mode() -> void:
+	if joy_ctrl == null or touch_steer_root == null:
+		return
+	race_ctrl.joy_input = Vector2.ZERO
+	race_ctrl.touch_steer_dir = 0.0
+	match GameData.control_mode:
+		"PUBG_FLOATING":
+			joy_ctrl.visible = true
+			touch_steer_root.visible = false
+			joy_ctrl.anchor_left = 0.0; joy_ctrl.anchor_right = 0.50; joy_ctrl.anchor_top = 0.16; joy_ctrl.anchor_bottom = 1.0
+			joy_ctrl.offset_left = 0; joy_ctrl.offset_right = 0; joy_ctrl.offset_top = 0; joy_ctrl.offset_bottom = 0
+			joy_ctrl.set_floating_mode(true)
+		"TOUCH_STEER":
+			joy_ctrl.visible = false
+			touch_steer_root.visible = true
+		_:
+			# BIG_JOYSTICK (136px radius, 350x310px capture zone!)
+			joy_ctrl.visible = true
+			touch_steer_root.visible = false
+			joy_ctrl.anchor_left = 0.0; joy_ctrl.anchor_right = 0.0; joy_ctrl.anchor_top = 1.0; joy_ctrl.anchor_bottom = 1.0
+			joy_ctrl.offset_left = 8; joy_ctrl.offset_right = 358; joy_ctrl.offset_top = -318; joy_ctrl.offset_bottom = -8
+			joy_ctrl.set_floating_mode(false)
 
 func _build_pause_ui() -> void:
 	pause_panel = PanelContainer.new()
 	pause_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.04, 0.06, 0.12, 0.94), Color(1, 0.45, 0.08, 0.9), 14))
 	pause_panel.set_anchors_preset(Control.PRESET_CENTER)
-	pause_panel.custom_minimum_size = Vector2(420, 320)
-	pause_panel.position = Vector2(-210, -160)
+	pause_panel.custom_minimum_size = Vector2(460, 440)
+	pause_panel.position = Vector2(-230, -220)
 	pause_panel.visible = false
 	ui_layer.add_child(pause_panel)
 
@@ -707,6 +787,34 @@ func _build_pause_ui() -> void:
 			_show_toast("GRAPHICS: " + qv, Color(0.3, 0.9, 1.0))
 		)
 		q_row.add_child(qb)
+
+	var c_lbl := Label.new(); c_lbl.text = "CONTROL MODE:"; c_lbl.add_theme_font_size_override("font_size", 13)
+	vb.add_child(c_lbl)
+	var c_row := HBoxContainer.new()
+	vb.add_child(c_row)
+	for cm in [["BIG_JOYSTICK", "BIG JOY"], ["PUBG_FLOATING", "PUBG PAD"], ["TOUCH_STEER", "TOUCH L/R"]]:
+		var cb := _make_btn(cm[1], Color(0.14, 0.36, 0.56), 13)
+		cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var mv: String = cm[0]
+		cb.button_down.connect(func():
+			GameData.set_control_mode(mv)
+			_show_toast("CONTROL: " + mv, Color(0.3, 0.95, 1.0))
+		)
+		c_row.add_child(cb)
+
+	var s_lbl := Label.new(); s_lbl.text = "STEERING SENSITIVITY:"; s_lbl.add_theme_font_size_override("font_size", 13)
+	vb.add_child(s_lbl)
+	var s_row := HBoxContainer.new()
+	vb.add_child(s_row)
+	for sm in ["NORMAL", "HIGH", "TURBO"]:
+		var sb := _make_btn(sm, Color(0.24, 0.30, 0.44), 13)
+		sb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var sv: String = sm
+		sb.button_down.connect(func():
+			GameData.set_steer_sensitivity(sv)
+			_show_toast("SENSITIVITY: " + sv, Color(1.0, 0.78, 0.2))
+		)
+		s_row.add_child(sb)
 
 	var snd_b := _make_btn("TOGGLE SOUND ON / OFF", Color(0.22, 0.26, 0.36), 15)
 	snd_b.button_down.connect(func(): AudioManager.set_sound_enabled(not GameData.sound_enabled))
@@ -983,23 +1091,65 @@ Exact Conversion Rate: $2 USD = 4,000 Virtual Dollars (proportional for any cust
 	modal_body.add_child(buy_btn)
 
 func _open_settings_modal() -> void:
-	_clear_modal("GRAPHICS & AUDIO SETTINGS (ANDROID OPTIMIZER)")
+	_clear_modal("SUHAILA SETTINGS — CONTROLS, SENSITIVITY & GRAPHICS")
 	var info := Label.new()
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	info.text = "Native Godot 4 GLES3 Engine — tuned for smooth 60 FPS on 3-year-old Android phones & all Android 7–15 devices.
-Current Quality: %s  |  Sound: %s" % [GameData.graphics_quality, "ON" if GameData.sound_enabled else "OFF"]
+	info.text = "Control Mode: %s  |  Sensitivity: %s (%.2fx)\nGraphics: %s  |  Sound & BGM: %s" % [
+		GameData.control_mode, GameData.steer_sensitivity, GameData.get_steer_multiplier(),
+		GameData.graphics_quality, "ON" if GameData.sound_enabled else "OFF"
+	]
+	info.add_theme_color_override("font_color", Color(0.88, 0.96, 1.0))
 	modal_body.add_child(info)
 
+	var cm_hdr := Label.new(); cm_hdr.text = "STEERING CONTROL MODE (Choose your style!):"
+	cm_hdr.add_theme_color_override("font_color", Color(1.0, 0.68, 0.2))
+	modal_body.add_child(cm_hdr)
+	var cm_row := HBoxContainer.new(); cm_row.add_theme_constant_override("separation", 8)
+	modal_body.add_child(cm_row)
+	for cm in [["BIG_JOYSTICK", "BIG JOYSTICK"], ["PUBG_FLOATING", "PUBG FLOATING PAD"], ["TOUCH_STEER", "TOUCH LEFT / RIGHT"]]:
+		var active_c: bool = (GameData.control_mode == cm[0])
+		var cb := _make_btn(cm[1], Color(0.90, 0.40, 0.06) if active_c else Color(0.14, 0.26, 0.44), 15)
+		cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var mv: String = cm[0]
+		cb.button_down.connect(func():
+			GameData.set_control_mode(mv)
+			_open_settings_modal()
+		)
+		cm_row.add_child(cb)
+
+	var sens_hdr := Label.new(); sens_hdr.text = "CONTROLLER SENSITIVITY:"
+	sens_hdr.add_theme_color_override("font_color", Color(1.0, 0.68, 0.2))
+	modal_body.add_child(sens_hdr)
+	var sens_row := HBoxContainer.new(); sens_row.add_theme_constant_override("separation", 8)
+	modal_body.add_child(sens_row)
+	for sm in [["NORMAL", "NORMAL (1.0x)"], ["HIGH", "HIGH (1.45x)"], ["TURBO", "TURBO (1.9x)"]]:
+		var active_s: bool = (GameData.steer_sensitivity == sm[0])
+		var sb := _make_btn(sm[1], Color(0.10, 0.62, 0.36) if active_s else Color(0.14, 0.26, 0.44), 15)
+		sb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var sv: String = sm[0]
+		sb.button_down.connect(func():
+			GameData.set_steer_sensitivity(sv)
+			_open_settings_modal()
+		)
+		sens_row.add_child(sb)
+
+	var gfx_hdr := Label.new(); gfx_hdr.text = "GRAPHICS QUALITY (3-Year-Old Phone Optimizer):"
+	gfx_hdr.add_theme_color_override("font_color", Color(1.0, 0.68, 0.2))
+	modal_body.add_child(gfx_hdr)
+	var gfx_row := HBoxContainer.new(); gfx_row.add_theme_constant_override("separation", 8)
+	modal_body.add_child(gfx_row)
 	for q in ["BALANCED", "HIGH", "ULTRA"]:
-		var qb := _make_btn("GRAPHICS: " + q, Color(0.14, 0.36, 0.62), 16)
+		var active_q: bool = (GameData.graphics_quality == q)
+		var qb := _make_btn(q, Color(0.12, 0.55, 0.85) if active_q else Color(0.14, 0.26, 0.44), 15)
+		qb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var qv: String = q
 		qb.button_down.connect(func():
 			GameData.apply_graphics_quality(qv)
 			_open_settings_modal()
 		)
-		modal_body.add_child(qb)
+		gfx_row.add_child(qb)
 
-	var snd := _make_btn("TOGGLE MASTER SOUND", Color(0.24, 0.30, 0.42), 16)
+	var snd := _make_btn("TOGGLE MASTER SOUND & BGM (%s)" % ("ON" if GameData.sound_enabled else "OFF"), Color(0.24, 0.30, 0.42), 16)
 	snd.button_down.connect(func():
 		AudioManager.set_sound_enabled(not GameData.sound_enabled)
 		_open_settings_modal()
@@ -1010,42 +1160,70 @@ Current Quality: %s  |  Sound: %s" % [GameData.graphics_quality, "ON" if GameDat
 # AUTOMATED VISUAL VERIFICATION SCREENSHOT CAPTURE (--screenshot-mode)
 # ==============================================================================
 func _run_screenshot_capture() -> void:
-	# Shot 1: Blockbuster Left-to-Right Smoky SUHAILA Intro Screen!
-	splash_panel.visible = true
-	menu_root.visible = false
-	intro_anim_t = 1.25
-	for i in range(8):
-		await get_tree().process_frame
-	var img_intro := get_viewport().get_texture().get_image()
-	img_intro.save_png("/workspace/blackswan-racing-game/output/preview-v7.2-suhaila-intro.png")
-	print("SAVED_SHOT: intro")
-
-	# Shot 2: Stylish Upgraded Supercar in SUHAILA Garage
+	# Shot 1: New Settings Modal (Control Modes + Sensitivity + Graphics)
 	splash_panel.visible = false
 	menu_root.visible = true
 	_refresh_garage_ui()
-	garage_orbit_angle = 0.68
+	_open_settings_modal()
 	for i in range(6):
 		await get_tree().process_frame
-	var img_gar := get_viewport().get_texture().get_image()
-	img_gar.save_png("/workspace/blackswan-racing-game/output/preview-v7.2-suhaila-garage.png")
-	print("SAVED_SHOT: garage")
+	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v7.3-suhaila-settings.png")
+	print("SAVED_SHOT: settings")
 
-	# Shot 3: Level 1 Race (Bigger Joystick, Sleek AI Cars, Large Clear Road Weapon Crate!)
+	# Shot 2: Level 1 Race (HUGE Floating Weapon Sign above road crate + 136px Big Joystick!)
+	modal_panel.visible = false
 	GameData.current_level = 1
 	_start_selected_race()
-	for i in range(12):
+	for i in range(8):
 		await get_tree().process_frame
-	var img_race := get_viewport().get_texture().get_image()
-	img_race.save_png("/workspace/blackswan-racing-game/output/preview-v7.2-suhaila-race.png")
+	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v7.3-suhaila-race.png")
 	print("SAVED_SHOT: race")
 
-	# Shot 4: High-Action Combat
+	# Shot 3: High-Action Combat (Active Weapon applied + Armed Gold FIRE button + Countdown Bar!)
 	race_ctrl.setup_action_showcase()
 	for i in range(10):
 		await get_tree().process_frame
-	var img_act := get_viewport().get_texture().get_image()
-	img_act.save_png("/workspace/blackswan-racing-game/output/preview-v7.2-suhaila-action.png")
+	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v7.3-suhaila-action.png")
 	print("SAVED_SHOT: action")
 
+	get_tree().quit(0)
+
+func _run_automated_weapon_test() -> void:
+	await get_tree().process_frame
+	GameData.set_control_mode("PUBG_FLOATING")
+	assert(GameData.control_mode == "PUBG_FLOATING", "Control mode failed")
+	GameData.set_steer_sensitivity("TURBO")
+	assert(absf(GameData.get_steer_multiplier() - 1.90) < 0.01, "Sensitivity failed")
+	GameData.set_control_mode("BIG_JOYSTICK")
+	GameData.set_steer_sensitivity("HIGH")
+
+	GameData.current_level = 1
+	_start_selected_race()
+	await get_tree().process_frame
+	assert(race_ctrl.pickups.size() > 0, "No weapon pickups spawned")
+
+	var pk0 = race_ctrl.pickups[0]
+	race_ctrl.player_lane_x = float(pk0.lane_x)
+	race_ctrl.prev_player_z = float(pk0.z) + 5.0
+	race_ctrl.player_z = float(pk0.z) - 5.0
+	race_ctrl._update_pickups_and_hurdles(0.016)
+	assert(pk0.collected == true, "Swept pickup #0 did not collect!")
+	assert(not race_ctrl.active_weapon.is_empty(), "active_weapon empty after pickup!")
+	assert(race_ctrl.weapon_timer > 19.0, "weapon_timer not set!")
+	assert(race_ctrl.projectiles.size() >= 1, "Rocket did not auto-fire on pickup!")
+	var roof = race_ctrl.player_car.get_node_or_null("Visual/RoofLauncher")
+	assert(roof != null and roof.visible == true, "RoofLauncher not mounted!")
+	print("TEST_PASS: Swept High-Speed Rocket Launcher Pickup & Auto-Fire -> active=", race_ctrl.active_weapon.name, " projectiles=", race_ctrl.projectiles.size())
+
+	race_ctrl._equip_weapon(GameData.weapons[2])
+	var wings = race_ctrl.player_car.get_node_or_null("Visual/SkyWings")
+	assert(wings != null and wings.visible == true, "SkyWings not visible!")
+	assert(race_ctrl.player_y >= 1.0, "SkyWings did not lift car!")
+	print("TEST_PASS: Sky Wings Pickup -> SkyWings visible=true, player_y=", race_ctrl.player_y)
+
+	race_ctrl._equip_weapon(GameData.weapons[1])
+	assert(race_ctrl.active_weapon.effect == "invisible", "Invisibility not active!")
+	print("TEST_PASS: Phantom Invisibility Pickup -> active=invisible")
+
+	print("ALL_V73_AUTOMATED_TESTS_PASSED!")
 	get_tree().quit(0)

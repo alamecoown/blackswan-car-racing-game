@@ -2,6 +2,7 @@ extends Node
 
 signal profile_changed
 signal graphics_changed(quality: String)
+signal controls_changed
 
 const SAVE_PATH := "user://blackswan_save_v7.json"
 
@@ -202,6 +203,8 @@ var referrals: int = 0
 var friends: Array = ["ApexRacer99", "KarachiDrift", "DubaiNitro"]
 var selected_car_id: String = "diablo_v12"
 var graphics_quality: String = "HIGH" # ULTRA / HIGH / BALANCED
+var control_mode: String = "BIG_JOYSTICK" # BIG_JOYSTICK / PUBG_FLOATING / TOUCH_STEER
+var steer_sensitivity: String = "HIGH" # NORMAL / HIGH / TURBO
 var sound_enabled: bool = true
 var car_states: Dictionary = {}
 var multiplayer_mode: bool = false
@@ -495,6 +498,8 @@ func save_game() -> void:
 		"friends": friends,
 		"selected_car_id": selected_car_id,
 		"graphics_quality": graphics_quality,
+		"control_mode": control_mode,
+		"steer_sensitivity": steer_sensitivity,
 		"sound_enabled": sound_enabled,
 		"car_states": car_states
 	}
@@ -527,8 +532,26 @@ func load_save() -> void:
 		friends = parsed.friends
 	selected_car_id = str(parsed.get("selected_car_id", selected_car_id))
 	graphics_quality = str(parsed.get("graphics_quality", graphics_quality))
+	control_mode = str(parsed.get("control_mode", control_mode))
+	steer_sensitivity = str(parsed.get("steer_sensitivity", steer_sensitivity))
 	sound_enabled = bool(parsed.get("sound_enabled", sound_enabled))
 	if parsed.has("car_states") and typeof(parsed.car_states) == TYPE_DICTIONARY:
 		for k in parsed.car_states.keys():
 			if car_states.has(k):
 				car_states[k] = parsed.car_states[k]
+
+func get_steer_multiplier() -> float:
+	match steer_sensitivity:
+		"NORMAL": return 1.0
+		"TURBO": return 1.90
+		_: return 1.45 # HIGH default!
+
+func set_control_mode(mode: String) -> void:
+	control_mode = mode
+	save_game()
+	emit_signal("controls_changed")
+
+func set_steer_sensitivity(sens: String) -> void:
+	steer_sensitivity = sens
+	save_game()
+	emit_signal("controls_changed")

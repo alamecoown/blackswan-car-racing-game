@@ -14,6 +14,7 @@ var sun: DirectionalLight3D = null
 # Player state
 var player_car: Node3D = null
 var player_z: float = -6.0
+var prev_player_z: float = -6.0
 var player_lane_x: float = 0.0
 var player_y: float = 0.0
 var player_speed: float = 0.0
@@ -31,6 +32,7 @@ var finish_cam_timer: float = 0.0
 
 # Controls
 var joy_input: Vector2 = Vector2.ZERO
+var touch_steer_dir: float = 0.0
 var boost_pressed: bool = false
 
 # Active Weapon
@@ -78,6 +80,7 @@ func start_race(lvl: int, env_node: WorldEnvironment, sun_node: DirectionalLight
 	max_base_speed = 64.0 + float(stats.top_speed) * 0.42
 	player_hp = clampf(100.0 - float(st.damage) * 0.65, 25.0, 100.0)
 	player_z = -6.0
+	prev_player_z = -6.0
 	player_lane_x = 0.0
 	player_y = 0.0
 	player_speed = 18.0
@@ -227,38 +230,61 @@ func _spawn_hurdles() -> void:
 func _spawn_weapon_pickups() -> void:
 	var pool := GameData.get_weapons_for_level(int(level_cfg.level))
 	var track_len: float = float(level_cfg.track_length)
-	var count := 24
+	var count := 28
+	var crate_mesh := BoxMesh.new()
+	crate_mesh.size = Vector3(2.2, 2.2, 2.2)
+
+	var mat_cache: Dictionary = {}
+	var tex_cache: Dictionary = {}
 	for i in range(count):
 		var w: Dictionary = pool[i % pool.size()]
-		var z := -160.0 - float(i) * ((track_len - 350.0) / float(count))
-		var lane := -6.2 + float((i * 3) % 5) * 3.1
+		var z := -38.0 if i == 0 else (-140.0 - float(i - 1) * ((track_len - 300.0) / float(count - 1)))
+		var lane := 2.8 if i == 0 else (-6.4 + float((i * 3) % 5) * 3.2)
 		var rx := WorldBuilder.get_road_x(z, float(level_cfg.curve_seed), float(level_cfg.curve_amp))
 
 		var p := Node3D.new()
 		p.position = Vector3(rx + lane, 1.15, z)
 
-		var orb := MeshInstance3D.new()
-		var om := BoxMesh.new()
-		om.size = Vector3(1.15, 1.15, 1.15)
-		orb.mesh = om
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = w.color
-		mat.emission_enabled = false
-		mat.emission = w.color
-		mat.emission_energy_multiplier = 3.2
-		mat.metallic = 0.5
-		mat.roughness = 0.2
-		orb.material_override = mat
-		p.add_child(orb)
+		var eff_key: String = str(w.effect)
+		if not tex_cache.has(eff_key):
+			var tex_path := "res://assets/textures/weapon_crate_%s.png" % eff_key
+			if not ResourceLoader.exists(tex_path):
+				tex_path = "res://assets/textures/weapon_crate_turbo.png"
+			tex_cache[eff_key] = load(tex_path) if ResourceLoader.exists(tex_path) else null
+
+		if not mat_cache.has(eff_key):
+			var mat := StandardMaterial3D.new()
+			if tex_cache[eff_key] != null:
+				mat.albedo_texture = tex_cache[eff_key]
+			mat.albedo_color = Color(1, 1, 1)
+			mat.emission_enabled = false # ZERO blinding bloom!
+			mat.metallic = 0.28
+			mat.roughness = 0.35
+			mat_cache[eff_key] = mat
+
+		var crate := MeshInstance3D.new()
+		crate.mesh = crate_mesh
+		crate.material_override = mat_cache[eff_key]
+		p.add_child(crate)
+
+		# HUGE camera-facing floating Weapon Sign ABOVE every crate (readable from 120m+!)
+		if tex_cache[eff_key] != null:
+			var sign_sp := Sprite3D.new()
+			sign_sp.texture = tex_cache[eff_key]
+			sign_sp.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			sign_sp.shaded = false
+			sign_sp.pixel_size = 0.0112 # ~2.86m x 2.86m crisp floating icon sign!
+			sign_sp.position = Vector3(0, 2.85, 0)
+			p.add_child(sign_sp)
 
 		var lbl := Label3D.new()
-		lbl.text = "[%s]
-%s" % [w.icon, w.name]
-		lbl.font_size = 42
-		lbl.modulate = Color(1, 1, 1)
-		lbl.outline_size = 10
+		lbl.text = str(w.name).to_upper()
+		lbl.font_size = 92
+		lbl.modulate = Color(1.0, 0.96, 0.72)
+		lbl.outline_modulate = Color(0.02, 0.03, 0.06)
+		lbl.outline_size = 26
 		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		lbl.position = Vector3(0, 1.35, 0)
+		lbl.position = Vector3(0, 4.75, 0)
 		p.add_child(lbl)
 
 		track_root.add_child(p)
@@ -293,7 +319,7 @@ func trigger_fire_action() -> void:
 	if weapon_cd > 0.0:
 		return
 	var eff: String = active_weapon.effect
-	weapon_cd = maxf(0.5, float(active_weapon.cd))
+	weapon_cd = 0.45
 
 	match eff:
 		"rocket":
@@ -468,7 +494,8 @@ func _process(delta: float) -> void:
 			_clear_active_weapon()
 
 	# Combine keyboard + virtual joystick input
-	var steer := joy_input.x
+	prev_player_z = player_z
+	var steer := clampf(joy_input.x + touch_steer_dir, -1.0, 1.0)
 	var throttle := -joy_input.y # up on joystick = positive throttle
 	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
 		steer -= 1.0
@@ -510,7 +537,8 @@ func _process(delta: float) -> void:
 		player_speed = lerpf(player_speed, target_spd, delta * (2.6 if boost_timer > 0.0 else 1.4))
 
 	player_z -= player_speed * delta
-	player_lane_x = clampf(player_lane_x + steer * 15.5 * delta, -9.2, 9.2)
+	var steer_spd := 24.0 * GameData.get_steer_multiplier()
+	player_lane_x = clampf(player_lane_x + steer * steer_spd * delta, -9.4, 9.4)
 
 	# Sky Wings vertical flight altitude
 	var is_flying: bool = (not active_weapon.is_empty() and active_weapon.effect == "wings")
@@ -710,24 +738,31 @@ func _update_pickups_and_hurdles(delta: float) -> void:
 	var is_ghost: bool = (not active_weapon.is_empty() and active_weapon.effect == "invisible")
 	var is_flying: bool = (not active_weapon.is_empty() and active_weapon.effect == "wings")
 
+	var z_min := minf(prev_player_z, player_z) - 3.2
+	var z_max := maxf(prev_player_z, player_z) + 3.2
+
 	for pk in pickups:
 		if pk.collected:
 			continue
-		pk.node.rotate_y(delta * 2.2)
-		if absf(float(pk.z) - player_z) < 5.2 and absf(float(pk.lane_x) - player_lane_x) < 3.4:
+		# Only spin the crate mesh (child 0), keep floating Sprite3D/Label3D crisp & facing camera!
+		if pk.node.get_child_count() > 0:
+			pk.node.get_child(0).rotate_y(delta * 1.8)
+		var pk_z: float = float(pk.z)
+		if pk_z >= z_min and pk_z <= z_max and absf(float(pk.lane_x) - player_lane_x) <= 3.8:
 			pk.collected = true
 			pk.node.visible = false
-			# HARD LEVEL UPGRADE GATING CHECK!
+			# Level upgrade gating check (Level 1 always passes: req=0)
 			if not GameData.is_car_upgraded_for_level(GameData.selected_car_id, int(level_cfg.level)):
-				AudioManager.play_sfx("ui_click", -4.0, 0.6)
-				emit_signal("toast_message", "UPGRADE CAR IN GARAGE TO EQUIP LVL %d WEAPONS!" % int(level_cfg.level), Color(1.0, 0.3, 0.25))
+				AudioManager.play_sfx("ui_click", -2.0, 0.55)
+				emit_signal("toast_message", "UPGRADE CAR IN GARAGE TO USE WEAPONS ON LVL %d!" % int(level_cfg.level), Color(1.0, 0.22, 0.18))
 			else:
 				_equip_weapon(pk.weapon)
 
 	for h in hurdles:
 		if is_ghost or is_flying:
 			continue
-		if absf(float(h.z) - player_z) < 3.4 and absf(float(h.lane_x) - player_lane_x) < 2.6:
+		var hz: float = float(h.z)
+		if hz >= z_min + 0.6 and hz <= z_max - 0.6 and absf(float(h.lane_x) - player_lane_x) < 2.6:
 			# INDESTRUCTIBLE HURDLE: does NOT break! Deals heavy damage + 360 barrel roll flip!
 			_apply_player_damage(20.0, true)
 			player_speed *= 0.55
@@ -736,21 +771,39 @@ func _update_pickups_and_hurdles(delta: float) -> void:
 func _equip_weapon(w: Dictionary) -> void:
 	_clear_active_weapon()
 	active_weapon = w
-	weapon_timer = 20.0 # ~20s active duration
+	weapon_timer = 20.0
 	weapon_cd = 0.0
-	AudioManager.play_sfx("weapon_pickup", -2.0)
-	emit_signal("toast_message", "EQUIPPED: " + str(w.name).to_upper() + " (20s)", w.color)
+	AudioManager.play_sfx("weapon_pickup", 0.0)
+	emit_signal("toast_message", "WEAPON ACTIVE: " + str(w.name).to_upper() + " (20s)!", w.color)
 
 	var roof = player_car.get_node_or_null("Visual/RoofLauncher")
 	var wings = player_car.get_node_or_null("Visual/SkyWings")
+	var eff: String = str(w.effect)
 	if roof:
-		roof.visible = (w.effect == "rocket")
+		roof.visible = (eff == "rocket")
 	if wings:
-		wings.visible = (w.effect == "wings")
-	if w.effect == "invisible":
-		CarBuilder.set_car_ghost_mode(player_car, true)
-	elif w.effect == "jump_second":
-		_do_hyper_jump_to_second()
+		wings.visible = (eff == "wings")
+
+	# IMMEDIATELY APPLY 3D WEAPON EFFECT ON PICKUP (no silent wait!)
+	match eff:
+		"invisible":
+			CarBuilder.set_car_ghost_mode(player_car, true)
+		"wings":
+			player_y = maxf(player_y, 1.4)
+		"jump_second":
+			_do_hyper_jump_to_second()
+		"rocket":
+			_fire_rocket() # Immediately launches 1st homing rocket + arms FIRE button for rapid shots!
+		"slow_mo":
+			_do_speed_drain()
+		"net_trap":
+			_do_net_trap()
+		"turbo":
+			boost_timer = maxf(boost_timer, 6.0)
+			AudioManager.play_sfx("jet_ignition", -2.0)
+		"repair":
+			player_hp = minf(100.0, player_hp + 40.0)
+			AudioManager.play_sfx("garage_wrench", -2.0)
 
 func _clear_active_weapon() -> void:
 	if player_car != null and is_instance_valid(player_car):
