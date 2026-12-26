@@ -10,17 +10,17 @@
   <!-- 1. SPLASH SCREEN -->
   <section id="screen-splash" class="screen active splash-screen">
     <div class="splash-card">
-      <div class="brand-tag">BLACKSWAN MOTORSPORT • 3D EDITION</div>
+      <div class="brand-tag">BLACKSWAN MOTORSPORT • 3D PRO EDITION</div>
       <h1 class="studio-title">BLACKSWAN<br/><span>CAR RACING</span></h1>
       <p class="sponsor-line">The game sponsored and developed by Blackswan Team</p>
       <a class="website-pill" href="https://www.blackswanofficial.xyz" target="_blank">www.blackswanofficial.xyz</a>
       <div class="splash-badges">
-        <span>3D WEBGL ENGINE</span>
+        <span>3 FREE SUPERCARS</span>
         <span>100 WORLD TRACKS</span>
         <span>55 WEAPONS</span>
         <span>POLICE &amp; HELI</span>
       </div>
-      <button id="btn-splash-enter" class="btn-primary">IGNITE ENGINE</button>
+      <button id="btn-splash-enter" class="btn-primary">IGNITE V12 ENGINE</button>
     </div>
   </section>
 
@@ -28,7 +28,7 @@
   <section id="screen-signup" class="screen">
     <div class="panel auth-panel">
       <h2 class="section-title">DRIVER LICENSE REGISTRATION</h2>
-      <p class="muted">Sign up with your Gmail to receive <strong>$20,000</strong> starter virtual funds.</p>
+      <p class="muted">Sign up with your Gmail to receive <strong>$20,000</strong> starter funds + <strong>3 FREE Supercars</strong> (Diablo V12, Apex GT-R, Venom Hyper-S)!</p>
       <label>Gmail Address</label>
       <input id="inp-gmail" type="email" placeholder="yourname@gmail.com" autocomplete="email" />
       <label>Driver Name</label>
@@ -69,12 +69,13 @@
           <span id="hub-level-threat">Street Circuit</span>
         </div>
         <div id="hub-mod-warning" class="warn-strip hidden"></div>
+        <div id="hub-damage-warning" class="warn-strip hidden"></div>
         <button id="btn-race-now" class="btn-primary btn-big">🏁 START 3D RACE (3–4 MIN)</button>
       </div>
 
       <div class="nav-grid">
         <button class="nav-tile" data-nav="levels"><span>🗺️</span><strong>100 Stages</strong><small>World Circuits</small></button>
-        <button class="nav-tile" data-nav="garage"><span>🔧</span><strong>3D Garage</strong><small>10 Cars &amp; Tuning</small></button>
+        <button class="nav-tile" data-nav="garage"><span>🔧</span><strong>3D Garage</strong><small>3 Free Cars &amp; Repair</small></button>
         <button class="nav-tile" data-nav="weapons"><span>🚀</span><strong>55 Weapons</strong><small>Tactical Armory</small></button>
         <button class="nav-tile" data-nav="multiplayer"><span>🌐</span><strong>Multiplayer</strong><small>10 Players Live</small></button>
         <button class="nav-tile" data-nav="friends"><span>🤝</span><strong>Friends &amp; Ref</strong><small>+$2,000 / Invite</small></button>
@@ -97,19 +98,19 @@
     <div id="levels-grid" class="scroll-list levels-grid"></div>
   </section>
 
-  <!-- 5. LIVE 3D CAR GARAGE -->
+  <!-- 5. LIVE 3D CAR GARAGE & REPAIR -->
   <section id="screen-garage" class="screen">
     <header class="sub-bar">
       <button class="back-btn" data-back="hub">← Back</button>
-      <h3>3D GARAGE &amp; TUNING</h3>
+      <h3>3D GARAGE &amp; REPAIR</h3>
       <span id="garage-balance" class="money-pill">$20,000</span>
     </header>
     <div class="scroll-list garage-wrap">
       <div class="garage-preview-card">
         <div class="car-header-row">
           <div>
-            <h3 id="garage-car-name">Blackswan Street GT</h3>
-            <span id="garage-car-class" class="badge">Street Coupe</span>
+            <h3 id="garage-car-name">Diablo V12</h3>
+            <span id="garage-car-class" class="badge">Exotic Wedge • FREE</span>
           </div>
           <div class="mod-tier-badge">Mod Tier: <strong id="garage-mod-tier">1</strong>/100</div>
         </div>
@@ -117,14 +118,26 @@
         <!-- LIVE 3D SHOWROOM TURNTABLE -->
         <div class="garage-3d-wrap">
           <canvas id="garage-3d-canvas"></canvas>
-          <div class="garage-3d-tag">LIVE 3D SHOWROOM</div>
+          <div class="garage-3d-tag">LIVE 3D HDR SHOWROOM</div>
+        </div>
+
+        <!-- CAR CONDITION & REPAIR PANEL -->
+        <div id="garage-repair-box" class="repair-box">
+          <div style="flex:1;">
+            <div class="row-between" style="font-size:12px;margin-bottom:4px;">
+              <strong>Chassis Condition</strong>
+              <strong id="garage-cond-val">100%</strong>
+            </div>
+            <div class="bar"><div id="bar-condition" style="width:100%;"></div></div>
+          </div>
+          <button id="btn-repair-car" class="btn-repair">🔧 Pristine</button>
         </div>
 
         <div class="stat-bars">
-          <div class="stat-row"><span>Torque</span><div class="bar"><div id="bar-torque"></div></div><strong id="val-torque">42%</strong></div>
-          <div class="stat-row"><span>Top Speed</span><div class="bar"><div id="bar-topSpeed"></div></div><strong id="val-topSpeed">44%</strong></div>
-          <div class="stat-row"><span>Avg Speed</span><div class="bar"><div id="bar-avgSpeed"></div></div><strong id="val-avgSpeed">46%</strong></div>
-          <div class="stat-row"><span>Booster</span><div class="bar"><div id="bar-booster"></div></div><strong id="val-booster">40%</strong></div>
+          <div class="stat-row"><span>Torque</span><div class="bar"><div id="bar-torque"></div></div><strong id="val-torque">48%</strong></div>
+          <div class="stat-row"><span>Top Speed</span><div class="bar"><div id="bar-topSpeed"></div></div><strong id="val-topSpeed">50%</strong></div>
+          <div class="stat-row"><span>Avg Speed</span><div class="bar"><div id="bar-avgSpeed"></div></div><strong id="val-avgSpeed">48%</strong></div>
+          <div class="stat-row"><span>Booster</span><div class="bar"><div id="bar-booster"></div></div><strong id="val-booster">44%</strong></div>
         </div>
         <p class="tiny-note">* Realistic motorsport tuning: No car can max all 4 specs to 100% simultaneously.</p>
 
@@ -134,7 +147,7 @@
       <h4 class="section-label">Performance Upgrades (Budget carefully after Stage 10)</h4>
       <div id="garage-upgrades" class="upgrade-list"></div>
 
-      <h4 class="section-label">Dealership (10 Realistic 3D Models)</h4>
+      <h4 class="section-label">Dealership (3 FREE Starter Supercars + 7 Exotics)</h4>
       <div id="garage-cars-list" class="cars-list"></div>
     </div>
   </section>
@@ -276,7 +289,7 @@
       <div class="panel">
         <h4>Audio Options</h4>
         <div class="row-between">
-          <span>Engine, Siren &amp; VFX Audio</span>
+          <span>V12 Engine, Crash, Fire, Siren &amp; Heli Audio</span>
           <button id="btn-toggle-sound" class="btn-secondary">🔊 SOUND: ON</button>
         </div>
       </div>
@@ -311,13 +324,14 @@
           <span id="hud-speed">0 KM/H</span>
           <span id="hud-hp">HULL 100%</span>
         </div>
+        <div class="hp-bar-track"><div id="hud-hp-fill"></div></div>
       </div>
-      <button id="btn-pause" class="icon-btn">⏸️</button>
+      <button id="btn-pause" class="icon-btn pause-btn" title="Pause Race">❚❚</button>
     </div>
 
-    <!-- ACTIVE WEAPON BAR -->
+    <!-- ACTIVE WEAPON BAR WITH CRISP TACTICAL ICON -->
     <div id="hud-weapon-pill" class="hud-weapon-pill hidden">
-      <span id="hud-weapon-icon">🚀</span>
+      <img id="hud-weapon-img" class="hud-weapon-img" alt="weapon" />
       <div>
         <div id="hud-weapon-name">Rocket Launcher</div>
         <div class="weapon-bar"><div id="hud-weapon-fill"></div></div>
@@ -329,11 +343,14 @@
     <div id="hud-countdown" class="hud-countdown hidden">3</div>
     <div id="hud-banner" class="hud-banner hidden"></div>
 
-    <!-- ON-SCREEN TOUCH CONTROLS -->
+    <!-- VIRTUAL ANALOG JOYSTICK + 3X NITRO + FIRE CONTROLS -->
     <div class="race-controls">
-      <div class="steer-group">
-        <button id="btn-steer-left" class="ctrl-btn steer-btn">◀</button>
-        <button id="btn-steer-right" class="ctrl-btn steer-btn">▶</button>
+      <div id="joystick-base" class="joystick-base">
+        <div class="joy-tick joy-up">▲</div>
+        <div class="joy-tick joy-down">BRK</div>
+        <div class="joy-tick joy-left">◀</div>
+        <div class="joy-tick joy-right">▶</div>
+        <div id="joystick-knob" class="joystick-knob"></div>
       </div>
       <div class="action-group">
         <button id="btn-boost" class="ctrl-btn boost-btn">
@@ -350,7 +367,9 @@
         <h3>RACE PAUSED</h3>
         <button id="btn-resume" class="btn-primary">▶ Resume Race</button>
         <button id="btn-pause-sound" class="btn-secondary">🔊 Sound: ON</button>
-        <button id="btn-quit-race" class="btn-danger">🚪 Exit to Hub</button>
+        <button id="btn-restart-race" class="btn-secondary">🔄 Restart Stage</button>
+        <button id="btn-pause-garage" class="btn-secondary">🔧 Exit to 3D Garage</button>
+        <button id="btn-quit-race" class="btn-danger">🚪 Exit to Main Menu</button>
       </div>
     </div>
   </section>
@@ -361,6 +380,7 @@
       <div class="panel result-card">
         <h2 id="res-title" class="section-title">🏆 VICTORY!</h2>
         <p id="res-subtitle" class="muted">Finished 1st • Earned $500</p>
+        <div id="res-damage-notice" class="warn-strip hidden"></div>
         <canvas id="winner-photo-canvas" class="winner-photo"></canvas>
 
         <div id="res-next-prep" class="next-prep-box">
@@ -369,7 +389,7 @@
         </div>
 
         <div class="row-gap" style="margin-top:12px;">
-          <button id="btn-res-garage" class="btn-secondary">🔧 3D Garage</button>
+          <button id="btn-res-garage" class="btn-secondary">🔧 Garage / Repair</button>
           <button id="btn-res-next" class="btn-primary">🏁 Next Stage</button>
         </div>
         <button id="btn-res-hub" class="btn-ghost" style="margin-top:8px;">Return to Main Hub</button>
@@ -378,7 +398,9 @@
   </section>
 
   <script src="js/three.min.js"></script>
+  <script src="js/audio-assets.js"></script>
   <script src="js/data-weapons.js"></script>
+  <script src="js/weapon-icons.js"></script>
   <script src="js/data-levels.js"></script>
   <script src="js/data-cars.js"></script>
   <script src="js/audio.js"></script>

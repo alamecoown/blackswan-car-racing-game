@@ -1,51 +1,51 @@
-// Blackswan Car Racing v2.0 - 10 Car Models, Realistic Metallic Paints, 5 Upgrade Parts & Strict Stat Caps
+// Blackswan Car Racing v3.0 - 10 Exotic 3D Cars (3 FREE Starter Supercars), Metallic Paints, Damage Repair & Stat Caps
 (function (global) {
   'use strict';
 
   const CAR_COLORS = [
-    { id: 'crimson_red', name: 'Motorsport Crimson', hex: '#b91c1c', accent: '#7f1d1d' },
+    { id: 'crimson_red', name: 'Diablo Crimson', hex: '#b91c1c', accent: '#7f1d1d' },
+    { id: 'solar_amber', name: 'Giallo Amber', hex: '#d97706', accent: '#92400e' },
     { id: 'gunmetal_grey', name: 'Gunmetal Grey', hex: '#4b5563', accent: '#1f2937' },
-    { id: 'obsidian_black', name: 'Obsidian Black', hex: '#181a20', accent: '#374151' },
+    { id: 'obsidian_black', name: 'Obsidian Carbon', hex: '#181a20', accent: '#374151' },
     { id: 'midnight_blue', name: 'Midnight Blue', hex: '#1e3a5f', accent: '#0f172a' },
     { id: 'pearl_white', name: 'Pearl White', hex: '#e5e7eb', accent: '#9ca3af' },
-    { id: 'racing_silver', name: 'Racing Silver', hex: '#9ca3af', accent: '#4b5563' },
+    { id: 'racing_silver', name: 'Titanium Silver', hex: '#9ca3af', accent: '#4b5563' },
     { id: 'british_green', name: 'British Racing Green', hex: '#14532d', accent: '#052e16' },
-    { id: 'burnt_orange', name: 'Burnt Orange', hex: '#c2410c', accent: '#7c2d12' },
-    { id: 'matte_charcoal', name: 'Matte Charcoal', hex: '#27272a', accent: '#52525b' },
+    { id: 'burnt_orange', name: 'Arancio Orange', hex: '#c2410c', accent: '#7c2d12' },
     { id: 'champagne_gold', name: 'Champagne Gold', hex: '#b89b5e', accent: '#785e2a' }
   ];
 
-  // 10 distinct car models with realistic class trade-offs (no car can ever hit 100% on all 4 stats)
+  // 3 FREE STARTER CARS ($0) + 7 Unlockable Exotic/Hyper Cars = 10 Distinct 3D Models
   const CAR_MODELS = [
     {
-      id: 'bs_gt_starter', name: 'Blackswan Street GT', classLabel: 'Street Coupe', price: 0, baseTier: 1,
-      baseStats: { torque: 42, topSpeed: 44, avgSpeed: 46, booster: 40 },
-      caps:      { torque: 88, topSpeed: 90, avgSpeed: 91, booster: 86 },
-      defaultColor: '#b91c1c', style: 'coupe'
+      id: 'bs_diablo_v12', name: 'Diablo V12', classLabel: 'Exotic Wedge • FREE', price: 0, freeStarter: true, baseTier: 1,
+      baseStats: { torque: 48, topSpeed: 50, avgSpeed: 48, booster: 44 },
+      caps:      { torque: 91, topSpeed: 93, avgSpeed: 92, booster: 88 },
+      defaultColor: '#d97706', style: 'diablo'
     },
     {
-      id: 'bs_viper_rs', name: 'Viper RS-350', classLabel: 'Sport GT', price: 18000, baseTier: 6,
-      baseStats: { torque: 52, topSpeed: 54, avgSpeed: 50, booster: 48 },
-      caps:      { torque: 94, topSpeed: 93, avgSpeed: 89, booster: 90 },
-      defaultColor: '#1e3a5f', style: 'sport'
+      id: 'bs_apex_gtr', name: 'Apex GT-R', classLabel: 'Widebody Coupe • FREE', price: 0, freeStarter: true, baseTier: 1,
+      baseStats: { torque: 52, topSpeed: 46, avgSpeed: 50, booster: 46 },
+      caps:      { torque: 94, topSpeed: 90, avgSpeed: 92, booster: 90 },
+      defaultColor: '#1e3a5f', style: 'coupe'
     },
     {
-      id: 'bs_drift_x', name: 'Touge Spec-R', classLabel: 'Tuner Drift', price: 45000, baseTier: 12,
-      baseStats: { torque: 60, topSpeed: 52, avgSpeed: 58, booster: 55 },
-      caps:      { torque: 98, topSpeed: 89, avgSpeed: 94, booster: 92 },
-      defaultColor: '#9ca3af', style: 'coupe'
+      id: 'bs_venom_hyper', name: 'Venom Hyper-S', classLabel: 'Mid-Engine • FREE', price: 0, freeStarter: true, baseTier: 2,
+      baseStats: { torque: 46, topSpeed: 53, avgSpeed: 47, booster: 50 },
+      caps:      { torque: 90, topSpeed: 95, avgSpeed: 90, booster: 92 },
+      defaultColor: '#b91c1c', style: 'super'
     },
     {
-      id: 'bs_phantom_v8', name: 'Phantom V8 Muscle', classLabel: 'American Muscle', price: 120000, baseTier: 20,
+      id: 'bs_phantom_v8', name: 'Phantom V8 Muscle', classLabel: 'American Muscle', price: 95000, baseTier: 18,
       baseStats: { torque: 68, topSpeed: 60, avgSpeed: 54, booster: 62 },
       caps:      { torque: 99, topSpeed: 92, avgSpeed: 87, booster: 95 },
       defaultColor: '#181a20', style: 'muscle'
     },
     {
-      id: 'bs_cyber_gt4', name: 'Diablo GT-400', classLabel: 'Supercar', price: 350000, baseTier: 30,
+      id: 'bs_cyber_gt4', name: 'Countach GT-400', classLabel: 'Supercar', price: 320000, baseTier: 30,
       baseStats: { torque: 62, topSpeed: 72, avgSpeed: 68, booster: 58 },
       caps:      { torque: 92, topSpeed: 98, avgSpeed: 95, booster: 88 },
-      defaultColor: '#c2410c', style: 'super'
+      defaultColor: '#c2410c', style: 'diablo'
     },
     {
       id: 'bs_dubai_apex', name: 'Dubai Apex V10', classLabel: 'Exotic GT', price: 950000, baseTier: 42,
@@ -75,16 +75,16 @@
       id: 'bs_blackswan_omega', name: 'Blackswan Omega X1', classLabel: 'Apex Legend', price: 80000000, baseTier: 90,
       baseStats: { torque: 82, topSpeed: 86, avgSpeed: 82, booster: 82 },
       caps:      { torque: 97, topSpeed: 99, avgSpeed: 95, booster: 96 },
-      defaultColor: '#4b5563', style: 'f1'
+      defaultColor: '#4b5563', style: 'diablo'
     }
   ];
 
   const UPGRADE_PARTS = [
     { id: 'speed', name: 'Aero & Top Speed Kit', icon: '🏎️', desc: 'Carbon wing, splitter & top speed tuning' },
-    { id: 'engine', name: 'Twin-Turbo Engine', icon: '⚙️', desc: 'Forged internals, torque & acceleration' },
+    { id: 'engine', name: 'V12 Twin-Turbo Engine', icon: '⚙️', desc: 'Forged internals, torque & acceleration' },
     { id: 'transmission', name: '7-Speed Race Gearbox', icon: '🔧', desc: 'Shorter gear ratios & higher average speed' },
     { id: 'body', name: 'Chassis Armor & Nitro', icon: '🛡️', desc: 'Reinforced rollcage & 3X Booster tank' },
-    { id: 'color', name: 'Ceramic Paint & Mounts', icon: '🎨', desc: 'Metallic ceramic coat & weapon rail sync' }
+    { id: 'color', name: 'Ceramic Paint & Mounts', icon: '🎨', desc: 'Clearcoat metallic finish & weapon rail sync' }
   ];
 
   function computeCarStats(carId, upgrades) {
@@ -127,10 +127,14 @@
   function getUpgradeCost(partId, currentLevel, carBaseTier) {
     const base = partId === 'color' ? 650 : 1100;
     const tierMult = 1 + (carBaseTier || 1) * 0.22;
-    if (currentLevel < 4) {
-      return Math.round(base * tierMult * Math.pow(1.55, currentLevel));
-    }
+    if (currentLevel < 4) return Math.round(base * tierMult * Math.pow(1.55, currentLevel));
     return Math.round(base * tierMult * Math.pow(1.92, currentLevel));
+  }
+
+  function getRepairCost(conditionPct, carBaseTier) {
+    const missing = Math.max(0, 100 - Math.round(conditionPct));
+    if (missing <= 0) return 0;
+    return Math.max(150, Math.round(missing * (18 + (carBaseTier || 1) * 8)));
   }
 
   function formatMoney(amount) {
@@ -149,5 +153,6 @@
   global.BS_computeCarStats = computeCarStats;
   global.BS_getLevelWinReward = getLevelWinReward;
   global.BS_getUpgradeCost = getUpgradeCost;
+  global.BS_getRepairCost = getRepairCost;
   global.BS_formatMoney = formatMoney;
 })(window);
