@@ -1,0 +1,981 @@
+extends Node3D
+
+@onready var world_env: WorldEnvironment = $WorldEnvironment
+@onready var sun: DirectionalLight3D = $DirectionalLight3D
+@onready var camera: Camera3D = $Camera3D
+@onready var ui_layer: CanvasLayer = $UILayer
+
+var race_ctrl: RaceController = null
+var garage_root: Node3D = null
+var garage_car: Node3D = null
+var garage_orbit_angle: float = 0.55
+var in_race: bool = false
+
+# UI Containers
+var splash_panel: Control = null
+var menu_root: Control = null
+var hud_root: Control = null
+var pause_panel: Control = null
+var finish_panel: Control = null
+var modal_panel: Control = null
+var modal_body: VBoxContainer = null
+var modal_title: Label = null
+
+# Dynamic Garage UI Labels / Bars
+var top_money_lbl: Label = null
+var top_profile_lbl: Label = null
+var car_name_lbl: Label = null
+var car_desc_lbl: Label = null
+var stat_bars: Dictionary = {}
+var stat_vals: Dictionary = {}
+var upgrade_btns: Dictionary = {}
+var repair_btn: Button = null
+var level_lbl: Label = null
+var level_info_lbl: Label = null
+
+# Dynamic HUD Labels / Bars
+var hud_kmh: Label = null
+var hud_pos: Label = null
+var hud_lvl: Label = null
+var hud_hp: ProgressBar = null
+var hud_nitro: ProgressBar = null
+var hud_prog: ProgressBar = null
+var hud_weapon: Label = null
+var hud_target: Label = null
+var hud_toast: Label = null
+var toast_timer: float = 0.0
+var finish_text: Label = null
+
+# Multiplayer WebSocket
+var ws: WebSocketPeer = WebSocketPeer.new()
+var ws_connected: bool = false
+
+func _ready() -> void:
+	race_ctrl = RaceController.new()
+	race_ctrl.name = "RaceController"
+	add_child(race_ctrl)
+	race_ctrl.hud_updated.connect(_on_hud_updated)
+	race_ctrl.race_finished.connect(_on_race_finished)
+	race_ctrl.toast_message.connect(_show_toast)
+
+	GameData.profile_changed.connect(_refresh_garage_ui)
+	GameData.graphics_changed.connect(_on_graphics_changed)
+
+	_build_all_ui()
+	_enter_garage()
+
+	# Automated visual verification mode (--screenshot-mode)
+	if "--screenshot-mode" in OS.get_cmdline_user_args():
+		call_deferred("_run_screenshot_capture")
+
+func _process(delta: float) -> void:
+	if not in_race and garage_car != null and is_instance_valid(garage_car):
+		garage_orbit_angle += delta * 0.28
+		camera.global_position = Vector3(sin(garage_orbit_angle) * 6.4, 2.35, cos(garage_orbit_angle) * 6.4)
+		camera.look_at(Vector3(0, 0.85, 0), Vector3.UP)
+
+	if toast_timer > 0.0:
+		toast_timer -= delta
+		if toast_timer <= 0.0 and hud_toast != null:
+			hud_toast.visible = false
+
+	if ws_connected:
+		ws.poll()
+
+func _enter_garage() -> void:
+	in_race = false
+	race_ctrl.clear_race()
+	if garage_root != null and is_instance_valid(garage_root):
+		garage_root.queue_free()
+
+	var garage_biome := {
+		"hdri": "res://assets/hdri/studio_showroom.hdr",
+		"sky_energy": 1.15,
+		"sun_color": Color(1.0, 0.96, 0.90),
+		"sun_energy": 1.55,
+		"sun_pitch": -42.0,
+		"sun_yaw": 32.0,
+		"fog_color": Color(0.08, 0.10, 0.16),
+		"fog_density": 0.002,
+		"night": false
+	}
+	WorldBuilder.setup_environment(world_env, sun, garage_biome, GameData.graphics_quality)
+	garage_root = WorldBuilder.build_garage_workshop(self)
+	_rebuild_garage_car()
+
+	hud_root.visible = false
+	pause_panel.visible = false
+	finish_panel.visible = false
+	menu_root.visible = not splash_panel.visible
+	_refresh_garage_ui()
+
+func _rebuild_garage_car() -> void:
+	if garage_car != null and is_instance_valid(garage_car):
+		garage_car.queue_free()
+	var car_id := GameData.selected_car_id
+	var st := GameData.get_car_state(car_id)
+	var paint: Dictionary = GameData.PAINT_PALETTE[int(st.color_idx) % GameData.PAINT_PALETTE.size()]
+	garage_car = CarBuilder.build_supercar(paint.primary, paint.accent, false, 1.0, int(st.body_kit))
+	garage_car.position = Vector3(0, 0.14, 0)
+	garage_root.add_child(garage_car)
+	var jf = garage_car.get_node_or_null("Visual/JetFlames")
+	if jf:
+		jf.visible = false
+	var fire: CPUParticles3D = garage_car.get_node_or_null("Visual/DamageFire")
+	var smoke: CPUParticles3D = garage_car.get_node_or_null("Visual/DamageSmoke")
+	if smoke:
+		smoke.emitting = (float(st.damage) > 35.0)
+	if fire:
+		fire.emitting = (float(st.damage) > 60.0)
+
+func _trigger_garage_sparks() -> void:
+	if garage_root != null:
+		var sp: CPUParticles3D = garage_root.get_node_or_null("WrenchSparks")
+		if sp:
+			sp.restart()
+			sp.emitting = true
+
+func _start_selected_race() -> void:
+	var car_id := GameData.selected_car_id
+	var st := GameData.get_car_state(car_id)
+	if not bool(st.owned):
+		_show_toast("UNLOCK THIS CAR FIRST!", Color(1.0, 0.3, 0.2))
+		return
+	AudioManager.play_sfx("ui_click")
+	if garage_root != null and is_instance_valid(garage_root):
+		garage_root.queue_free()
+		garage_root = null
+		garage_car = null
+	in_race = true
+	splash_panel.visible = false
+	menu_root.visible = false
+	modal_panel.visible = false
+	finish_panel.visible = false
+	pause_panel.visible = false
+	hud_root.visible = true
+	race_ctrl.start_race(GameData.current_level, world_env, sun, camera)
+
+func _on_graphics_changed(q: String) -> void:
+	if in_race and not race_ctrl.level_cfg.is_empty():
+		WorldBuilder.setup_environment(world_env, sun, race_ctrl.level_cfg.biome, q)
+
+func _on_hud_updated(s: Dictionary) -> void:
+	hud_kmh.text = "%d KM/H" % int(s.kmh)
+	hud_pos.text = "POS %d / %d" % [int(s.pos), int(s.total)]
+	hud_lvl.text = "LVL %d  •  %s" % [int(s.level), str(s.biome)]
+	hud_hp.value = float(s.hp)
+	hud_nitro.value = float(s.nitro)
+	hud_prog.value = float(s.progress) * 100.0
+	var w: Dictionary = s.weapon
+	if w.is_empty():
+		hud_weapon.text = "WEAPON: NONE (Drive over road icons)"
+	else:
+		hud_weapon.text = "ACTIVE: %s  (%.1fs)" % [str(w.name).to_upper(), float(s.weapon_timer)]
+	var tname: String = str(s.target_name)
+	hud_target.text = ("[LOCKED: %s]" % tname) if tname != "" else "[SCANNING TARGET...]"
+
+func _on_race_finished(pos: int, reward: float, time_sec: float) -> void:
+	hud_root.visible = false
+	finish_panel.visible = true
+	var title := "1ST PLACE CHAMPION! (WINNER PHOTO)" if pos == 1 else ("FINISHED #%d" % pos)
+	var extra := ""
+	if pos == 1 and GameData.current_level == 100:
+		extra = "
+
+ALL 100 LEVELS & 10 STARS COMPLETED!
+Champion Reward Email Sent to: %s" % (GameData.email if GameData.email != "" else "your Gmail")
+	finish_text.text = "%s
+Level %d  •  Time: %.1fs
+Reward Earned: %s
+Rank: %s (%d/10 Stars)%s" % [
+		title, GameData.current_level, time_sec, GameData.format_money(reward), GameData.get_rank_name(), GameData.stars, extra
+	]
+
+func _show_toast(msg: String, color: Color) -> void:
+	if hud_toast != null:
+		hud_toast.text = msg
+		hud_toast.modulate = color
+		hud_toast.visible = true
+		toast_timer = 2.8
+
+# ==============================================================================
+# SLEEK MOBILE-FRIENDLY UI CONSTRUCTION
+# ==============================================================================
+func _make_panel_style(bg: Color, border: Color = Color(1, 0.48, 0.1, 0.65), radius: int = 12) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(radius)
+	sb.set_content_margin_all(10)
+	return sb
+
+func _make_btn(text: String, bg: Color = Color(0.14, 0.18, 0.28, 0.95), font_size: int = 16) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.add_theme_font_size_override("font_size", font_size)
+	b.add_theme_color_override("font_color", Color(0.97, 0.98, 1.0))
+	b.add_theme_stylebox_override("normal", _make_panel_style(bg, Color(0.35, 0.65, 1.0, 0.5), 10))
+	b.add_theme_stylebox_override("hover", _make_panel_style(bg.lightened(0.14), Color(1.0, 0.55, 0.1, 0.9), 10))
+	b.add_theme_stylebox_override("pressed", _make_panel_style(bg.darkened(0.15), Color(1.0, 0.45, 0.05, 1.0), 10))
+	return b
+
+func _build_all_ui() -> void:
+	_build_splash_ui()
+	_build_garage_menu_ui()
+	_build_race_hud_ui()
+	_build_pause_ui()
+	_build_finish_ui()
+	_build_modal_ui()
+
+func _build_splash_ui() -> void:
+	splash_panel = Control.new()
+	splash_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ui_layer.add_child(splash_panel)
+
+	var bg := TextureRect.new()
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	if ResourceLoader.exists("res://assets/art/splash_wide.png"):
+		bg.texture = load("res://assets/art/splash_wide.png")
+	splash_panel.add_child(bg)
+
+	var shade := ColorRect.new()
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shade.color = Color(0.02, 0.04, 0.09, 0.52)
+	splash_panel.add_child(shade)
+
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", _make_panel_style(Color(0.04, 0.07, 0.14, 0.88), Color(1.0, 0.45, 0.08, 0.95), 16))
+	card.set_anchors_preset(Control.PRESET_CENTER)
+	card.custom_minimum_size = Vector2(620, 340)
+	card.position = Vector2(-310, -170)
+	splash_panel.add_child(card)
+
+	var vb := VBoxContainer.new()
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_theme_constant_override("separation", 12)
+	card.add_child(vb)
+
+	var title := Label.new()
+	title.text = "BLACKSWAN CAR RACING 3D"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 34)
+	title.add_theme_color_override("font_color", Color(1.0, 0.55, 0.12))
+	vb.add_child(title)
+
+	var sponsor := Label.new()
+	sponsor.text = "The game sponsored and developed by Blackswan Team
+www.blackswanofficial.xyz  •  Native Godot 4 3D Engine (v7.0)"
+	sponsor.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sponsor.add_theme_font_size_override("font_size", 16)
+	sponsor.add_theme_color_override("font_color", Color(0.86, 0.92, 1.0))
+	vb.add_child(sponsor)
+
+	var email_in := LineEdit.new()
+	email_in.placeholder_text = "Enter Gmail to Sign Up & Claim $20,000 Bonus (e.g. racer@gmail.com)"
+	email_in.text = GameData.email
+	email_in.custom_minimum_size = Vector2(520, 42)
+	vb.add_child(email_in)
+
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 14)
+	vb.add_child(row)
+
+	var signup_btn := _make_btn("GMAIL SIGN UP (+$20,000)", Color(0.88, 0.34, 0.05, 0.95), 18)
+	signup_btn.custom_minimum_size = Vector2(260, 48)
+	signup_btn.pressed.connect(func():
+		AudioManager.play_sfx("ui_click")
+		var em := email_in.text.strip_edges()
+		if em == "":
+			em = "player@gmail.com"
+		GameData.sign_up_gmail(em)
+		splash_panel.visible = false
+		menu_root.visible = true
+		_refresh_garage_ui()
+	)
+	row.add_child(signup_btn)
+
+	var enter_btn := _make_btn("ENTER 3D GARAGE ▶", Color(0.10, 0.52, 0.85, 0.95), 18)
+	enter_btn.custom_minimum_size = Vector2(230, 48)
+	enter_btn.pressed.connect(func():
+		AudioManager.play_sfx("ui_click")
+		splash_panel.visible = false
+		menu_root.visible = true
+		_refresh_garage_ui()
+	)
+	row.add_child(enter_btn)
+
+func _build_garage_menu_ui() -> void:
+	menu_root = Control.new()
+	menu_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	menu_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	menu_root.visible = false
+	ui_layer.add_child(menu_root)
+
+	# --- TOP BAR ---
+	var top_bar := PanelContainer.new()
+	top_bar.add_theme_stylebox_override("panel", _make_panel_style(Color(0.04, 0.06, 0.12, 0.86), Color(1, 0.48, 0.1, 0.7), 10))
+	top_bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	top_bar.offset_left = 12; top_bar.offset_right = -12; top_bar.offset_top = 10; top_bar.offset_bottom = 66
+	menu_root.add_child(top_bar)
+
+	var top_hb := HBoxContainer.new()
+	top_hb.add_theme_constant_override("separation", 10)
+	top_bar.add_child(top_hb)
+
+	var brand := Label.new()
+	brand.text = "BLACKSWAN GARAGE"
+	brand.add_theme_font_size_override("font_size", 20)
+	brand.add_theme_color_override("font_color", Color(1.0, 0.55, 0.12))
+	top_hb.add_child(brand)
+
+	top_money_lbl = Label.new()
+	top_money_lbl.add_theme_font_size_override("font_size", 18)
+	top_money_lbl.add_theme_color_override("font_color", Color(0.28, 0.96, 0.48))
+	top_hb.add_child(top_money_lbl)
+
+	top_profile_lbl = Label.new()
+	top_profile_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_profile_lbl.add_theme_font_size_override("font_size", 14)
+	top_profile_lbl.add_theme_color_override("font_color", Color(0.8, 0.9, 1.0))
+	top_hb.add_child(top_profile_lbl)
+
+	var mp_btn := _make_btn("MULTIPLAYER", Color(0.14, 0.42, 0.78), 14)
+	mp_btn.pressed.connect(_open_multiplayer_modal)
+	top_hb.add_child(mp_btn)
+
+	var crypto_btn := _make_btn("WEB3 STORE", Color(0.55, 0.22, 0.78), 14)
+	crypto_btn.pressed.connect(_open_crypto_modal)
+	top_hb.add_child(crypto_btn)
+
+	var prof_btn := _make_btn("PROFILE & REFERRAL", Color(0.18, 0.25, 0.36), 14)
+	prof_btn.pressed.connect(_open_profile_modal)
+	top_hb.add_child(prof_btn)
+
+	var set_btn := _make_btn("SETTINGS", Color(0.20, 0.24, 0.32), 14)
+	set_btn.pressed.connect(_open_settings_modal)
+	top_hb.add_child(set_btn)
+
+	# --- LEFT PANEL: CAR SELECTOR & 4 LIVE STAT BARS ---
+	var left_p := PanelContainer.new()
+	left_p.add_theme_stylebox_override("panel", _make_panel_style(Color(0.04, 0.06, 0.12, 0.84), Color(0.25, 0.75, 1.0, 0.55), 12))
+	left_p.anchor_top = 0.12; left_p.anchor_bottom = 0.86; left_p.anchor_left = 0.01; left_p.anchor_right = 0.28
+	menu_root.add_child(left_p)
+
+	var lvb := VBoxContainer.new()
+	lvb.add_theme_constant_override("separation", 8)
+	left_p.add_child(lvb)
+
+	car_name_lbl = Label.new()
+	car_name_lbl.add_theme_font_size_override("font_size", 22)
+	car_name_lbl.add_theme_color_override("font_color", Color(1.0, 0.92, 0.75))
+	lvb.add_child(car_name_lbl)
+
+	car_desc_lbl = Label.new()
+	car_desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	car_desc_lbl.add_theme_font_size_override("font_size", 13)
+	car_desc_lbl.add_theme_color_override("font_color", Color(0.75, 0.84, 0.94))
+	lvb.add_child(car_desc_lbl)
+
+	var car_nav := HBoxContainer.new()
+	car_nav.add_theme_constant_override("separation", 8)
+	lvb.add_child(car_nav)
+	var prev_c := _make_btn("◀ PREV CAR", Color(0.16, 0.22, 0.34), 14)
+	prev_c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	prev_c.pressed.connect(func(): _cycle_car(-1))
+	car_nav.add_child(prev_c)
+	var next_c := _make_btn("NEXT CAR ▶", Color(0.16, 0.22, 0.34), 14)
+	next_c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	next_c.pressed.connect(func(): _cycle_car(1))
+	car_nav.add_child(next_c)
+
+	# 4 Live Stat Bars (Torque, Top Speed, Average Speed, Booster — NEVER all 100%)
+	for s_info in [["torque", "TORQUE"], ["top_speed", "TOP SPEED"], ["avg_speed", "AVG SPEED"], ["booster", "BOOSTER"]]:
+		var row := HBoxContainer.new()
+		lvb.add_child(row)
+		var nl := Label.new()
+		nl.text = s_info[1]
+		nl.custom_minimum_size = Vector2(98, 0)
+		nl.add_theme_font_size_override("font_size", 13)
+		row.add_child(nl)
+		var pb := ProgressBar.new()
+		pb.min_value = 0; pb.max_value = 100; pb.show_percentage = false
+		pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pb.custom_minimum_size = Vector2(0, 18)
+		pb.add_theme_stylebox_override("fill", _make_panel_style(Color(1.0, 0.48, 0.08), Color(1.0, 0.72, 0.25), 5))
+		pb.add_theme_stylebox_override("background", _make_panel_style(Color(0.08, 0.12, 0.20), Color(0.2, 0.3, 0.45), 5))
+		row.add_child(pb)
+		var vl := Label.new()
+		vl.custom_minimum_size = Vector2(40, 0)
+		vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		vl.add_theme_font_size_override("font_size", 13)
+		row.add_child(vl)
+		stat_bars[s_info[0]] = pb
+		stat_vals[s_info[0]] = vl
+
+	# Color & Body Kit quick buttons
+	var cust_row := HBoxContainer.new()
+	cust_row.add_theme_constant_override("separation", 6)
+	lvb.add_child(cust_row)
+	var paint_btn := _make_btn("PAINT", Color(0.22, 0.36, 0.56), 14)
+	paint_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	paint_btn.pressed.connect(_cycle_paint)
+	cust_row.add_child(paint_btn)
+	var kit_btn := _make_btn("BODY KIT", Color(0.28, 0.32, 0.44), 14)
+	kit_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	kit_btn.pressed.connect(_cycle_body_kit)
+	cust_row.add_child(kit_btn)
+
+	# --- RIGHT PANEL: MECHANIC UPGRADES & DAMAGE REPAIR ---
+	var right_p := PanelContainer.new()
+	right_p.add_theme_stylebox_override("panel", _make_panel_style(Color(0.04, 0.06, 0.12, 0.84), Color(1.0, 0.48, 0.1, 0.6), 12))
+	right_p.anchor_top = 0.12; right_p.anchor_bottom = 0.86; right_p.anchor_left = 0.72; right_p.anchor_right = 0.99
+	menu_root.add_child(right_p)
+
+	var rvb := VBoxContainer.new()
+	rvb.add_theme_constant_override("separation", 8)
+	right_p.add_child(rvb)
+
+	var up_hdr := Label.new()
+	up_hdr.text = "MECHANIC UPGRADES"
+	up_hdr.add_theme_font_size_override("font_size", 18)
+	up_hdr.add_theme_color_override("font_color", Color(1.0, 0.62, 0.18))
+	rvb.add_child(up_hdr)
+
+	for ukey in [["speed", "SPEED"], ["engine", "ENGINE"], ["body", "BODY ARMOR"], ["transmission", "TRANSMISSION"]]:
+		var b := _make_btn(ukey[1], Color(0.14, 0.24, 0.38), 14)
+		b.custom_minimum_size = Vector2(0, 40)
+		var k: String = ukey[0]
+		b.pressed.connect(func(): _buy_upgrade(k))
+		rvb.add_child(b)
+		upgrade_btns[k] = b
+
+	repair_btn = _make_btn("REPAIR DAMAGE", Color(0.75, 0.22, 0.14), 15)
+	repair_btn.custom_minimum_size = Vector2(0, 44)
+	repair_btn.pressed.connect(_repair_car)
+	rvb.add_child(repair_btn)
+
+	# --- BOTTOM BAR: LEVEL 1-100 SELECTOR + START RACE ---
+	var bot_p := PanelContainer.new()
+	bot_p.add_theme_stylebox_override("panel", _make_panel_style(Color(0.04, 0.06, 0.12, 0.90), Color(1, 0.45, 0.08, 0.8), 12))
+	bot_p.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	bot_p.offset_left = 12; bot_p.offset_right = -12; bot_p.offset_top = -82; bot_p.offset_bottom = -10
+	menu_root.add_child(bot_p)
+
+	var bhb := HBoxContainer.new()
+	bhb.add_theme_constant_override("separation", 10)
+	bot_p.add_child(bhb)
+
+	var lvl_m := _make_btn("◀ LVL", Color(0.18, 0.24, 0.36), 16)
+	lvl_m.pressed.connect(func(): _change_level(-1))
+	bhb.add_child(lvl_m)
+
+	var lvl_vb := VBoxContainer.new()
+	lvl_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bhb.add_child(lvl_vb)
+	level_lbl = Label.new()
+	level_lbl.add_theme_font_size_override("font_size", 18)
+	level_lbl.add_theme_color_override("font_color", Color(1.0, 0.92, 0.65))
+	lvl_vb.add_child(level_lbl)
+	level_info_lbl = Label.new()
+	level_info_lbl.add_theme_font_size_override("font_size", 13)
+	level_info_lbl.add_theme_color_override("font_color", Color(0.76, 0.86, 0.96))
+	lvl_vb.add_child(level_info_lbl)
+
+	var lvl_p := _make_btn("LVL ▶", Color(0.18, 0.24, 0.36), 16)
+	lvl_p.pressed.connect(func(): _change_level(1))
+	bhb.add_child(lvl_p)
+
+	var race_btn := _make_btn("START RACE >>", Color(0.92, 0.36, 0.04, 0.98), 22)
+	race_btn.custom_minimum_size = Vector2(240, 54)
+	race_btn.pressed.connect(_start_selected_race)
+	bhb.add_child(race_btn)
+
+func _build_race_hud_ui() -> void:
+	hud_root = Control.new()
+	hud_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hud_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud_root.visible = false
+	ui_layer.add_child(hud_root)
+
+	# Top HUD bar
+	var top := PanelContainer.new()
+	top.add_theme_stylebox_override("panel", _make_panel_style(Color(0.03, 0.05, 0.10, 0.72), Color(0.2, 0.75, 1.0, 0.55), 10))
+	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	top.offset_left = 12; top.offset_right = -12; top.offset_top = 8; top.offset_bottom = 68
+	hud_root.add_child(top)
+
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 14)
+	top.add_child(hb)
+
+	hud_pos = Label.new()
+	hud_pos.add_theme_font_size_override("font_size", 22)
+	hud_pos.add_theme_color_override("font_color", Color(1.0, 0.85, 0.2))
+	hb.add_child(hud_pos)
+
+	hud_lvl = Label.new()
+	hud_lvl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hud_lvl.add_theme_font_size_override("font_size", 16)
+	hb.add_child(hud_lvl)
+
+	hud_kmh = Label.new()
+	hud_kmh.add_theme_font_size_override("font_size", 26)
+	hud_kmh.add_theme_color_override("font_color", Color(0.28, 0.94, 1.0))
+	hb.add_child(hud_kmh)
+
+	var pause_btn := _make_btn("❚❚", Color(0.18, 0.22, 0.30, 0.9), 20)
+	pause_btn.custom_minimum_size = Vector2(54, 42)
+	pause_btn.pressed.connect(func():
+		race_ctrl.is_paused = true
+		pause_panel.visible = true
+	)
+	hb.add_child(pause_btn)
+
+	# Progress, HP, Nitro bars (top-left under top bar)
+	var bars_p := PanelContainer.new()
+	bars_p.add_theme_stylebox_override("panel", _make_panel_style(Color(0.03, 0.05, 0.10, 0.65), Color(1, 0.45, 0.1, 0.4), 8))
+	bars_p.position = Vector2(12, 76)
+	bars_p.custom_minimum_size = Vector2(260, 96)
+	hud_root.add_child(bars_p)
+	var bvb := VBoxContainer.new()
+	bars_p.add_child(bvb)
+
+	hud_prog = ProgressBar.new(); hud_prog.max_value = 100; hud_prog.custom_minimum_size = Vector2(230, 16)
+	hud_prog.add_theme_stylebox_override("fill", _make_panel_style(Color(1.0, 0.78, 0.12), Color(1, 0.9, 0.4), 4))
+	hud_hp = ProgressBar.new(); hud_hp.max_value = 100; hud_hp.value = 100; hud_hp.custom_minimum_size = Vector2(230, 16)
+	hud_hp.add_theme_stylebox_override("fill", _make_panel_style(Color(0.18, 0.88, 0.35), Color(0.4, 1.0, 0.55), 4))
+	hud_nitro = ProgressBar.new(); hud_nitro.max_value = 100; hud_nitro.value = 100; hud_nitro.custom_minimum_size = Vector2(230, 16)
+	hud_nitro.add_theme_stylebox_override("fill", _make_panel_style(Color(0.12, 0.76, 1.0), Color(0.5, 0.95, 1.0), 4))
+	for pair in [["TRACK PROGRESS", hud_prog], ["CAR INTEGRITY (HP)", hud_hp], ["3X BOOSTER FUEL", hud_nitro]]:
+		var l := Label.new(); l.text = pair[0]; l.add_theme_font_size_override("font_size", 11)
+		bvb.add_child(l)
+		bvb.add_child(pair[1])
+
+	# Forward Targeting Crosshair & Active Weapon Banner
+	var reticle := Label.new()
+	reticle.text = "⊕"
+	reticle.set_anchors_preset(Control.PRESET_CENTER)
+	reticle.position = Vector2(-22, -48)
+	reticle.add_theme_font_size_override("font_size", 46)
+	reticle.add_theme_color_override("font_color", Color(1.0, 0.35, 0.12, 0.85))
+	hud_root.add_child(reticle)
+
+	hud_target = Label.new()
+	hud_target.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	hud_target.position = Vector2(-180, 74)
+	hud_target.custom_minimum_size = Vector2(360, 28)
+	hud_target.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hud_target.add_theme_font_size_override("font_size", 15)
+	hud_target.add_theme_color_override("font_color", Color(1.0, 0.35, 0.25))
+	hud_root.add_child(hud_target)
+
+	hud_weapon = Label.new()
+	hud_weapon.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	hud_weapon.position = Vector2(-220, 102)
+	hud_weapon.custom_minimum_size = Vector2(440, 28)
+	hud_weapon.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hud_weapon.add_theme_font_size_override("font_size", 16)
+	hud_weapon.add_theme_color_override("font_color", Color(0.95, 0.92, 0.35))
+	hud_root.add_child(hud_weapon)
+
+	hud_toast = Label.new()
+	hud_toast.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	hud_toast.position = Vector2(-280, 138)
+	hud_toast.custom_minimum_size = Vector2(560, 34)
+	hud_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hud_toast.add_theme_font_size_override("font_size", 20)
+	hud_toast.visible = false
+	hud_root.add_child(hud_toast)
+
+	# Bottom-Left Virtual Analog Joystick
+	var joy := VirtualJoystick.new()
+	joy.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	joy.offset_left = 26; joy.offset_bottom = -22; joy.offset_top = -202; joy.offset_right = 206
+	joy.joystick_moved.connect(func(v: Vector2): race_ctrl.joy_input = v)
+	hud_root.add_child(joy)
+
+	# Bottom-Right Action / Fire & 3X Power Booster Buttons
+	var fire_btn := _make_btn("FIRE
+WEAPON", Color(0.88, 0.16, 0.12, 0.92), 18)
+	fire_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	fire_btn.offset_left = -265; fire_btn.offset_right = -145; fire_btn.offset_top = -135; fire_btn.offset_bottom = -25
+	fire_btn.pressed.connect(func(): race_ctrl.trigger_fire_action())
+	hud_root.add_child(fire_btn)
+
+	var boost_btn := _make_btn("3X
+BOOST", Color(0.08, 0.62, 0.92, 0.94), 18)
+	boost_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	boost_btn.offset_left = -132; boost_btn.offset_right = -16; boost_btn.offset_top = -155; boost_btn.offset_bottom = -25
+	boost_btn.pressed.connect(func(): race_ctrl.trigger_power_booster())
+	hud_root.add_child(boost_btn)
+
+func _build_pause_ui() -> void:
+	pause_panel = PanelContainer.new()
+	pause_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.04, 0.06, 0.12, 0.94), Color(1, 0.45, 0.08, 0.9), 14))
+	pause_panel.set_anchors_preset(Control.PRESET_CENTER)
+	pause_panel.custom_minimum_size = Vector2(420, 320)
+	pause_panel.position = Vector2(-210, -160)
+	pause_panel.visible = false
+	ui_layer.add_child(pause_panel)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 10)
+	pause_panel.add_child(vb)
+
+	var hdr := Label.new(); hdr.text = "RACE PAUSED"; hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hdr.add_theme_font_size_override("font_size", 24)
+	vb.add_child(hdr)
+
+	var resume_b := _make_btn("▶ RESUME RACE", Color(0.12, 0.62, 0.30), 17)
+	resume_b.pressed.connect(func():
+		pause_panel.visible = false
+		race_ctrl.is_paused = false
+	)
+	vb.add_child(resume_b)
+
+	var q_row := HBoxContainer.new()
+	vb.add_child(q_row)
+	for q in ["BALANCED", "HIGH", "ULTRA"]:
+		var qb := _make_btn(q, Color(0.18, 0.28, 0.44), 14)
+		qb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var qv: String = q
+		qb.pressed.connect(func():
+			GameData.apply_graphics_quality(qv)
+			_show_toast("GRAPHICS: " + qv, Color(0.3, 0.9, 1.0))
+		)
+		q_row.add_child(qb)
+
+	var snd_b := _make_btn("TOGGLE SOUND ON / OFF", Color(0.22, 0.26, 0.36), 15)
+	snd_b.pressed.connect(func(): AudioManager.set_sound_enabled(not GameData.sound_enabled))
+	vb.add_child(snd_b)
+
+	var exit_b := _make_btn("EXIT TO GARAGE", Color(0.75, 0.18, 0.14), 16)
+	exit_b.pressed.connect(_enter_garage)
+	vb.add_child(exit_b)
+
+func _build_finish_ui() -> void:
+	finish_panel = PanelContainer.new()
+	finish_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.04, 0.06, 0.12, 0.88), Color(1, 0.78, 0.15, 0.95), 14))
+	finish_panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	finish_panel.offset_left = 120; finish_panel.offset_right = -120; finish_panel.offset_top = -230; finish_panel.offset_bottom = -20
+	finish_panel.visible = false
+	ui_layer.add_child(finish_panel)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 10)
+	finish_panel.add_child(vb)
+
+	finish_text = Label.new()
+	finish_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	finish_text.add_theme_font_size_override("font_size", 18)
+	vb.add_child(finish_text)
+
+	var hb := HBoxContainer.new(); hb.alignment = BoxContainer.ALIGNMENT_CENTER; hb.add_theme_constant_override("separation", 14)
+	vb.add_child(hb)
+	var next_b := _make_btn("NEXT LEVEL ▶", Color(0.92, 0.38, 0.05), 17)
+	next_b.pressed.connect(func():
+		GameData.current_level = mini(100, GameData.current_level + 1)
+		_start_selected_race()
+	)
+	hb.add_child(next_b)
+	var gar_b := _make_btn("RETURN TO GARAGE", Color(0.14, 0.45, 0.78), 17)
+	gar_b.pressed.connect(_enter_garage)
+	hb.add_child(gar_b)
+
+func _build_modal_ui() -> void:
+	modal_panel = PanelContainer.new()
+	modal_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.04, 0.06, 0.13, 0.96), Color(0.25, 0.78, 1.0, 0.9), 14))
+	modal_panel.set_anchors_preset(Control.PRESET_CENTER)
+	modal_panel.custom_minimum_size = Vector2(680, 440)
+	modal_panel.position = Vector2(-340, -220)
+	modal_panel.visible = false
+	ui_layer.add_child(modal_panel)
+
+	var root_vb := VBoxContainer.new()
+	root_vb.add_theme_constant_override("separation", 10)
+	modal_panel.add_child(root_vb)
+
+	var hdr_hb := HBoxContainer.new()
+	root_vb.add_child(hdr_hb)
+	modal_title = Label.new()
+	modal_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	modal_title.add_theme_font_size_override("font_size", 22)
+	modal_title.add_theme_color_override("font_color", Color(1.0, 0.62, 0.16))
+	hdr_hb.add_child(modal_title)
+	var close_b := _make_btn("✕ CLOSE", Color(0.75, 0.18, 0.14), 14)
+	close_b.pressed.connect(func(): modal_panel.visible = false)
+	hdr_hb.add_child(close_b)
+
+	var sc := ScrollContainer.new()
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root_vb.add_child(sc)
+	modal_body = VBoxContainer.new()
+	modal_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	modal_body.add_theme_constant_override("separation", 8)
+	sc.add_child(modal_body)
+
+func _clear_modal(title: String) -> void:
+	modal_title.text = title
+	for c in modal_body.get_children():
+		c.queue_free()
+	modal_panel.visible = true
+
+# ==============================================================================
+# GARAGE & MODAL ACTIONS
+# ==============================================================================
+func _refresh_garage_ui() -> void:
+	if top_money_lbl == null:
+		return
+	top_money_lbl.text = "CASH: " + GameData.format_money(GameData.money)
+	top_profile_lbl.text = "ID: %s  |  %s (%d★)  |  GFX: %s" % [GameData.profile_id, GameData.get_rank_name(), GameData.stars, GameData.graphics_quality]
+
+	var meta := GameData.get_car_meta(GameData.selected_car_id)
+	var st := GameData.get_car_state(GameData.selected_car_id)
+	var stats := GameData.get_car_stats(GameData.selected_car_id)
+
+	var own_tag := "[OWNED]" if bool(st.owned) else ("[LOCKED - %s]" % GameData.format_money(float(meta.price)))
+	car_name_lbl.text = "%s %s" % [str(meta.name), own_tag]
+	car_desc_lbl.text = str(meta.desc)
+
+	for k in ["torque", "top_speed", "avg_speed", "booster"]:
+		stat_bars[k].value = float(stats[k])
+		stat_vals[k].text = "%d%%" % int(stats[k])
+
+	for k in upgrade_btns.keys():
+		var lvl: int = int(st.upgrades.get(k, 0))
+		var cost := GameData.get_upgrade_cost(GameData.selected_car_id, k)
+		upgrade_btns[k].text = "%s LVL %d/10  (%s)" % [k.to_upper(), lvl, GameData.format_money(cost)]
+
+	var dmg := int(round(float(st.damage)))
+	var rcost := GameData.get_repair_cost(GameData.selected_car_id)
+	repair_btn.text = ("REPAIR %d%% DMG (%s)" % [dmg, GameData.format_money(rcost)]) if dmg > 0 else "CAR CONDITION: 100% MINT"
+
+	var lcfg := GameData.get_level_config(GameData.current_level)
+	var up_ok := GameData.is_car_upgraded_for_level(GameData.selected_car_id, GameData.current_level)
+	var extras := ""
+	if bool(lcfg.has_police):
+		extras += "  | POLICE: " + str(lcfg.police_meta.name)
+	if bool(lcfg.has_heli):
+		extras += "  | AIR: POLICE HELI"
+	level_lbl.text = "LEVEL %d / 100 — %s (Win: %s)" % [GameData.current_level, str(lcfg.biome.name), GameData.format_money(float(lcfg.reward))]
+	level_info_lbl.text = "Weapons: %s (Req Upgrades: %d/%d)%s" % [
+		"READY" if up_ok else "NEEDS GARAGE UPGRADE",
+		GameData.get_upgrade_total(GameData.selected_car_id), int(lcfg.req_upgrades), extras
+	]
+
+func _cycle_car(dir: int) -> void:
+	AudioManager.play_sfx("ui_click")
+	var idx := 0
+	for i in range(GameData.CAR_CATALOG.size()):
+		if GameData.CAR_CATALOG[i].id == GameData.selected_car_id:
+			idx = i
+			break
+	idx = (idx + dir + GameData.CAR_CATALOG.size()) % GameData.CAR_CATALOG.size()
+	var next_car: Dictionary = GameData.CAR_CATALOG[idx]
+	GameData.selected_car_id = next_car.id
+	var st := GameData.get_car_state(next_car.id)
+	if not bool(st.owned) and GameData.money >= float(next_car.price):
+		GameData.money -= float(next_car.price)
+		st.owned = true
+		GameData.save_game()
+	_rebuild_garage_car()
+	_refresh_garage_ui()
+
+func _cycle_paint() -> void:
+	var st := GameData.get_car_state(GameData.selected_car_id)
+	st.color_idx = (int(st.color_idx) + 1) % GameData.PAINT_PALETTE.size()
+	AudioManager.play_sfx("paint_spray", -3.0)
+	_trigger_garage_sparks()
+	GameData.save_game()
+	_rebuild_garage_car()
+
+func _cycle_body_kit() -> void:
+	var st := GameData.get_car_state(GameData.selected_car_id)
+	st.body_kit = (int(st.body_kit) + 1) % 3
+	AudioManager.play_sfx("garage_wrench", -3.0)
+	_trigger_garage_sparks()
+	GameData.save_game()
+	_rebuild_garage_car()
+
+func _buy_upgrade(stat_key: String) -> void:
+	var st := GameData.get_car_state(GameData.selected_car_id)
+	var cur: int = int(st.upgrades.get(stat_key, 0))
+	if cur >= 10:
+		return
+	var cost := GameData.get_upgrade_cost(GameData.selected_car_id, stat_key)
+	if GameData.money < cost:
+		return
+	GameData.money -= cost
+	st.upgrades[stat_key] = cur + 1
+	AudioManager.play_sfx("garage_wrench", -2.0)
+	_trigger_garage_sparks()
+	GameData.save_game()
+	_refresh_garage_ui()
+
+func _repair_car() -> void:
+	var st := GameData.get_car_state(GameData.selected_car_id)
+	var cost := GameData.get_repair_cost(GameData.selected_car_id)
+	if float(st.damage) <= 0.1 or GameData.money < cost:
+		return
+	GameData.money -= cost
+	st.damage = 0.0
+	AudioManager.play_sfx("garage_wrench", -2.0)
+	_trigger_garage_sparks()
+	GameData.save_game()
+	_rebuild_garage_car()
+	_refresh_garage_ui()
+
+func _change_level(dir: int) -> void:
+	AudioManager.play_sfx("ui_click")
+	GameData.current_level = clampi(GameData.current_level + dir, 1, 100)
+	GameData.save_game()
+	_refresh_garage_ui()
+
+func _open_profile_modal() -> void:
+	_clear_modal("PROFILE, RANKS, FRIENDS & REFERRALS")
+	var id_lbl := Label.new(); id_lbl.text = "Editable Unique Profile ID:"
+	modal_body.add_child(id_lbl)
+	var id_in := LineEdit.new(); id_in.text = GameData.profile_id
+	modal_body.add_child(id_in)
+	var save_id := _make_btn("SAVE PROFILE ID", Color(0.14, 0.55, 0.30), 15)
+	save_id.pressed.connect(func():
+		GameData.profile_id = id_in.text.strip_edges()
+		GameData.save_game()
+		_refresh_garage_ui()
+	)
+	modal_body.add_child(save_id)
+
+	var stats_l := Label.new()
+	stats_l.text = "Gmail: %s  |  Rank: %s (%d/10 Stars)
+Wins: %d / Races: %d  |  Referrals: %d" % [
+		GameData.email if GameData.email != "" else "Not linked", GameData.get_rank_name(), GameData.stars, GameData.wins, GameData.races, GameData.referrals
+	]
+	modal_body.add_child(stats_l)
+
+	var ref_l := Label.new()
+	ref_l.text = "Shareable Referral Link ($2,000 Virtual Cash per invite):
+https://www.blackswanofficial.xyz/play?ref=%s" % GameData.profile_id
+	modal_body.add_child(ref_l)
+	var ref_btn := _make_btn("COPY & CLAIM REFERRAL (+$2,000)", Color(0.85, 0.38, 0.05), 15)
+	ref_btn.pressed.connect(func():
+		DisplayServer.clipboard_set("https://www.blackswanofficial.xyz/play?ref=" + GameData.profile_id)
+		GameData.add_referral()
+		_open_profile_modal()
+	)
+	modal_body.add_child(ref_btn)
+
+	var fr_l := Label.new(); fr_l.text = "Friend List: " + ", ".join(GameData.friends)
+	modal_body.add_child(fr_l)
+
+func _open_multiplayer_modal() -> void:
+	_clear_modal("ONLINE MULTIPLAYER LOBBY (UP TO 10 PLAYERS)")
+	var info := Label.new()
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info.text = "Connect to Blackswan Global WebSocket Lobby (up to 10 live racers, instant AI bot-fill if room has open slots)."
+	modal_body.add_child(info)
+	var room_in := LineEdit.new(); room_in.text = GameData.multiplayer_room
+	modal_body.add_child(room_in)
+	var join_btn := _make_btn("JOIN MULTIPLAYER RACE (10 RACERS)", Color(0.10, 0.56, 0.85), 17)
+	join_btn.pressed.connect(func():
+		GameData.multiplayer_room = room_in.text.strip_edges()
+		GameData.multiplayer_mode = true
+		GameData.mp_players = ["DubaiDrift", "KarachiApex", "LondonGT", "TokyoNitro", "NYC_Viper", "RiyadhTurbo", "LagosSpeed", "TorontoX", "SydneyJet"]
+		modal_panel.visible = false
+		_start_selected_race()
+	)
+	modal_body.add_child(join_btn)
+
+func _open_crypto_modal() -> void:
+	_clear_modal("WEB3 CRYPTO VIRTUAL COIN STORE (UNLOCKS AFTER LVL 10)")
+	var gate := Label.new()
+	gate.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if GameData.unlocked_level <= 10:
+		gate.text = "LOCKED: Current Unlocked Level: %d / 10.
+Complete Level 10 to unlock Web3 Deposits! (Preview of official Blackswan deposit addresses below)
+Rate: $2 USD = 4,000 Virtual Dollars ($1 = 2,000 Virtual Dollars)" % GameData.unlocked_level
+	else:
+		gate.text = "UNLOCKED! Connect Trust Wallet / MetaMask / Phantom.
+Exact Conversion Rate: $2 USD = 4,000 Virtual Dollars (proportional for any custom USD deposit)."
+	modal_body.add_child(gate)
+
+	for ck in ["bnb", "solana", "tron", "ethereum"]:
+		var ch: Dictionary = GameData.CRYPTO_CHAINS[ck]
+		var l := Label.new()
+		l.text = "%s (%s):
+%s" % [ch.name, ch.symbol, ch.address]
+		l.add_theme_font_size_override("font_size", 13)
+		modal_body.add_child(l)
+
+	var usd_in := LineEdit.new(); usd_in.text = "2"; usd_in.placeholder_text = "Enter custom USD amount (e.g. 2 = 4,000 virtual cash)"
+	modal_body.add_child(usd_in)
+
+	var buy_btn := _make_btn("CONNECT WALLET & CREDIT VIRTUAL CASH", Color(0.56, 0.22, 0.82), 16)
+	buy_btn.pressed.connect(func():
+		if GameData.unlocked_level <= 10:
+			return
+		var amt := maxf(1.0, float(usd_in.text))
+		GameData.credit_crypto_usd(amt)
+		modal_panel.visible = false
+	)
+	modal_body.add_child(buy_btn)
+
+func _open_settings_modal() -> void:
+	_clear_modal("GRAPHICS & AUDIO SETTINGS (ANDROID OPTIMIZER)")
+	var info := Label.new()
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info.text = "Native Godot 4 GLES3 Engine — tuned for smooth 60 FPS on 3-year-old Android phones & all Android 7–15 devices.
+Current Quality: %s  |  Sound: %s" % [GameData.graphics_quality, "ON" if GameData.sound_enabled else "OFF"]
+	modal_body.add_child(info)
+
+	for q in ["BALANCED", "HIGH", "ULTRA"]:
+		var qb := _make_btn("GRAPHICS: " + q, Color(0.14, 0.36, 0.62), 16)
+		var qv: String = q
+		qb.pressed.connect(func():
+			GameData.apply_graphics_quality(qv)
+			_open_settings_modal()
+		)
+		modal_body.add_child(qb)
+
+	var snd := _make_btn("TOGGLE MASTER SOUND", Color(0.24, 0.30, 0.42), 16)
+	snd.pressed.connect(func():
+		AudioManager.set_sound_enabled(not GameData.sound_enabled)
+		_open_settings_modal()
+	)
+	modal_body.add_child(snd)
+
+# ==============================================================================
+# AUTOMATED VISUAL VERIFICATION SCREENSHOT CAPTURE (--screenshot-mode)
+# ==============================================================================
+func _run_screenshot_capture() -> void:
+	splash_panel.visible = false
+	menu_root.visible = true
+	_refresh_garage_ui()
+	garage_orbit_angle = 0.68
+	for i in range(6):
+		await get_tree().process_frame
+	var img_gar := get_viewport().get_texture().get_image()
+	img_gar.save_png("/workspace/blackswan-racing-game/output/preview-v7-godot-garage.png")
+	print("SAVED_SHOT: garage")
+
+	# Shot 2: Level 1 Sunlit Coastal Ocean Overpass Race
+	GameData.current_level = 1
+	_start_selected_race()
+	for i in range(18):
+		await get_tree().process_frame
+	var img_race := get_viewport().get_texture().get_image()
+	img_race.save_png("/workspace/blackswan-racing-game/output/preview-v7-godot-race.png")
+	print("SAVED_SHOT: race")
+
+	# Shot 3: High-Action Combat (Twin Jet Flames, Rockets + Smoke, Police Cars, Helicopter, Explosion)
+	race_ctrl.setup_action_showcase()
+	for i in range(10):
+		await get_tree().process_frame
+	var img_act := get_viewport().get_texture().get_image()
+	img_act.save_png("/workspace/blackswan-racing-game/output/preview-v7-godot-action.png")
+	print("SAVED_SHOT: action")
+
+	get_tree().quit(0)
