@@ -65,6 +65,128 @@
     return loadPromise;
   }
 
+  
+  // Generate realistic organic scorch, soot & metallic scratch overlay texture
+  let cachedScorchTex = null;
+  let cachedCrackTex = null;
+  function getScorchTexture() {
+    if (cachedScorchTex) return cachedScorchTex;
+    const THREE = global.THREE;
+    const s = 256;
+    const c = document.createElement('canvas'); c.width = s; c.height = s;
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, s, s);
+    // Charred black impact soot across front nose/hood
+    const g = ctx.createRadialGradient(128, 70, 10, 128, 120, 118);
+    g.addColorStop(0.0, 'rgba(10, 10, 12, 0.96)');
+    g.addColorStop(0.45, 'rgba(24, 20, 18, 0.78)');
+    g.addColorStop(0.80, 'rgba(42, 34, 28, 0.32)');
+    g.addColorStop(1.0, 'rgba(0, 0, 0, 0.0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, s, s);
+    // Bare-metal impact scrape & scratch streaks
+    ctx.strokeStyle = 'rgba(210, 218, 228, 0.78)';
+    for (let i = 0; i < 18; i++) {
+      ctx.lineWidth = 1.2 + (i % 3) * 0.9;
+      const sx = 45 + (i * 19) % 165;
+      const sy = 24 + (i * 23) % 110;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(sx + ((i % 2 === 0 ? 1 : -1) * (18 + (i % 4) * 10)), sy + 32 + (i % 5) * 12);
+      ctx.stroke();
+    }
+    cachedScorchTex = new THREE.CanvasTexture(c);
+    return cachedScorchTex;
+  }
+
+  function getCrackTexture() {
+    if (cachedCrackTex) return cachedCrackTex;
+    const THREE = global.THREE;
+    const s = 256;
+    const c = document.createElement('canvas'); c.width = s; c.height = s;
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, s, s);
+    // Subtle dark soot halo + sharp white spiderweb windshield impact cracks
+    const g = ctx.createRadialGradient(148, 132, 6, 148, 132, 95);
+    g.addColorStop(0, 'rgba(20, 24, 30, 0.62)');
+    g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, s, s);
+    ctx.strokeStyle = 'rgba(238, 246, 255, 0.88)';
+    ctx.lineWidth = 1.8;
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2 + 0.15;
+      ctx.beginPath();
+      ctx.moveTo(148, 132);
+      ctx.lineTo(148 + Math.cos(a) * (48 + (i % 3) * 28), 132 + Math.sin(a) * (44 + (i % 4) * 22));
+      ctx.stroke();
+    }
+    [22, 46, 72].forEach(r => {
+      ctx.beginPath();
+      ctx.arc(148, 132, r, 0, Math.PI * 2);
+      ctx.stroke();
+    });
+    cachedCrackTex = new THREE.CanvasTexture(c);
+    return cachedCrackTex;
+  }
+
+  function applyVisualDamage(root, hpPct) {
+    if (!root || !root.userData) return;
+    const hp = Math.max(0, Math.min(100, typeof hpPct === 'number' ? hpPct : 100));
+    root.userData.lastDamageHp = hp;
+    const dm = root.userData.damageVisuals;
+    const paint = root.userData.paintMat;
+
+    if (paint) {
+      if (hp >= 85) {
+        paint.roughness = 0.14;
+        if ('clearcoat' in paint) paint.clearcoat = 1.0;
+      } else if (hp >= 60) {
+        paint.roughness = 0.28;
+        if ('clearcoat' in paint) paint.clearcoat = 0.62;
+      } else if (hp >= 40) {
+        paint.roughness = 0.44;
+        if ('clearcoat' in paint) paint.clearcoat = 0.30;
+      } else {
+        paint.roughness = 0.64;
+        if ('clearcoat' in paint) paint.clearcoat = 0.10;
+      }
+    }
+
+    if (!dm) return;
+    // Progressive hood/nose scorch & metal scratches
+    if (dm.scorchMesh && dm.scorchMat) {
+      dm.scorchMesh.visible = hp < 85;
+      dm.scorchMat.opacity = hp < 40 ? 0.96 : (hp < 60 ? 0.76 : 0.46);
+    }
+    // Cracked & smoked windshield below 45% HP
+    if (dm.crackMesh && dm.crackMat) {
+      dm.crackMesh.visible = hp < 45;
+      dm.crackMat.opacity = hp < 25 ? 0.92 : 0.75;
+    }
+    // Bent / deformed front carbon splitter below 60% HP
+    if (dm.splitter) {
+      if (hp < 60) {
+        dm.splitter.rotation.z = hp < 40 ? 0.16 : 0.09;
+        dm.splitter.rotation.x = 0.08;
+        dm.splitter.position.y = 0.11;
+      } else {
+        dm.splitter.rotation.set(0, 0, 0);
+        dm.splitter.position.y = 0.14;
+      }
+    }
+    // Damaged / flickering headlights below 60% HP
+    if (dm.headMat) {
+      if (hp >= 60) {
+        dm.headMat.emissiveIntensity = 2.4;
+      } else if (hp >= 40) {
+        dm.headMat.emissiveIntensity = (Math.sin(performance.now() * 0.025) > 0.2) ? 1.5 : 0.35;
+      } else {
+        dm.headMat.emissiveIntensity = (Math.sin(performance.now() * 0.04) > 0.65) ? 0.9 : 0.12;
+      }
+    }
+  }
+
   function buildAeroBodykit(kit, paintMat, isPolice) {
     const THREE = global.THREE;
     const aero = new THREE.Group();
@@ -80,6 +202,7 @@
       const sp = new THREE.Mesh(new THREE.BoxGeometry(2.14, 0.06, 0.44), carbonMat);
       sp.position.set(0, 0.14, -2.24);
       sp.castShadow = true;
+      sp.userData.isFrontSplitter = true;
       aero.add(sp);
       // Side carbon skirts
       [-1.04, 1.04].forEach(sx => {
@@ -290,6 +413,25 @@
     const aeroKit = buildAeroBodykit(kit, paintMat, isPolice);
     glbHolder.add(aeroKit);
 
+    // Attach progressive visual damage overlays (hood/nose scorch & scratches + cracked windshield)
+    const scorchMat = new THREE.MeshBasicMaterial({ map: getScorchTexture(), transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+    const scorchMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 1.85), scorchMat);
+    scorchMesh.rotation.x = -Math.PI / 2 + 0.16;
+    scorchMesh.position.set(0, 0.80, -1.32);
+    scorchMesh.visible = false;
+    glbHolder.add(scorchMesh);
+
+    const crackMat = new THREE.MeshBasicMaterial({ map: getCrackTexture(), transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+    const crackMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.36, 0.92), crackMat);
+    crackMesh.rotation.x = -Math.PI * 0.34;
+    crackMesh.position.set(0, 1.07, -0.44);
+    crackMesh.visible = false;
+    glbHolder.add(crackMesh);
+
+    let splitterRef = null;
+    aeroKit.children.forEach(ch => { if (ch.userData && ch.userData.isFrontSplitter) splitterRef = ch; });
+    root.userData.damageVisuals = { scorchMesh, scorchMat, crackMesh, crackMat, splitter: splitterRef, headMat: headEmissiveMat };
+
     // If Police cruiser, ensure glowing blooming lightbar sits cleanly on top of the .glb roof
     if (isPolice && root.userData.redMat && root.userData.blueMat) {
       const barGroup = new THREE.Group();
@@ -318,6 +460,7 @@
       root.userData.wheels = glbWheels;
     }
     root.userData.isGlbUpgraded = true;
+    if (typeof root.userData.lastDamageHp === 'number') applyVisualDamage(root, root.userData.lastDamageHp);
   }
 
   // Wrap BS_CarMesh3D.createCarMesh and createPoliceMesh so EVERY car uses the real .glb supercar!
@@ -356,7 +499,8 @@
   global.BS_ModelLoader3D = {
     preloadModels,
     hookCarMesh3D,
-    isLoaded: () => !!baseFerrariScene
+    isLoaded: () => !!baseFerrariScene,
+    applyVisualDamage
   };
 
   // Auto-hook immediately if car-mesh3d.js is already loaded, and begin preloading .glb!

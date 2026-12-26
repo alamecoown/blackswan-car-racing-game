@@ -280,13 +280,14 @@
       }
 
       this.scene.add(new THREE.HemisphereLight(new THREE.Color(pal.ambient), new THREE.Color(pal.ground), pal.night ? 0.55 : 0.72));
-      const sun = new THREE.DirectionalLight(new THREE.Color(pal.sunColor), (pal.sunIntensity || 1.2) * 1.35);
-      sun.position.set(22, 42, 18);
+      const sun = new THREE.DirectionalLight(new THREE.Color(pal.sunColor), (pal.sunIntensity || 1.2) * 1.45);
+      sun.position.set(34, 32, 14);
       sun.castShadow = qCfg.shadows;
-      sun.shadow.mapSize.set(qCfg.shadowSize || 1024, qCfg.shadowSize || 1024);
+      const smSize = qCfg.name === 'balanced' ? 512 : 2048;
+      sun.shadow.mapSize.set(smSize, smSize);
       sun.shadow.camera.near = 2;
-      sun.shadow.camera.far = 110;
-      const sd = 26;
+      sun.shadow.camera.far = 140;
+      const sd = 42;
       sun.shadow.camera.left = -sd;
       sun.shadow.camera.right = sd;
       sun.shadow.camera.top = sd;
@@ -309,6 +310,10 @@
       this.groundMesh.position.set(0, -1.6, -120);
       this.groundMesh.receiveShadow = true;
       this.scene.add(this.groundMesh);
+      if (global.BS_EnvAssets3D) {
+        global.BS_EnvAssets3D.applyPBRTerrain(groundMat, pal);
+      }
+      this.vfx = global.BS_VFX3D ? new global.BS_VFX3D.VFXSystem3D(this.scene) : null;
 
       // Continuous Curved 3D Wet-Reflective PBR Road Ribbon
       this.roadGeo = new THREE.BufferGeometry();
@@ -417,42 +422,25 @@
 
       for (let i = 0; i < 44; i++) {
         const side = i % 2 === 0 ? -1 : 1;
-        const prop = new THREE.Group();
-        const isLight = (i % 4 === 0);
+        let prop = new THREE.Group();
+        const isLight = (i % 5 === 0);
+        const isSkylineBldg = (pal.scenery === 'buildings') ? !isLight : (i % 4 === 3);
 
-        if (isLight) {
-          const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.14, 7.5, 6), poleMat);
-          pole.position.y = 3.75;
-          const arm = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.12, 0.12), poleMat);
-          arm.position.set(-side * 1.0, 7.4, 0);
-          const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.18, 0.35), bulbMat);
-          bulb.position.set(-side * 1.9, 7.25, 0);
-          prop.add(pole, arm, bulb);
-        } else if (pal.scenery === 'buildings') {
-          const bw = 7 + (i % 5) * 2.5;
-          const bh = 16 + (i % 7) * 6.5;
-          const bd = 7 + (i % 4) * 2;
-          const mesh = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), bldgMat);
-          mesh.position.y = bh * 0.5 - 1.2;
-          prop.add(mesh);
-        } else if (pal.scenery === 'desert') {
-          const rw = 5 + (i % 5) * 2.2;
-          const rh = 6 + (i % 6) * 3.2;
-          const mesa = new THREE.Mesh(new THREE.ConeGeometry(rw, rh, 6), rockMat);
-          mesa.position.y = rh * 0.45 - 1.2;
-          prop.add(mesa);
-        } else {
-          const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.38, 4.2, 6), trunkMat);
-          trunk.position.y = 2.1;
-          prop.add(trunk);
-          const crown1 = new THREE.Mesh(new THREE.ConeGeometry(2.2, 5.2, 7), leafMat);
-          crown1.position.y = 5.4;
-          const crown2 = new THREE.Mesh(new THREE.ConeGeometry(1.6, 3.8, 7), leafMat);
-          crown2.position.y = 7.8;
-          prop.add(crown1, crown2);
+        if (global.BS_EnvAssets3D) {
+          if (isLight) {
+            prop = global.BS_EnvAssets3D.createRealisticStreetlight(side, !!pal.night);
+          } else if (isSkylineBldg) {
+            prop = global.BS_EnvAssets3D.createRealisticBuilding(i, !!pal.night, i + 1);
+          } else {
+            const tKind = pal.scenery === 'snow_pines' ? 'snow_pines' : (pal.scenery === 'palms' ? 'palms' : 'lush');
+            prop = global.BS_EnvAssets3D.createRealisticTree(tKind, i + 1);
+          }
         }
 
-        const offsetFromRoad = isLight ? (ROAD_HALF_W + 1.6) : (ROAD_HALF_W + 6.5 + (i % 5) * 4.5);
+        // Place trees close enough to cast crisp leafy shadows onto the shoulder & wet asphalt, buildings behind them!
+        const offsetFromRoad = isLight
+          ? (ROAD_HALF_W + 1.5)
+          : (isSkylineBldg ? (ROAD_HALF_W + 15.5 + (i % 4) * 5.0) : (ROAD_HALF_W + 3.2 + (i % 4) * 2.4));
         this.scene.add(prop);
         this.sceneryPool.push({ mesh: prop, side, offsetFromRoad, dist: i * 11 });
       }
@@ -517,6 +505,7 @@
         isPlayer: true
       });
       this.scene.add(playerMesh);
+      if (global.BS_ModelLoader3D && global.BS_ModelLoader3D.applyVisualDamage) global.BS_ModelLoader3D.applyVisualDamage(playerMesh, startHp);
 
       this.player = {
         id: this.profileId,
@@ -778,8 +767,15 @@
       }
 
       const pos = this.worldPos(p.dist, p.x);
-      this.spawn3DBurst(pos, '#f97316', 18, false);
-      this.spawn3DBurst(pos, '#facc15', 10, false);
+      if (this.vfx) {
+        this.vfx.spawnCollisionSparks(pos, 26);
+        if (p.hp <= 0) this.vfx.spawnExplosion(pos, 1.35);
+      } else {
+        this.spawn3DBurst(pos, '#f97316', 18, false);
+      }
+      if (global.BS_ModelLoader3D && global.BS_ModelLoader3D.applyVisualDamage) {
+        global.BS_ModelLoader3D.applyVisualDamage(p.mesh, p.hp);
+      }
       this.showBanner(reasonMsg + ' (-' + damageAmt + '% Hull)', '#e63946', 2.2);
 
       if (p.hp <= 0) {
@@ -1005,13 +1001,21 @@
       p.speed += (targetSpeed - p.speed) * Math.min(1, dt * (p.isBoosting ? 5.5 : 2.8));
       p.dist += p.speed * dt;
 
-      // Engine Smoke (<70% HP) & Burning Fire Embers (<45% HP)
+      // Realistic Volumetric Engine Smoke (<70% HP) & Burning Hood Fire (<45% HP)
+      if (this.vfx) this.vfx.update(dt);
+      if (global.BS_ModelLoader3D && global.BS_ModelLoader3D.applyVisualDamage && p.hp < 65) {
+        global.BS_ModelLoader3D.applyVisualDamage(p.mesh, p.hp);
+      }
       this.smokeAccum += dt;
-      if (p.hp < 70 && this.smokeAccum > 0.14) {
+      if (p.hp < 70 && this.smokeAccum > 0.085) {
         this.smokeAccum = 0;
         const pos = this.worldPos(p.dist, p.x);
-        this.spawn3DBurst(pos, '#374151', 2, true);
-        if (p.hp < 45) this.spawn3DBurst(pos, '#ff5500', 2, true);
+        if (this.vfx) {
+          if (p.hp < 45) this.vfx.emitCarFire(pos, Math.max(8, p.speed * 0.45));
+          else this.vfx.emitCarSmoke(pos, Math.max(6, p.speed * 0.4));
+        } else {
+          this.spawn3DBurst(pos, '#374151', 2, true);
+        }
       }
 
       // Forward Target Lock
@@ -1207,7 +1211,7 @@
         if (b.fuse <= 0 && !b.exploded) {
           b.exploded = true;
           this.scene.remove(b.mesh, b.ringMesh);
-          this.spawn3DBurst(this.worldPos(b.dist, b.x), '#f97316', 22, false);
+          if (this.vfx) this.vfx.spawnExplosion(this.worldPos(b.dist, b.x), 1.4); else this.spawn3DBurst(this.worldPos(b.dist, b.x), '#f97316', 22, false);
           global.BS_Sound.playExplosion();
           this.screenShake = 0.9;
           if (Math.abs(b.dist - p.dist) < 16 && Math.abs(b.x - p.x) < 0.34) {
@@ -1314,7 +1318,7 @@
       // Active 3D Burning Fire Flames on Car Hood/Engine when HP < 45%
       if (ud.damageFireRig) {
         const burning = p.hp < 45;
-        ud.damageFireRig.fireGroup.visible = burning;
+        ud.damageFireRig.fireGroup.visible = !this.vfx && burning;
         if (burning) {
           ud.damageFireRig.flames.forEach((f, idx) => {
             f.scale.y = 0.7 + Math.random() * 0.7;

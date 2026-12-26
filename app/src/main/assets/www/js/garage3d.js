@@ -16,6 +16,9 @@
       this.active = false;
       this.angle = 0.62;
       this.quality = 'high';
+      this.vfx = null;
+      this.conditionPct = 100;
+      this.vfxAccum = 0;
       this.init();
     }
 
@@ -106,6 +109,7 @@
       this.turntable.add(ring);
 
       this.scene.add(this.turntable);
+      this.vfx = global.BS_VFX3D ? new global.BS_VFX3D.VFXSystem3D(this.scene) : null;
       this.rebuildPipeline();
     }
 
@@ -143,8 +147,12 @@
         isPlayer: true
       });
       this.carMesh.position.y = 0.18;
+      this.conditionPct = typeof conditionPct === 'number' ? conditionPct : 100;
+      if (global.BS_ModelLoader3D && global.BS_ModelLoader3D.applyVisualDamage) {
+        global.BS_ModelLoader3D.applyVisualDamage(this.carMesh, this.conditionPct);
+      }
       if (this.carMesh.userData.damageFireRig) {
-        this.carMesh.userData.damageFireRig.fireGroup.visible = (typeof conditionPct === 'number' && conditionPct < 45);
+        this.carMesh.userData.damageFireRig.fireGroup.visible = !this.vfx && (this.conditionPct < 45);
       }
       this.turntable.add(this.carMesh);
       this.resize();
@@ -174,6 +182,19 @@
         this.rafId = requestAnimationFrame(tick);
         this.angle += 0.0065;
         if (this.turntable) this.turntable.rotation.y = this.angle;
+        if (this.vfx) {
+          this.vfx.update(0.016);
+          if (this.conditionPct < 70) {
+            this.vfxAccum += 0.016;
+            if (this.vfxAccum > 0.10) {
+              this.vfxAccum = 0;
+              const hx = -Math.sin(this.angle) * 1.1;
+              const hz = -Math.cos(this.angle) * 1.1;
+              if (this.conditionPct < 45) this.vfx.emitCarFire({ x: hx, y: 0.2, z: hz }, 1.0);
+              else this.vfx.emitCarSmoke({ x: hx, y: 0.2, z: hz }, 1.0);
+            }
+          }
+        }
         if (this.carMesh && this.carMesh.userData.damageFireRig && this.carMesh.userData.damageFireRig.fireGroup.visible) {
           const t = performance.now() * 0.015;
           this.carMesh.userData.damageFireRig.flames.forEach((f, idx) => {
