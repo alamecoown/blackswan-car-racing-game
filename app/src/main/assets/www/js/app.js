@@ -1,10 +1,11 @@
-// Blackswan Car Racing - Main Application Controller
+// Blackswan Car Racing v2.0 - Main Application Controller (with Live 3D Garage & 3D Aiming Reticle)
 (function (global) {
   'use strict';
 
   const STORAGE_KEY = 'blackswan_car_racing_v1';
   let state = loadState();
   let engine = null;
+  let garage3d = null;
   let activeScreen = 'splash';
   let selectedRaceLevel = 1;
   let activeRoster = null;
@@ -20,7 +21,7 @@
       currentLevel: 1,
       ownedCars: ['bs_gt_starter'],
       selectedCarId: 'bs_gt_starter',
-      carColor: '#00f5ff',
+      carColor: '#b91c1c',
       upgrades: {
         bs_gt_starter: { speed: 0, engine: 0, transmission: 0, body: 0, color: 0 }
       },
@@ -34,7 +35,12 @@
   function loadState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) return Object.assign(defaultState(), JSON.parse(raw));
+      if (raw) {
+        const parsed = Object.assign(defaultState(), JSON.parse(raw));
+        // Migrate old neon cyan starter paint to realistic Motorsport Crimson
+        if (parsed.carColor === '#00f5ff') parsed.carColor = '#b91c1c';
+        return parsed;
+      }
     } catch (_) {}
     return defaultState();
   }
@@ -46,6 +52,9 @@
   function $(id) { return document.getElementById(id); }
 
   function showScreen(name) {
+    if (activeScreen === 'garage' && name !== 'garage' && garage3d) {
+      garage3d.stop();
+    }
     activeScreen = name;
     document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
     const el = $('screen-' + name);
@@ -97,19 +106,19 @@
     $('hub-profile-id').textContent = state.profileId || 'RACER';
     $('hub-rank-stars').textContent = rankName + ' • ⭐ ' + stars + '/10';
     $('hub-balance').textContent = global.BS_formatMoney(state.balance);
-    $('hub-level-tag').textContent = 'LEVEL ' + lvl.level + ' / 100';
+    $('hub-level-tag').textContent = 'STAGE ' + lvl.level + ' / 100 • ' + lvl.palette.name.toUpperCase();
     $('hub-level-name').textContent = lvl.name;
-    $('hub-level-reward').textContent = 'Win: ' + global.BS_formatMoney(global.BS_getLevelWinReward(lvl.level));
+    $('hub-level-reward').textContent = 'Prize: ' + global.BS_formatMoney(global.BS_getLevelWinReward(lvl.level));
     $('hub-level-req').textContent = 'Req Mod Tier: ' + lvl.requiredModTier + ' (Yours: ' + stats.modTier + ')';
 
-    let threat = 'Street Race';
+    let threat = 'Street Circuit';
     if (lvl.hasHelicopter) threat = '🚁 Police Heli + ' + lvl.policeClass.name;
     else if (lvl.hasPolice) threat = '🚨 Police: ' + lvl.policeClass.name;
     $('hub-level-threat').textContent = threat;
 
     const warn = $('hub-mod-warning');
     if (stats.modTier < lvl.requiredModTier) {
-      warn.textContent = '⚠️ Car Mod Tier (' + stats.modTier + ') is below Level ' + lvl.level + ' requirement (' + lvl.requiredModTier + '). Road weapons will NOT attach until you upgrade in Garage!';
+      warn.textContent = '⚠️ Car Mod Tier (' + stats.modTier + ') is below Stage ' + lvl.level + ' requirement (' + lvl.requiredModTier + '). Road weapons will NOT attach until you upgrade in 3D Garage.';
       warn.classList.remove('hidden');
     } else {
       warn.classList.add('hidden');
@@ -133,21 +142,18 @@
       card.className = 'level-card' + (unlocked ? '' : ' locked') + (lvl.level === selectedRaceLevel ? ' current' : '');
       const icons = (lvl.hasHelicopter ? '🚁 ' : '') + (lvl.hasPolice ? '🚨 ' : '') + (lvl.starMilestone ? '⭐' : '');
       card.innerHTML =
-        '<div class="row-between"><strong>Lv.' + lvl.level + '</strong><span>' + icons + '</span></div>' +
-        '<div style="font-size:12px;font-weight:700;color:#00f5ff;">' + lvl.name + '</div>' +
-        '<div class="muted" style="font-size:11px;">Reward: ' + global.BS_formatMoney(global.BS_getLevelWinReward(lvl.level)) + '</div>' +
-        '<div class="muted" style="font-size:10px;">Req Mod Tier: ' + lvl.requiredModTier + ' • New: ' + lvl.newWeaponUnlock + '</div>';
+        '<div class="row-between"><strong>Stage ' + lvl.level + '</strong><span>' + icons + '</span></div>' +
+        '<div style="font-size:12px;font-weight:700;color:#f8fafc;">' + lvl.name + '</div>' +
+        '<div class="muted" style="font-size:11px;">' + lvl.palette.name + ' • ' + global.BS_formatMoney(global.BS_getLevelWinReward(lvl.level)) + '</div>' +
+        '<div class="muted" style="font-size:10px;">Req Mod Tier: ' + lvl.requiredModTier + ' • ' + lvl.newWeaponUnlock + '</div>';
       if (unlocked) {
-        card.onclick = () => {
-          selectedRaceLevel = lvl.level;
-          showScreen('hub');
-        };
+        card.onclick = () => { selectedRaceLevel = lvl.level; showScreen('hub'); };
       }
       grid.appendChild(card);
     });
   }
 
-  // --- GARAGE ---
+  // --- LIVE 3D GARAGE ---
   function renderGarage() {
     $('garage-balance').textContent = global.BS_formatMoney(state.balance);
     const model = global.BS_CAR_MODELS.find(c => c.id === state.selectedCarId) || global.BS_CAR_MODELS[0];
@@ -163,7 +169,12 @@
       $('val-' + k).textContent = stats[k] + '%';
     });
 
-    // Colors
+    // Update Live 3D Showroom Turntable
+    if (global.BS_GarageShowroom3D) {
+      if (!garage3d) garage3d = new global.BS_GarageShowroom3D($('garage-3d-canvas'));
+      garage3d.setCar(model, state.carColor, upg);
+    }
+
     const colorsEl = $('garage-colors');
     colorsEl.innerHTML = '';
     global.BS_CAR_COLORS.forEach(c => {
@@ -171,15 +182,10 @@
       dot.className = 'color-dot' + (state.carColor === c.hex ? ' selected' : '');
       dot.style.background = c.hex;
       dot.title = c.name;
-      dot.onclick = () => {
-        state.carColor = c.hex;
-        saveState();
-        renderGarage();
-      };
+      dot.onclick = () => { state.carColor = c.hex; saveState(); renderGarage(); };
       colorsEl.appendChild(dot);
     });
 
-    // 5 Upgradeable Parts
     const upgEl = $('garage-upgrades');
     upgEl.innerHTML = '';
     global.BS_UPGRADE_PARTS.forEach(part => {
@@ -194,7 +200,7 @@
       const btn = document.createElement('button');
       btn.textContent = isMax ? 'MAXED' : 'Upgrade ' + global.BS_formatMoney(cost);
       btn.disabled = isMax || state.balance < cost;
-      if (btn.disabled) btn.style.opacity = '0.45';
+      if (btn.disabled) btn.style.opacity = '0.42';
       btn.onclick = () => {
         if (state.balance >= cost && curLv < 25) {
           state.balance -= cost;
@@ -208,7 +214,6 @@
       upgEl.appendChild(card);
     });
 
-    // 10 Car Models Showroom
     const carsEl = $('garage-cars-list');
     carsEl.innerHTML = '';
     global.BS_CAR_MODELS.forEach(car => {
@@ -218,23 +223,24 @@
       card.className = 'item-card';
       card.innerHTML =
         '<div><strong>' + car.name + '</strong> <span class="badge">' + car.classLabel + '</span>' +
-        '<div class="muted" style="font-size:11px;">Base Mod Tier: ' + car.baseTier + ' • Caps T:' + car.caps.torque + ' S:' + car.caps.topSpeed + ' A:' + car.caps.avgSpeed + ' B:' + car.caps.booster + '</div></div>';
+        '<div class="muted" style="font-size:11px;">Base Tier: ' + car.baseTier + ' • Max T:' + car.caps.torque + ' S:' + car.caps.topSpeed + ' A:' + car.caps.avgSpeed + ' B:' + car.caps.booster + '</div></div>';
       const btn = document.createElement('button');
       if (selected) {
         btn.textContent = 'EQUIPPED';
-        btn.style.background = '#22c55e';
+        btn.style.background = '#16a34a';
       } else if (owned) {
         btn.textContent = 'SELECT';
-        btn.onclick = () => { state.selectedCarId = car.id; saveState(); renderGarage(); };
+        btn.onclick = () => { state.selectedCarId = car.id; state.carColor = car.defaultColor; saveState(); renderGarage(); };
       } else {
         btn.textContent = 'BUY ' + global.BS_formatMoney(car.price);
         btn.disabled = state.balance < car.price;
-        if (btn.disabled) btn.style.opacity = '0.45';
+        if (btn.disabled) btn.style.opacity = '0.42';
         btn.onclick = () => {
           if (state.balance >= car.price) {
             state.balance -= car.price;
             state.ownedCars.push(car.id);
             state.selectedCarId = car.id;
+            state.carColor = car.defaultColor;
             saveState();
             global.BS_Sound.playVictory();
             renderGarage();
@@ -254,11 +260,10 @@
     global.BS_WEAPONS.forEach(w => {
       const card = document.createElement('div');
       card.className = 'weapon-card';
-      card.style.borderColor = w.color;
-      const status = w.unlockLevel <= maxUnlocked ? '✅ Unlocked' : '🔒 Lv.' + w.unlockLevel;
+      const status = w.unlockLevel <= maxUnlocked ? '✅ Unlocked' : '🔒 Stage ' + w.unlockLevel;
       card.innerHTML =
-        '<div class="row-between"><span style="font-size:22px;">' + w.icon + '</span><span style="font-size:10px;color:#ffd700;">' + status + '</span></div>' +
-        '<strong style="color:' + w.color + ';">' + w.name + '</strong>' +
+        '<div class="row-between"><span style="font-size:20px;">' + w.icon + '</span><span style="font-size:10px;color:#f4a261;">' + status + '</span></div>' +
+        '<strong style="color:#f8fafc;">' + w.name + '</strong>' +
         '<div class="muted" style="font-size:11px;">' + w.description + '</div>';
       list.appendChild(card);
     });
@@ -291,7 +296,7 @@
     const list = $('friends-list');
     list.innerHTML = '';
     if (!state.friends.length) {
-      list.innerHTML = '<div class="muted">No friends added yet. Add a friend by their Profile ID above!</div>';
+      list.innerHTML = '<div class="muted">No friends added yet. Add a friend by their Profile ID above.</div>';
     } else {
       state.friends.forEach(fid => {
         const row = document.createElement('div');
@@ -329,7 +334,7 @@
   function renderProfile() {
     const { stars, rankName } = getRankAndStars();
     $('prof-gmail').textContent = state.gmail || 'Not signed in';
-    $('prof-rank').textContent = 'Rank: ' + rankName + ' • ⭐ ' + stars + ' / 10 Stars (' + state.completedLevels + '/100 Levels)';
+    $('prof-rank').textContent = 'Rank: ' + rankName + ' • ⭐ ' + stars + ' / 10 Stars (' + state.completedLevels + '/100 Stages)';
     $('inp-edit-id').value = state.profileId;
     updateSoundUI();
 
@@ -342,7 +347,7 @@
     }
   }
 
-  // --- START RACE ---
+  // --- START 3D RACE ---
   function launchRace(levelNum, customRoster) {
     selectedRaceLevel = Math.min(100, Math.max(1, levelNum));
     const lvl = global.BS_LEVELS[selectedRaceLevel - 1];
@@ -351,7 +356,7 @@
     activeRoster = customRoster || global.BS_Multiplayer.getFilledRoster(10);
 
     $('modal-pause').classList.add('hidden');
-    $('hud-track-name').textContent = 'Lv.' + lvl.level + ' • ' + lvl.name;
+    $('hud-track-name').textContent = 'Stage ' + lvl.level + ' • ' + lvl.name;
     showScreen('race');
 
     if (!engine) {
@@ -390,7 +395,7 @@
     $('hud-speed').textContent = h.speedKmh + ' KM/H';
     $('hud-progress-fill').style.width = Math.round(h.progress * 100) + '%';
     $('hud-timer').textContent = formatTime(h.elapsed);
-    $('hud-hp').textContent = 'HP ' + h.hp + '%';
+    $('hud-hp').textContent = 'HULL ' + h.hp + '%';
     $('hud-boost-fill').style.width = Math.round(h.boostRatio * 100) + '%';
 
     const cd = $('hud-countdown');
@@ -399,6 +404,18 @@
       cd.textContent = h.countdown > 0.6 ? String(Math.ceil(h.countdown - 0.5)) : 'GO!';
     } else {
       cd.classList.add('hidden');
+    }
+
+    // 3D-Projected Tactical Aiming Crosshair
+    const ret = $('hud-reticle');
+    if (h.showReticle) {
+      ret.classList.remove('hidden');
+      ret.style.left = Math.round((h.aimX || 0.5) * 100) + '%';
+      ret.style.top = Math.round((h.aimY || 0.42) * 100) + '%';
+      ret.classList.toggle('locked', !!h.lockedTarget);
+      $('reticle-label').textContent = h.lockedTarget ? 'TARGET LOCKED' : 'AIM';
+    } else {
+      ret.classList.add('hidden');
     }
 
     const wp = $('hud-weapon-pill');
@@ -418,7 +435,7 @@
     if (h.bannerMsg) {
       ban.textContent = h.bannerMsg;
       ban.style.borderColor = h.bannerColor;
-      ban.style.color = h.bannerColor;
+      ban.style.color = '#f8fafc';
       ban.classList.remove('hidden');
     } else {
       ban.classList.add('hidden');
@@ -454,10 +471,9 @@
     }
     saveState();
 
-    // Render Result & Winner Photo
     showScreen('result');
-    $('res-title').textContent = res.busted ? '🚨 BUSTED / BLASTED!' : (res.position === 1 ? '🏆 1ST PLACE VICTORY!' : '🏁 FINISHED ' + ordinal(res.position));
-    $('res-subtitle').textContent = 'Time: ' + formatTime(res.elapsed) + ' • KOs: ' + res.koCount + ' • Earned: ' + global.BS_formatMoney(earned) + starEarnedMsg;
+    $('res-title').textContent = res.busted ? '🚨 BUSTED / WRECKED' : (res.position === 1 ? '🏆 1ST PLACE VICTORY' : '🏁 FINISHED ' + ordinal(res.position));
+    $('res-subtitle').textContent = 'Time: ' + formatTime(res.elapsed) + ' • Takedowns: ' + res.koCount + ' • Earned: ' + global.BS_formatMoney(earned) + starEarnedMsg;
 
     global.BS_RacingEngine.renderWinnerPhoto($('winner-photo-canvas'), {
       carColor: state.carColor,
@@ -467,19 +483,18 @@
       levelName: lvl.name
     });
 
-    // Next Race Mental Preparation Preview
     const nextNum = Math.min(100, passed ? lvl.level + 1 : lvl.level);
     selectedRaceLevel = nextNum;
     const nextLvl = global.BS_LEVELS[nextNum - 1];
     const stats = getCurrentCarStats();
     let prepHtml =
-      '<strong>Next Track:</strong> Level ' + nextLvl.level + ' — ' + nextLvl.name + '<br/>' +
-      '<strong>New Weapon:</strong> ' + nextLvl.newWeaponUnlock + '<br/>' +
+      '<strong>Next Circuit:</strong> Stage ' + nextLvl.level + ' — ' + nextLvl.name + ' (' + nextLvl.palette.name + ')<br/>' +
+      '<strong>Weapon Unlock:</strong> ' + nextLvl.newWeaponUnlock + '<br/>' +
       '<strong>Required Car Mod Tier:</strong> ' + nextLvl.requiredModTier + ' (Your Tier: ' + stats.modTier + ')' +
-      (stats.modTier < nextLvl.requiredModTier ? ' <span style="color:#f59e0b;">— Upgrade in Garage before racing!</span>' : ' <span style="color:#22c55e;">— Ready!</span>') + '<br/>' +
-      '<strong>Threat Level:</strong> ' + (nextLvl.hasHelicopter ? '🚁 Police Helicopter Bombs + ' + nextLvl.policeClass.name : (nextLvl.hasPolice ? '🚨 Police Chase (' + nextLvl.policeClass.name + ')' : 'Street Rivals'));
+      (stats.modTier < nextLvl.requiredModTier ? ' <span style="color:#f4a261;">— Upgrade in 3D Garage before racing!</span>' : ' <span style="color:#22c55e;">— Ready!</span>') + '<br/>' +
+      '<strong>Pursuit Threat:</strong> ' + (nextLvl.hasHelicopter ? '🚁 Police Helicopter Bombs + ' + nextLvl.policeClass.name : (nextLvl.hasPolice ? '🚨 Police Chase (' + nextLvl.policeClass.name + ')' : 'Street Rivals'));
     if (state.completedLevels >= 100) {
-      prepHtml += '<br/><strong style="color:#ffd700;">🏆 ALL 100 LEVELS COMPLETE! Visit Profile to claim your 10-Star Congratulations Email Reward!</strong>';
+      prepHtml += '<br/><strong style="color:#f4a261;">🏆 ALL 100 STAGES COMPLETE! Visit Profile to claim your 10-Star Congratulations Email Reward!</strong>';
     }
     $('res-prep-details').innerHTML = prepHtml;
   }
@@ -491,7 +506,6 @@
       showScreen(state.signedUp ? 'hub' : 'signup');
     };
 
-    // Check referral query param
     try {
       const params = new URLSearchParams(window.location.search);
       const ref = params.get('ref');
@@ -500,7 +514,7 @@
 
     $('btn-signup-submit').onclick = () => {
       const gmail = $('inp-gmail').value.trim();
-      const name = $('inp-name').value.trim() || 'BlackswanRacer';
+      const name = $('inp-name').value.trim() || 'BlackswanDriver';
       const pid = ($('inp-profile-id').value.trim() || ('BSWAN_' + Math.floor(1000 + Math.random() * 9000))).replace(/[^a-zA-Z0-9_-]/g, '');
       const ref = $('inp-ref-code').value.trim();
 
@@ -537,7 +551,6 @@
     $('btn-toggle-sound').onclick = toggleSound;
     $('btn-pause-sound').onclick = toggleSound;
 
-    // Profile ID edit
     $('btn-save-id').onclick = () => {
       const newId = $('inp-edit-id').value.trim().replace(/[^a-zA-Z0-9_-]/g, '');
       if (newId.length < 3) {
@@ -549,14 +562,13 @@
       $('prof-id-msg').textContent = '✅ Unique Profile ID updated to ' + newId;
     };
 
-    // 10-Star Congratulations Email Reward
     $('btn-claim-email').onclick = () => {
       const code = $('champion-code').textContent;
       const subject = encodeURIComponent('Blackswan Car Racing - 10-Star Grand Champion Reward Claim');
       const body = encodeURIComponent(
         'Congratulations!\n\nRacer Gmail: ' + state.gmail +
         '\nProfile ID: ' + state.profileId +
-        '\nCompleted: 100 / 100 Levels (10 Stars)\nReward Claim Code: ' + code +
+        '\nCompleted: 100 / 100 Stages (10 Stars)\nReward Claim Code: ' + code +
         '\n\nSponsored & Developed by Blackswan Team (www.blackswanofficial.xyz)'
       );
       const url = 'mailto:' + encodeURIComponent(state.gmail) + '?subject=' + subject + '&body=' + body;
@@ -564,18 +576,17 @@
       else window.open(url, '_blank');
     };
 
-    // Friends & Referrals
     $('btn-copy-ref').onclick = () => {
       const txt = $('ref-link-box').textContent;
       if (navigator.clipboard) navigator.clipboard.writeText(txt).catch(() => {});
       alert('Referral link copied! Share it to earn $2,000 per new player.');
     };
     $('btn-share-ref').onclick = () => {
-      const txt = 'Join me in Blackswan Car Racing (100 levels, 55 weapons, 10P multiplayer)! Use my link for a $2,000 bonus: ' + $('ref-link-box').textContent;
+      const txt = 'Join me in Blackswan Car Racing 3D (100 stages, 55 weapons, 10P multiplayer)! Use my link for a $2,000 bonus: ' + $('ref-link-box').textContent;
       if (window.AndroidBridge && window.AndroidBridge.shareText) {
         window.AndroidBridge.shareText('Blackswan Car Racing Invite', txt);
       } else if (navigator.share) {
-        navigator.share({ title: 'Blackswan Car Racing', text: txt }).catch(() => {});
+        navigator.share({ title: 'Blackswan Car Racing 3D', text: txt }).catch(() => {});
       } else {
         alert(txt);
       }
@@ -590,7 +601,6 @@
       }
     };
 
-    // Multiplayer
     global.BS_Multiplayer.onUpdate = () => { if (activeScreen === 'multiplayer') renderMultiplayer(); };
     $('btn-mp-create').onclick = () => {
       global.BS_Multiplayer.setServerUrl($('inp-mp-url').value);
@@ -606,7 +616,6 @@
       launchRace(selectedRaceLevel, global.BS_Multiplayer.getFilledRoster(10));
     };
 
-    // Web3 Crypto Store
     document.querySelectorAll('[data-wallet]').forEach(btn => {
       btn.onclick = async () => {
         const res = await global.BS_Web3Store.connectWallet(btn.getAttribute('data-wallet'));
@@ -641,7 +650,6 @@
       }
     };
 
-    // On-Screen Touch Controls (Pointer events work on both Android Touch & Desktop Mouse)
     const bindHold = (el, onDown, onUp) => {
       el.addEventListener('pointerdown', (e) => { e.preventDefault(); onDown(); });
       el.addEventListener('pointerup', (e) => { e.preventDefault(); onUp(); });
@@ -656,7 +664,6 @@
       if (engine) engine.triggerAction();
     });
 
-    // Keyboard fallback
     window.addEventListener('keydown', (e) => {
       if (!engine || activeScreen !== 'race') return;
       if (e.key === 'ArrowLeft' || e.key === 'a') engine.keys.left = true;
@@ -670,9 +677,11 @@
       if (e.key === 'ArrowRight' || e.key === 'd') engine.keys.right = false;
       if (e.key === 'Shift' || e.key === 'ArrowUp') engine.keys.boost = false;
     });
-    window.addEventListener('resize', () => { if (engine && activeScreen === 'race') engine.resize(); });
+    window.addEventListener('resize', () => {
+      if (engine && activeScreen === 'race') engine.resize();
+      if (garage3d && activeScreen === 'garage') garage3d.resize();
+    });
 
-    // Pause / Result controls
     $('btn-pause').onclick = () => {
       if (engine) engine.setPaused(true);
       $('modal-pause').classList.remove('hidden');
@@ -690,7 +699,6 @@
     $('btn-res-next').onclick = () => launchRace(selectedRaceLevel);
     $('btn-res-hub').onclick = () => showScreen('hub');
 
-    // Android lifecycle hooks
     global.onAndroidPause = () => {
       if (activeScreen === 'race' && engine && !engine.paused && !engine.finished) {
         engine.setPaused(true);

@@ -3,42 +3,42 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>Blackswan Car Racing</title>
+  <title>Blackswan Car Racing 3D</title>
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
   <!-- 1. SPLASH SCREEN -->
   <section id="screen-splash" class="screen active splash-screen">
     <div class="splash-card">
-      <div class="brand-crest">🏎️</div>
-      <h1 class="neon-title">BLACKSWAN<br/><span>CAR RACING</span></h1>
+      <div class="brand-tag">BLACKSWAN MOTORSPORT • 3D EDITION</div>
+      <h1 class="studio-title">BLACKSWAN<br/><span>CAR RACING</span></h1>
       <p class="sponsor-line">The game sponsored and developed by Blackswan Team</p>
       <a class="website-pill" href="https://www.blackswanofficial.xyz" target="_blank">www.blackswanofficial.xyz</a>
       <div class="splash-badges">
-        <span>100 LEVELS</span>
+        <span>3D WEBGL ENGINE</span>
+        <span>100 WORLD TRACKS</span>
         <span>55 WEAPONS</span>
-        <span>10P MULTIPLAYER</span>
         <span>POLICE &amp; HELI</span>
       </div>
-      <button id="btn-splash-enter" class="btn-primary pulse">START ENGINES</button>
+      <button id="btn-splash-enter" class="btn-primary">IGNITE ENGINE</button>
     </div>
   </section>
 
   <!-- 2. GMAIL SIGN-UP SCREEN -->
   <section id="screen-signup" class="screen">
     <div class="panel auth-panel">
-      <h2 class="neon-sub">CREATE RACER PROFILE</h2>
-      <p class="muted">Sign up with your Gmail to receive <strong>$20,000</strong> starter virtual money!</p>
+      <h2 class="section-title">DRIVER LICENSE REGISTRATION</h2>
+      <p class="muted">Sign up with your Gmail to receive <strong>$20,000</strong> starter virtual funds.</p>
       <label>Gmail Address</label>
       <input id="inp-gmail" type="email" placeholder="yourname@gmail.com" autocomplete="email" />
-      <label>Racer Display Name</label>
+      <label>Driver Name</label>
       <input id="inp-name" type="text" placeholder="e.g. Mohsin_Apex" maxlength="20" />
       <label>Unique Profile ID</label>
       <input id="inp-profile-id" type="text" placeholder="e.g. BSWAN_777" maxlength="18" />
       <label>Referral Code (Optional — +$2,000 Bonus)</label>
       <input id="inp-ref-code" type="text" placeholder="Friend's Profile ID" maxlength="20" />
       <div id="signup-err" class="error-text"></div>
-      <button id="btn-signup-submit" class="btn-primary">SIGN UP &amp; CLAIM $20,000</button>
+      <button id="btn-signup-submit" class="btn-primary">REGISTER &amp; CLAIM $20,000</button>
       <p class="tiny-brand">Sponsored &amp; Developed by Blackswan Team • www.blackswanofficial.xyz</p>
     </div>
   </section>
@@ -47,7 +47,7 @@
   <section id="screen-hub" class="screen">
     <header class="top-bar">
       <div class="profile-chip" id="btn-open-profile">
-        <div class="avatar">🏎️</div>
+        <div class="avatar">🏁</div>
         <div>
           <div id="hub-profile-id" class="chip-id">BSWAN_01</div>
           <div id="hub-rank-stars" class="chip-sub">Street Rookie • ⭐ 0/10</div>
@@ -61,21 +61,21 @@
 
     <div class="hub-content">
       <div class="hero-race-card">
-        <div class="hero-tag" id="hub-level-tag">LEVEL 1 / 100</div>
+        <div class="hero-tag" id="hub-level-tag">STAGE 1 / 100</div>
         <h2 id="hub-level-name">Karachi Coastal Expressway</h2>
         <div class="hero-meta">
-          <span id="hub-level-reward">Win: $500</span>
+          <span id="hub-level-reward">Prize: $500</span>
           <span id="hub-level-req">Req Mod Tier: 1</span>
-          <span id="hub-level-threat">Street Race</span>
+          <span id="hub-level-threat">Street Circuit</span>
         </div>
         <div id="hub-mod-warning" class="warn-strip hidden"></div>
-        <button id="btn-race-now" class="btn-primary btn-big">🏁 RACE NOW (3–4 MIN)</button>
+        <button id="btn-race-now" class="btn-primary btn-big">🏁 START 3D RACE (3–4 MIN)</button>
       </div>
 
       <div class="nav-grid">
-        <button class="nav-tile" data-nav="levels"><span>🗺️</span><strong>100 Levels</strong><small>World Tracks</small></button>
-        <button class="nav-tile" data-nav="garage"><span>🔧</span><strong>Car Garage</strong><small>10 Cars &amp; Mods</small></button>
-        <button class="nav-tile" data-nav="weapons"><span>🚀</span><strong>55 Weapons</strong><small>Road Armory</small></button>
+        <button class="nav-tile" data-nav="levels"><span>🗺️</span><strong>100 Stages</strong><small>World Circuits</small></button>
+        <button class="nav-tile" data-nav="garage"><span>🔧</span><strong>3D Garage</strong><small>10 Cars &amp; Tuning</small></button>
+        <button class="nav-tile" data-nav="weapons"><span>🚀</span><strong>55 Weapons</strong><small>Tactical Armory</small></button>
         <button class="nav-tile" data-nav="multiplayer"><span>🌐</span><strong>Multiplayer</strong><small>10 Players Live</small></button>
         <button class="nav-tile" data-nav="friends"><span>🤝</span><strong>Friends &amp; Ref</strong><small>+$2,000 / Invite</small></button>
         <button class="nav-tile" data-nav="store"><span>💎</span><strong>Crypto Store</strong><small id="hub-store-badge">Unlock Lv.10</small></button>
@@ -91,17 +91,17 @@
   <section id="screen-levels" class="screen">
     <header class="sub-bar">
       <button class="back-btn" data-back="hub">← Back</button>
-      <h3>100 WORLD LEVELS</h3>
-      <span id="levels-stars-count" class="gold-text">⭐ 0/10</span>
+      <h3>100 WORLD STAGES</h3>
+      <span id="levels-stars-count" class="amber-text">⭐ 0/10</span>
     </header>
     <div id="levels-grid" class="scroll-list levels-grid"></div>
   </section>
 
-  <!-- 5. CAR GARAGE -->
+  <!-- 5. LIVE 3D CAR GARAGE -->
   <section id="screen-garage" class="screen">
     <header class="sub-bar">
       <button class="back-btn" data-back="hub">← Back</button>
-      <h3>CAR GARAGE &amp; MODS</h3>
+      <h3>3D GARAGE &amp; TUNING</h3>
       <span id="garage-balance" class="money-pill">$20,000</span>
     </header>
     <div class="scroll-list garage-wrap">
@@ -109,9 +109,15 @@
         <div class="car-header-row">
           <div>
             <h3 id="garage-car-name">Blackswan Street GT</h3>
-            <span id="garage-car-class" class="badge">Street</span>
+            <span id="garage-car-class" class="badge">Street Coupe</span>
           </div>
           <div class="mod-tier-badge">Mod Tier: <strong id="garage-mod-tier">1</strong>/100</div>
+        </div>
+
+        <!-- LIVE 3D SHOWROOM TURNTABLE -->
+        <div class="garage-3d-wrap">
+          <canvas id="garage-3d-canvas"></canvas>
+          <div class="garage-3d-tag">LIVE 3D SHOWROOM</div>
         </div>
 
         <div class="stat-bars">
@@ -120,15 +126,15 @@
           <div class="stat-row"><span>Avg Speed</span><div class="bar"><div id="bar-avgSpeed"></div></div><strong id="val-avgSpeed">46%</strong></div>
           <div class="stat-row"><span>Booster</span><div class="bar"><div id="bar-booster"></div></div><strong id="val-booster">40%</strong></div>
         </div>
-        <p class="tiny-note">* Realistic tuning physics: No car can max all 4 stats to 100% simultaneously.</p>
+        <p class="tiny-note">* Realistic motorsport tuning: No car can max all 4 specs to 100% simultaneously.</p>
 
         <div class="color-picker-row" id="garage-colors"></div>
       </div>
 
-      <h4 class="section-label">Upgrade Parts (Budget carefully after Level 10!)</h4>
+      <h4 class="section-label">Performance Upgrades (Budget carefully after Stage 10)</h4>
       <div id="garage-upgrades" class="upgrade-list"></div>
 
-      <h4 class="section-label">Car Showroom (10 Models)</h4>
+      <h4 class="section-label">Dealership (10 Realistic 3D Models)</h4>
       <div id="garage-cars-list" class="cars-list"></div>
     </div>
   </section>
@@ -137,8 +143,8 @@
   <section id="screen-weapons" class="screen">
     <header class="sub-bar">
       <button class="back-btn" data-back="hub">← Back</button>
-      <h3>55 ROAD WEAPONS</h3>
-      <span class="badge">20s Duration</span>
+      <h3>55 TACTICAL WEAPONS</h3>
+      <span class="badge">20s Active</span>
     </header>
     <div id="weapons-list" class="scroll-list weapons-grid"></div>
   </section>
@@ -152,9 +158,9 @@
     </header>
     <div class="scroll-list panel-stack">
       <div class="panel">
-        <p class="muted">Race up to <strong>10 global players</strong> in one room! Empty slots auto-fill with AI racers so you can start anytime.</p>
+        <p class="muted">Race up to <strong>10 global drivers</strong> in one session. Empty grid slots auto-fill with AI racers.</p>
         <label>Multiplayer WebSocket Server URL (Optional)</label>
-        <input id="inp-mp-url" type="text" placeholder="wss://your-server.com (leave blank for instant lobby)" />
+        <input id="inp-mp-url" type="text" placeholder="wss://your-server.com (leave blank for instant grid)" />
         <div class="row-gap">
           <button id="btn-mp-create" class="btn-primary">Create Room</button>
           <input id="inp-mp-code" type="text" placeholder="Room Code" maxlength="10" style="flex:1" />
@@ -163,9 +169,9 @@
         <div id="mp-room-banner" class="room-code-box hidden"></div>
       </div>
       <div class="panel">
-        <h4>Room Roster (10 Slots)</h4>
+        <h4>Starting Grid (10 Slots)</h4>
         <div id="mp-roster" class="roster-grid"></div>
-        <button id="btn-mp-start" class="btn-primary" style="margin-top:12px;">🏁 LAUNCH 10-PLAYER RACE</button>
+        <button id="btn-mp-start" class="btn-primary" style="margin-top:12px;">🏁 LAUNCH 10-PLAYER 3D RACE</button>
       </div>
     </div>
   </section>
@@ -175,12 +181,12 @@
     <header class="sub-bar">
       <button class="back-btn" data-back="hub">← Back</button>
       <h3>FRIENDS &amp; REFERRALS</h3>
-      <span class="gold-text">+$2,000 / Join</span>
+      <span class="amber-text">+$2,000 / Join</span>
     </header>
     <div class="scroll-list panel-stack">
       <div class="panel">
-        <h4>Share Your Referral Link</h4>
-        <p class="muted">Earn <strong>$2,000</strong> virtual dollars automatically every time a new racer joins with your link!</p>
+        <h4>Share Your Driver Referral Link</h4>
+        <p class="muted">Earn <strong>$2,000</strong> virtual dollars automatically every time a new player joins via your link.</p>
         <div id="ref-link-box" class="code-box">https://www.blackswanofficial.xyz/?ref=BSWAN</div>
         <div class="row-gap">
           <button id="btn-copy-ref" class="btn-secondary">📋 Copy Link</button>
@@ -207,8 +213,8 @@
     </header>
     <div class="scroll-list panel-stack">
       <div id="store-locked-panel" class="panel hidden">
-        <h3>🔒 Unlocks After Level 10</h3>
-        <p class="muted">Complete <strong>Level 10</strong> to unlock Web3 Crypto Virtual Dollar purchases! Current progress: <strong id="store-progress-txt">0 / 10</strong> levels.</p>
+        <h3>🔒 Unlocks After Stage 10</h3>
+        <p class="muted">Complete <strong>Stage 10</strong> to unlock Web3 Crypto Virtual Dollar purchases. Current progress: <strong id="store-progress-txt">0 / 10</strong> stages.</p>
       </div>
 
       <div id="store-unlocked-panel" class="panel-stack">
@@ -252,13 +258,13 @@
   <section id="screen-profile" class="screen">
     <header class="sub-bar">
       <button class="back-btn" data-back="hub">← Back</button>
-      <h3>PROFILE &amp; SETTINGS</h3>
+      <h3>DRIVER PROFILE &amp; SETTINGS</h3>
       <span>⚙️</span>
     </header>
     <div class="scroll-list panel-stack">
       <div class="panel">
         <h4 id="prof-gmail">player@gmail.com</h4>
-        <div id="prof-rank" class="gold-text">Rank: Street Rookie • ⭐ 0 / 10 Stars</div>
+        <div id="prof-rank" class="amber-text">Rank: Street Rookie • ⭐ 0 / 10 Stars</div>
         <label>Edit Unique Profile ID</label>
         <div class="row-gap">
           <input id="inp-edit-id" type="text" maxlength="18" style="flex:1" />
@@ -270,34 +276,40 @@
       <div class="panel">
         <h4>Audio Options</h4>
         <div class="row-between">
-          <span>Racing Sound &amp; VFX Audio</span>
+          <span>Engine, Siren &amp; VFX Audio</span>
           <button id="btn-toggle-sound" class="btn-secondary">🔊 SOUND: ON</button>
         </div>
       </div>
 
       <div id="champion-reward-panel" class="panel hidden">
-        <h3>🏆 10-STAR GRAND CHAMPION REWARD!</h3>
-        <p class="muted">You completed all 100 levels and earned 10 Stars! Claim your official Blackswan Congratulations Reward Email.</p>
+        <h3>🏆 10-STAR GRAND CHAMPION REWARD</h3>
+        <p class="muted">You completed all 100 stages and earned 10 Stars! Claim your official Blackswan Congratulations Reward Email.</p>
         <div id="champion-code" class="code-box">BSWAN-10STAR-CHAMPION</div>
         <button id="btn-claim-email" class="btn-primary">📧 SEND CONGRATULATIONS REWARD EMAIL</button>
       </div>
     </div>
   </section>
 
-  <!-- 11. RACING SCREEN -->
+  <!-- 11. 3D RACING SCREEN -->
   <section id="screen-race" class="screen race-screen">
     <canvas id="race-canvas"></canvas>
+
+    <!-- 3D-PROJECTED TACTICAL AIMING RETICLE -->
+    <div id="hud-reticle" class="hud-reticle hidden">
+      <div class="reticle-ring"></div>
+      <div id="reticle-label" class="reticle-label">AIM</div>
+    </div>
 
     <!-- HUD TOP -->
     <div class="race-hud-top">
       <div class="hud-pill"><strong id="hud-pos">1st</strong><span>/10</span></div>
       <div class="hud-center">
-        <div id="hud-track-name" class="hud-title">Level 1</div>
+        <div id="hud-track-name" class="hud-title">Stage 1</div>
         <div class="progress-track"><div id="hud-progress-fill"></div></div>
         <div class="hud-sub-row">
           <span id="hud-timer">00:00</span>
           <span id="hud-speed">0 KM/H</span>
-          <span id="hud-hp">HP 100%</span>
+          <span id="hud-hp">HULL 100%</span>
         </div>
       </div>
       <button id="btn-pause" class="icon-btn">⏸️</button>
@@ -325,10 +337,10 @@
       </div>
       <div class="action-group">
         <button id="btn-boost" class="ctrl-btn boost-btn">
-          <span>🔥 3X BOOST</span>
+          <span>🔥 3X NITRO</span>
           <div class="boost-mini-bar"><div id="hud-boost-fill"></div></div>
         </button>
-        <button id="btn-action" class="ctrl-btn action-btn">🎯 ACTION</button>
+        <button id="btn-action" class="ctrl-btn action-btn">🎯 FIRE</button>
       </div>
     </div>
 
@@ -347,31 +359,34 @@
   <section id="screen-result" class="screen">
     <div class="scroll-list result-wrap">
       <div class="panel result-card">
-        <h2 id="res-title" class="neon-sub">🏆 VICTORY!</h2>
+        <h2 id="res-title" class="section-title">🏆 VICTORY!</h2>
         <p id="res-subtitle" class="muted">Finished 1st • Earned $500</p>
         <canvas id="winner-photo-canvas" class="winner-photo"></canvas>
 
         <div id="res-next-prep" class="next-prep-box">
-          <h4>🧠 NEXT RACE MENTAL PREP</h4>
+          <h4>NEXT STAGE BRIEFING</h4>
           <div id="res-prep-details" class="muted"></div>
         </div>
 
         <div class="row-gap" style="margin-top:12px;">
-          <button id="btn-res-garage" class="btn-secondary">🔧 Upgrade Garage</button>
-          <button id="btn-res-next" class="btn-primary">🏁 Next Race</button>
+          <button id="btn-res-garage" class="btn-secondary">🔧 3D Garage</button>
+          <button id="btn-res-next" class="btn-primary">🏁 Next Stage</button>
         </div>
         <button id="btn-res-hub" class="btn-ghost" style="margin-top:8px;">Return to Main Hub</button>
       </div>
     </div>
   </section>
 
+  <script src="js/three.min.js"></script>
   <script src="js/data-weapons.js"></script>
   <script src="js/data-levels.js"></script>
   <script src="js/data-cars.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/web3-store.js"></script>
   <script src="js/multiplayer.js"></script>
-  <script src="js/engine.js"></script>
+  <script src="js/car-mesh3d.js"></script>
+  <script src="js/garage3d.js"></script>
+  <script src="js/engine3d.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

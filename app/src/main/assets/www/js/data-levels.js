@@ -1,60 +1,61 @@
-// Blackswan Car Racing - 100 Unique Levels, Locations, Biomes, Police Classes & Helicopters
+// Blackswan Car Racing v2.0 - 100 Unique Realistic 3D World Tracks, Police Classes & Helicopters
 (function (global) {
   'use strict';
 
   const LOCATIONS = [
-    'Karachi Coastal Expressway', 'Dubai Marina Skyline', 'Neon Tokyo Wangan', 'Miami Vice Ocean Drive', 'Swiss Alps Furka Pass',
-    'Sahara Solar Highway', 'Cyber Seoul Gangnam', 'London Neon Embankment', 'Paris Champs-Élysées Night', 'Las Vegas Strip Circuit',
-    'Istanbul Bosphorus Bridge', 'Singapore Marina Bay', 'Hong Kong Victoria Peak', 'Lahore Ring Road Rush', 'Abu Dhabi Yas Island',
-    'Riyadh Kingdom Boulevard', 'Grand Canyon Rim Run', 'San Francisco Golden Gate', 'New York Times Square', 'Chicago Lower Wacker',
+    'Karachi Coastal Expressway', 'Dubai Marina Skyline', 'Tokyo Wangan Highway', 'Miami Ocean Drive', 'Swiss Alps Furka Pass',
+    'Sahara Desert Highway', 'Seoul Gangnam Expressway', 'London Thames Embankment', 'Paris Champs-Élysées Night', 'Las Vegas Strip Circuit',
+    'Istanbul Bosphorus Bridge', 'Singapore Marina Bay', 'Hong Kong Victoria Peak', 'Lahore Ring Road Rush', 'Abu Dhabi Yas Marina',
+    'Riyadh Kingdom Boulevard', 'Grand Canyon Rim Run', 'San Francisco Golden Gate', 'New York Midtown Tunnel', 'Chicago Lower Wacker',
     'Rio Copacabana Sunset', 'Mexico City Reforma', 'Buenos Aires 9 de Julio', 'Toronto Gardiner Loop', 'Vancouver Sea-to-Sky',
-    'Sydney Harbour Bridge', 'Melbourne Great Ocean', 'Auckland Sky Tower', 'Cairo Giza Desert Track', 'Cape Town Chapman Peak',
+    'Sydney Harbour Bridge', 'Melbourne Great Ocean', 'Auckland Skyway', 'Cairo Giza Desert Track', 'Cape Town Chapman Peak',
     'Nairobi Expressway', 'Lagos Third Mainland', 'Casablanca Corniche', 'Doha Lusail Circuit', 'Muscat Mutrah Corniche',
-    'Islamabad Margalla Hills', 'Gwadar Deep-Sea Highway', 'Mumbai Bandra-Worli', 'Bangkok Sukhumvit Neon', 'Kuala Lumpur Petronas',
-    'Jakarta Sudirman Rush', 'Manila Skyway Drift', 'Taipei 101 Cyber Loop', 'Shanghai Bund Tunnel', 'Beijing Olympic Ring',
-    'Osaka Dotonbori Express', 'Kyoto Bamboo Midnight', 'Mount Fuji Touge Drift', 'Sapporo Snow Highway', 'Busan Gwangan Bridge',
+    'Islamabad Margalla Hills', 'Gwadar Deep-Sea Highway', 'Mumbai Bandra-Worli', 'Bangkok Sukhumvit Express', 'Kuala Lumpur Petronas',
+    'Jakarta Sudirman Rush', 'Manila Skyway Drift', 'Taipei 101 Mountain Loop', 'Shanghai Bund Tunnel', 'Beijing Olympic Ring',
+    'Osaka Dotonbori Express', 'Kyoto Bamboo Midnight', 'Mount Fuji Touge Pass', 'Sapporo Snow Highway', 'Busan Gwangan Bridge',
     'Berlin Autobahn Unlimited', 'Munich Alpine Sprint', 'Monaco Grand Harbor', 'Milan Monza Street', 'Rome Colosseum Circuit',
     'Venice Causeway Run', 'Barcelona Montjuïc', 'Madrid Gran Vía Night', 'Lisbon 25 de Abril', 'Amsterdam Canal Ring',
     'Brussels Atomium Loop', 'Zurich Lakefront', 'Vienna Ringstraße', 'Prague Vltava Night', 'Budapest Chain Bridge',
-    'Warsaw Skyline Run', 'Stockholm Archipelago', 'Oslo Fjord Tunnel', 'Reykjavik Aurora Ring', 'Helsinki Ice Harbor',
+    'Warsaw Skyline Run', 'Stockholm Archipelago', 'Oslo Fjord Tunnel', 'Reykjavik Glacier Ring', 'Helsinki Ice Harbor',
     'Athens Acropolis Sprint', 'Santorini Cliffside', 'Moscow Red Square Drift', 'Almaty Tian Shan Pass', 'Tashkent Silk Road',
     'Baku Flame Towers', 'Tbilisi Kura Gorge', 'Durban Golden Mile', 'Marrakech Atlas Pass', 'Amman Desert Canyon',
-    'Arctic Ice Highway', 'Antarctic Research Track', 'Amazon Canopy Skyway', 'Andes Condor Ridge', 'Patagonia Wind Flats',
-    'Yellowstone Geyser Run', 'Death Valley Heatwave', 'Area 51 Classified Strip', 'Hawaii Volcano Caldera', 'Machu Picchu Cloud Road',
-    'Sub-Ocean Glass Tunnel', 'Floating Pacific Rig', 'Sky-Bridge Megacity', 'Cyber-Desert Megastructure', 'Stratosphere Mag-Lev',
-    'Lunar Crater Circuit', 'Mars Olympus Mons Run', 'Saturn Ice Ring Highway', 'Blackswan Quantum Grid', 'Space Orbital Apex Ring'
+    'Arctic Ice Highway', 'Antarctic Research Track', 'Amazon Canopy Highway', 'Andes Condor Ridge', 'Patagonia Wind Flats',
+    'Yellowstone Geyser Run', 'Death Valley Heatwave', 'Nevada Classified Strip', 'Hawaii Volcano Caldera', 'Machu Picchu Cloud Road',
+    'Sub-Ocean Glass Tunnel', 'Pacific Offshore Bridge', 'Megacity Sky-Bridge', 'Solar Desert Megastructure', 'High-Altitude Mag-Pass',
+    'Alpine Summit Apex', 'Red Canyon Endurance', 'Midnight Autobahn Finale', 'Blackswan Pro Circuit', 'Grand Championship Finale'
   ];
 
+  // 10 Realistic Need for Speed III-inspired Environment Themes (Daylight, Golden Hour, Dusk, Midnight, Rain, Snow, Desert)
   const PALETTES = [
-    { sky1: '#070814', sky2: '#1a103d', road: '#1a1d2e', edge: '#00f5ff', ground: '#0d1021', weather: 'clear' },
-    { sky1: '#14081c', sky2: '#3b0a45', road: '#1c1829', edge: '#ff007f', ground: '#120a1f', weather: 'neon_fog' },
-    { sky1: '#1c0e06', sky2: '#4a1d08', road: '#261e1a', edge: '#f59e0b', ground: '#2e1a0c', weather: 'sandstorm' },
-    { sky1: '#041224', sky2: '#0c2d4d', road: '#17212e', edge: '#38bdf8', ground: '#0b1c2e', weather: 'rain' },
-    { sky1: '#091a1c', sky2: '#103b38', road: '#182426', edge: '#2dd4bf', ground: '#0a1f21', weather: 'aurora' },
-    { sky1: '#1a060a', sky2: '#450a18', road: '#241418', edge: '#ef4444', ground: '#1c090e', weather: 'volcanic' },
-    { sky1: '#0c1428', sky2: '#233559', road: '#1e2638', edge: '#e0f2fe', ground: '#152036', weather: 'snow' },
-    { sky1: '#1f102e', sky2: '#5c1d4c', road: '#22172b', edge: '#facc15', ground: '#170d21', weather: 'sunset' },
-    { sky1: '#030712', sky2: '#111827', road: '#161b26', edge: '#a855f7', ground: '#080c17', weather: 'night' },
-    { sky1: '#020412', sky2: '#0e1338', road: '#131730', edge: '#00ff9d', ground: '#05081a', weather: 'orbital' }
+    { name: 'Coastal Sunset', skyTop: '#1e3557', skyHorizon: '#e08b55', fog: '#c98662', fogDensity: 0.0038, ground: '#4d5d42', road: '#2b2e33', sunColor: '#ffbe82', sunIntensity: 1.35, ambient: '#7a8ea6', scenery: 'palms', weather: 'clear', night: false },
+    { name: 'Midnight Highway', skyTop: '#070b14', skyHorizon: '#162033', fog: '#101826', fogDensity: 0.0046, ground: '#151922', road: '#22262c', sunColor: '#8fa8cc', sunIntensity: 0.55, ambient: '#334155', scenery: 'buildings', weather: 'night', night: true },
+    { name: 'Alpine Daylight', skyTop: '#2b6cb0', skyHorizon: '#b9d6f2', fog: '#a9c7e4', fogDensity: 0.0032, ground: '#3e5e38', road: '#2f3338', sunColor: '#fff5e0', sunIntensity: 1.5, ambient: '#94b4d4', scenery: 'pines', weather: 'clear', night: false },
+    { name: 'Desert Heatwave', skyTop: '#3b6ea5', skyHorizon: '#e8c496', fog: '#d9b589', fogDensity: 0.0036, ground: '#a68256', road: '#33312e', sunColor: '#ffe0a8', sunIntensity: 1.55, ambient: '#b89f82', scenery: 'desert', weather: 'sandstorm', night: false },
+    { name: 'Rainy Metropolis', skyTop: '#1a222d', skyHorizon: '#425061', fog: '#364352', fogDensity: 0.0052, ground: '#242930', road: '#1f2329', sunColor: '#9fb3c8', sunIntensity: 0.75, ambient: '#4a5568', scenery: 'buildings', weather: 'rain', night: true },
+    { name: 'Red Canyon Dusk', skyTop: '#2d2642', skyHorizon: '#c96846', fog: '#a85a44', fogDensity: 0.0040, ground: '#7a4431', road: '#2e2b2b', sunColor: '#ff9e6d', sunIntensity: 1.25, ambient: '#7d5a58', scenery: 'desert', weather: 'sunset', night: false },
+    { name: 'Arctic Snow Pass', skyTop: '#3b5978', skyHorizon: '#d6e3f0', fog: '#c7d6e6', fogDensity: 0.0045, ground: '#cfdbe6', road: '#333840', sunColor: '#eef6ff', sunIntensity: 1.3, ambient: '#9db4cc', scenery: 'snow_pines', weather: 'snow', night: false },
+    { name: 'Autumn Mountain', skyTop: '#2b4c7e', skyHorizon: '#d9a066', fog: '#bfa07e', fogDensity: 0.0035, ground: '#5c5338', road: '#2c3035', sunColor: '#ffd49c', sunIntensity: 1.35, ambient: '#8c8370', scenery: 'pines', weather: 'clear', night: false },
+    { name: 'Overcast Autobahn', skyTop: '#3d4c5c', skyHorizon: '#8fa1b3', fog: '#7e90a1', fogDensity: 0.0042, ground: '#3b4a39', road: '#2a2d32', sunColor: '#dbe4ed', sunIntensity: 1.1, ambient: '#738291', scenery: 'pines', weather: 'clear', night: false },
+    { name: 'Twilight Circuit', skyTop: '#0d1526', skyHorizon: '#3b4a6b', fog: '#232f47', fogDensity: 0.0044, ground: '#1d2430', road: '#242830', sunColor: '#c2a6ff', sunIntensity: 0.7, ambient: '#41506b', scenery: 'buildings', weather: 'night', night: true }
   ];
 
-  // 10 Distinct Police Vehicle Classes (changing every 10 levels from Level 11 to 100)
+  // 10 Distinct Realistic Police Vehicle Classes (changing every 10 levels from Level 11 to 100)
   const POLICE_CLASSES = [
-    { tier: 1, levels: '11-20', name: 'Metro Patrol Sedan', color: '#1d4ed8', accent: '#ffffff', width: 34, length: 62, speedMult: 0.96, hp: 1 },
-    { tier: 2, levels: '21-30', name: 'Highway Interceptor Coupe', color: '#0f172a', accent: '#38bdf8', width: 35, length: 64, speedMult: 1.00, hp: 1 },
-    { tier: 3, levels: '31-40', name: 'Tactical Pursuit SUV', color: '#1e293b', accent: '#f59e0b', width: 40, length: 68, speedMult: 1.02, hp: 2 },
-    { tier: 4, levels: '41-50', name: 'SWAT Armored Van', color: '#111827', accent: '#ef4444', width: 44, length: 74, speedMult: 1.03, hp: 2 },
-    { tier: 5, levels: '51-60', name: 'Cyber-Pulse Cruiser', color: '#312e81', accent: '#00f5ff', width: 36, length: 66, speedMult: 1.05, hp: 2 },
-    { tier: 6, levels: '61-70', name: 'Heavy Riot Enforcer Truck', color: '#1f2937', accent: '#f97316', width: 46, length: 80, speedMult: 1.06, hp: 3 },
-    { tier: 7, levels: '71-80', name: 'Stealth Shadow Enforcer', color: '#09090b', accent: '#a855f7', width: 36, length: 66, speedMult: 1.08, hp: 3 },
-    { tier: 8, levels: '81-90', name: 'Titan Armored Juggernaut', color: '#1e1b4b', accent: '#ec4899', width: 48, length: 82, speedMult: 1.10, hp: 3 },
-    { tier: 9, levels: '91-95', name: 'Mech-Interceptor V12', color: '#0c4a6e', accent: '#22c55e', width: 42, length: 72, speedMult: 1.12, hp: 4 },
-    { tier: 10, levels: '96-100', name: 'Apex Quantum Police Dreadnought', color: '#450a0a', accent: '#ffd700', width: 50, length: 86, speedMult: 1.15, hp: 4 }
+    { tier: 1, levels: '11-20', name: 'Crown Patrol Sedan', color: '#111827', accent: '#f8fafc', width: 2.0, length: 4.6, height: 1.45, speedMult: 0.96, hp: 1, style: 'sedan' },
+    { tier: 2, levels: '21-30', name: 'Highway Interceptor Coupe', color: '#0f172a', accent: '#e2e8f0', width: 2.05, length: 4.7, height: 1.32, speedMult: 1.00, hp: 1, style: 'coupe' },
+    { tier: 3, levels: '31-40', name: 'Tactical Pursuit SUV', color: '#1e293b', accent: '#cbd5e1', width: 2.25, length: 5.0, height: 1.85, speedMult: 1.02, hp: 2, style: 'suv' },
+    { tier: 4, levels: '41-50', name: 'SWAT Armored Van', color: '#18181b', accent: '#94a3b8', width: 2.4, length: 5.5, height: 2.2, speedMult: 1.03, hp: 2, style: 'van' },
+    { tier: 5, levels: '51-60', name: 'V8 Pursuit Charger', color: '#0c192c', accent: '#f1f5f9', width: 2.1, length: 4.9, height: 1.4, speedMult: 1.05, hp: 2, style: 'muscle' },
+    { tier: 6, levels: '61-70', name: 'Heavy Riot Enforcer Truck', color: '#1f2937', accent: '#d97706', width: 2.55, length: 6.0, height: 2.45, speedMult: 1.06, hp: 3, style: 'truck' },
+    { tier: 7, levels: '71-80', name: 'Unmarked Stealth Enforcer', color: '#111318', accent: '#475569', width: 2.08, length: 4.75, height: 1.3, speedMult: 1.08, hp: 3, style: 'super' },
+    { tier: 8, levels: '81-90', name: 'Titan Armored Juggernaut', color: '#1c1917', accent: '#b91c1c', width: 2.6, length: 6.1, height: 2.35, speedMult: 1.10, hp: 3, style: 'truck' },
+    { tier: 9, levels: '91-95', name: 'Federal V12 Interceptor', color: '#0f172a', accent: '#d4af37', width: 2.15, length: 4.9, height: 1.28, speedMult: 1.12, hp: 4, style: 'super' },
+    { tier: 10, levels: '96-100', name: 'Apex Taskforce Dreadnought', color: '#18181b', accent: '#dc2626', width: 2.65, length: 6.3, height: 2.4, speedMult: 1.15, hp: 4, style: 'truck' }
   ];
 
   const RANKS = [
-    'Street Rookie', 'Neon Drifter', 'Asphalt Hunter', 'Turbo Outlaw', 'Cyber Racer',
-    'Apex Predator', 'Shadow Legend', 'Nitro Warlord', 'Quantum Ace', 'Blackswan Grand Champion'
+    'Street Rookie', 'Highway Drifter', 'Asphalt Hunter', 'Turbo Outlaw', 'GT Contender',
+    'Apex Predator', 'Midnight Legend', 'Pursuit Breaker', 'Pro Motorsport Ace', 'Blackswan Grand Champion'
   ];
 
   function getPoliceClassForLevel(levelNum) {
@@ -72,22 +73,18 @@
   }
 
   function buildLevelWeapons(levelNum, allWeapons) {
-    // Every level has at least 6 weapons; unlocks 1 new weapon per level for levels 1..55
     const unlockedCount = Math.min(allWeapons.length, Math.max(7, levelNum));
     const pool = allWeapons.slice(0, unlockedCount);
     const chosen = [];
-    // Always include the newly unlocked weapon on levels 1..55
     if (levelNum <= allWeapons.length) {
       chosen.push(allWeapons[levelNum - 1].id);
     }
-    // Always include at least 2 signature weapons so core gameplay stays thrilling
     const sigIds = ['rocket_launcher', 'invisibility', 'wings', 'jump', 'auto_align', 'speed_drain', 'net_trap'];
     const sig1 = sigIds[(levelNum - 1) % sigIds.length];
     const sig2 = sigIds[(levelNum + 2) % sigIds.length];
     if (!chosen.includes(sig1)) chosen.push(sig1);
     if (!chosen.includes(sig2)) chosen.push(sig2);
 
-    // Fill up to 7 weapons deterministically per level
     let idx = (levelNum * 3) % pool.length;
     while (chosen.length < 7 && chosen.length < pool.length) {
       const candidate = pool[idx % pool.length].id;
@@ -101,10 +98,7 @@
   for (let i = 1; i <= 100; i++) {
     const pal = PALETTES[(i - 1) % PALETTES.length];
     const policeClass = getPoliceClassForLevel(i);
-    // Race target duration: 185 to 235 seconds (3 to 4 minutes)
     const targetDurationSec = 185 + ((i * 7) % 51);
-    // Required car modification tier scales smoothly 1..100
-    // Level 1 requires tier 1 (starter car satisfies Level 1 immediately)
     const requiredModTier = i;
     const newWeapon = (global.BS_WEAPONS && i <= global.BS_WEAPONS.length)
       ? global.BS_WEAPONS[i - 1]
@@ -118,7 +112,6 @@
       curveIntensity: 0.35 + ((i % 7) * 0.12),
       hurdleDensity: Math.min(1.0, 0.25 + i * 0.0075),
       targetDurationSec: targetDurationSec,
-      // Track length in meters tuned so an appropriately upgraded car finishes in 3-4 minutes
       trackLengthMeters: Math.round(targetDurationSec * (62 + i * 0.75)),
       requiredModTier: requiredModTier,
       hasPolice: i >= 11,
