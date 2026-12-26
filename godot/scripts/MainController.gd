@@ -13,6 +13,10 @@ var in_race: bool = false
 
 # UI Containers
 var splash_panel: Control = null
+var intro_title_rect: TextureRect = null
+var intro_load_bar: ProgressBar = null
+var intro_load_lbl: Label = null
+var intro_anim_t: float = 0.0
 var menu_root: Control = null
 var hud_root: Control = null
 var pause_panel: Control = null
@@ -74,6 +78,20 @@ func _process(delta: float) -> void:
 		camera.global_position = Vector3(sin(garage_orbit_angle) * 6.4, 2.35, cos(garage_orbit_angle) * 6.4)
 		camera.look_at(Vector3(0, 0.85, 0), Vector3.UP)
 
+	if splash_panel != null and splash_panel.visible:
+		intro_anim_t += delta
+		var slide_p := clampf(intro_anim_t / 1.15, 0.0, 1.0)
+		var eased := 1.0 - pow(1.0 - slide_p, 3.0)
+		if intro_title_rect != null:
+			var vp_w := get_viewport().get_visible_rect().size.x
+			var target_x := (vp_w - intro_title_rect.size.x) * 0.5
+			intro_title_rect.position.x = lerpf(-intro_title_rect.size.x - 120.0, target_x, eased)
+		if intro_load_bar != null:
+			var lp := clampf(intro_anim_t / 1.4, 0.0, 1.0) * 100.0
+			intro_load_bar.value = lp
+			if intro_load_lbl != null:
+				intro_load_lbl.text = "LOADING SUHAILA ENGINE... %d%%" % int(round(lp)) if lp < 100.0 else "READY TO RACE! — BGM ACTIVE"
+
 	if toast_timer > 0.0:
 		toast_timer -= delta
 		if toast_timer <= 0.0 and hud_toast != null:
@@ -103,6 +121,7 @@ func _enter_garage() -> void:
 	garage_root = WorldBuilder.build_garage_workshop(self)
 	_rebuild_garage_car()
 
+	AudioManager.set_bgm_mode(false)
 	hud_root.visible = false
 	pause_panel.visible = false
 	finish_panel.visible = false
@@ -152,6 +171,7 @@ func _start_selected_race() -> void:
 	modal_panel.visible = false
 	finish_panel.visible = false
 	pause_panel.visible = false
+	AudioManager.set_bgm_mode(true)
 	hud_root.visible = true
 	race_ctrl.start_race(GameData.current_level, world_env, sun, camera)
 
@@ -259,35 +279,57 @@ func _build_splash_ui() -> void:
 
 	var shade := ColorRect.new()
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
-	shade.color = Color(0.02, 0.04, 0.09, 0.52)
+	shade.color = Color(0.02, 0.03, 0.07, 0.62)
 	splash_panel.add_child(shade)
 
+	# HUGE Animated Left-to-Right "SUHAILA" Title with Swirling Smoke INSIDE the Letters!
+	intro_title_rect = TextureRect.new()
+	intro_title_rect.size = Vector2(980, 230)
+	intro_title_rect.position = Vector2(-1060, 28)
+	intro_title_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	intro_title_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	if ResourceLoader.exists("res://assets/art/suhaila_title.png"):
+		intro_title_rect.texture = load("res://assets/art/suhaila_title.png")
+	if ResourceLoader.exists("res://assets/shaders/suhaila_smoke_text.gdshader"):
+		var sm := ShaderMaterial.new()
+		sm.shader = load("res://assets/shaders/suhaila_smoke_text.gdshader")
+		intro_title_rect.material = sm
+	splash_panel.add_child(intro_title_rect)
+
 	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", _make_panel_style(Color(0.04, 0.07, 0.14, 0.88), Color(1.0, 0.45, 0.08, 0.95), 16))
-	card.set_anchors_preset(Control.PRESET_CENTER)
-	card.custom_minimum_size = Vector2(620, 340)
-	card.position = Vector2(-310, -170)
+	card.add_theme_stylebox_override("panel", _make_panel_style(Color(0.04, 0.06, 0.13, 0.88), Color(1.0, 0.52, 0.10, 0.95), 16))
+	card.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	card.custom_minimum_size = Vector2(680, 280)
+	card.position = Vector2(-340, -315)
 	splash_panel.add_child(card)
 
 	var vb := VBoxContainer.new()
 	vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	vb.add_theme_constant_override("separation", 12)
+	vb.add_theme_constant_override("separation", 10)
 	card.add_child(vb)
 
-	var title := Label.new()
-	title.text = "SUHAILA"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 34)
-	title.add_theme_color_override("font_color", Color(1.0, 0.55, 0.12))
-	vb.add_child(title)
-
 	var sponsor := Label.new()
-	sponsor.text = "The game sponsored and developed by Blackswan Team
-www.blackswanofficial.xyz  •  Native Godot 4 3D Engine (v7.0)"
+	sponsor.text = "The game sponsored and developed by Blackswan Team\nwww.blackswanofficial.xyz  •  Native Godot 4 3D Engine (v7.2)"
 	sponsor.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sponsor.add_theme_font_size_override("font_size", 16)
-	sponsor.add_theme_color_override("font_color", Color(0.86, 0.92, 1.0))
+	sponsor.add_theme_color_override("font_color", Color(0.92, 0.96, 1.0))
 	vb.add_child(sponsor)
+
+	intro_load_lbl = Label.new()
+	intro_load_lbl.text = "LOADING SUHAILA ENGINE... 0%"
+	intro_load_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	intro_load_lbl.add_theme_font_size_override("font_size", 13)
+	intro_load_lbl.add_theme_color_override("font_color", Color(1.0, 0.78, 0.28))
+	vb.add_child(intro_load_lbl)
+
+	intro_load_bar = ProgressBar.new()
+	intro_load_bar.max_value = 100.0
+	intro_load_bar.value = 0.0
+	intro_load_bar.show_percentage = false
+	intro_load_bar.custom_minimum_size = Vector2(560, 14)
+	intro_load_bar.add_theme_stylebox_override("fill", _make_panel_style(Color(1.0, 0.52, 0.06), Color(1.0, 0.85, 0.35), 6))
+	intro_load_bar.add_theme_stylebox_override("background", _make_panel_style(Color(0.08, 0.11, 0.18), Color(0.25, 0.35, 0.5), 6))
+	vb.add_child(intro_load_bar)
 
 	var email_in := LineEdit.new()
 	email_in.placeholder_text = "Enter Gmail to Sign Up & Claim $20,000 Bonus (e.g. racer@gmail.com)"
@@ -611,7 +653,7 @@ func _build_race_hud_ui() -> void:
 	# Bottom-Left Virtual Analog Joystick
 	var joy := VirtualJoystick.new()
 	joy.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	joy.offset_left = 26; joy.offset_bottom = -22; joy.offset_top = -202; joy.offset_right = 206
+	joy.offset_left = 14; joy.offset_bottom = -12; joy.offset_top = -282; joy.offset_right = 314
 	joy.joystick_moved.connect(func(v: Vector2): race_ctrl.joy_input = v)
 	hud_root.add_child(joy)
 
@@ -968,6 +1010,17 @@ Current Quality: %s  |  Sound: %s" % [GameData.graphics_quality, "ON" if GameDat
 # AUTOMATED VISUAL VERIFICATION SCREENSHOT CAPTURE (--screenshot-mode)
 # ==============================================================================
 func _run_screenshot_capture() -> void:
+	# Shot 1: Blockbuster Left-to-Right Smoky SUHAILA Intro Screen!
+	splash_panel.visible = true
+	menu_root.visible = false
+	intro_anim_t = 1.25
+	for i in range(8):
+		await get_tree().process_frame
+	var img_intro := get_viewport().get_texture().get_image()
+	img_intro.save_png("/workspace/blackswan-racing-game/output/preview-v7.2-suhaila-intro.png")
+	print("SAVED_SHOT: intro")
+
+	# Shot 2: Stylish Upgraded Supercar in SUHAILA Garage
 	splash_panel.visible = false
 	menu_root.visible = true
 	_refresh_garage_ui()
@@ -975,24 +1028,24 @@ func _run_screenshot_capture() -> void:
 	for i in range(6):
 		await get_tree().process_frame
 	var img_gar := get_viewport().get_texture().get_image()
-	img_gar.save_png("/workspace/blackswan-racing-game/output/preview-v7.1-suhaila-garage.png")
+	img_gar.save_png("/workspace/blackswan-racing-game/output/preview-v7.2-suhaila-garage.png")
 	print("SAVED_SHOT: garage")
 
-	# Shot 2: Level 1 Sunlit Coastal Ocean Overpass Race
+	# Shot 3: Level 1 Race (Bigger Joystick, Sleek AI Cars, Large Clear Road Weapon Crate!)
 	GameData.current_level = 1
 	_start_selected_race()
-	for i in range(18):
+	for i in range(12):
 		await get_tree().process_frame
 	var img_race := get_viewport().get_texture().get_image()
-	img_race.save_png("/workspace/blackswan-racing-game/output/preview-v7.1-suhaila-race.png")
+	img_race.save_png("/workspace/blackswan-racing-game/output/preview-v7.2-suhaila-race.png")
 	print("SAVED_SHOT: race")
 
-	# Shot 3: High-Action Combat (Twin Jet Flames, Rockets + Smoke, Police Cars, Helicopter, Explosion)
+	# Shot 4: High-Action Combat
 	race_ctrl.setup_action_showcase()
 	for i in range(10):
 		await get_tree().process_frame
 	var img_act := get_viewport().get_texture().get_image()
-	img_act.save_png("/workspace/blackswan-racing-game/output/preview-v7.1-suhaila-action.png")
+	img_act.save_png("/workspace/blackswan-racing-game/output/preview-v7.2-suhaila-action.png")
 	print("SAVED_SHOT: action")
 
 	get_tree().quit(0)

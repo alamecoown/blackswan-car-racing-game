@@ -4,6 +4,8 @@ var sfx_streams: Dictionary = {}
 var loop_players: Dictionary = {}
 var oneshot_pool: Array[AudioStreamPlayer] = []
 var pool_idx: int = 0
+var bgm_player: AudioStreamPlayer = null
+var _bgm_target_db: float = -5.5
 
 const SFX_FILES := [
 	"engine_v12", "nitro_roar", "rocket_launch", "explosion", "crash_metal",
@@ -23,6 +25,18 @@ func _ready() -> void:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		oneshot_pool.append(p)
+	# Startup / Loading / Menu BGM
+	bgm_player = AudioStreamPlayer.new()
+	if ResourceLoader.exists("res://assets/audio/bgm_suhaila_theme.wav"):
+		var bgm_st = load("res://assets/audio/bgm_suhaila_theme.wav")
+		if bgm_st is AudioStreamWAV:
+			bgm_st.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		bgm_player.stream = bgm_st
+	bgm_player.volume_db = _bgm_target_db
+	add_child(bgm_player)
+	if GameData.sound_enabled and bgm_player.stream != null:
+		bgm_player.play()
+
 	for loop_key in ["engine_v12", "nitro_roar", "fire_burn", "police_siren", "heli_rotor", "wind_rush"]:
 		var lp := AudioStreamPlayer.new()
 		if sfx_streams.has(loop_key):
@@ -39,6 +53,12 @@ func set_sound_enabled(enabled: bool) -> void:
 	GameData.save_game()
 	if not enabled:
 		stop_all_loops()
+		if bgm_player and bgm_player.playing:
+			bgm_player.stop()
+	else:
+		if bgm_player and not bgm_player.playing and bgm_player.stream != null:
+			bgm_player.volume_db = _bgm_target_db
+			bgm_player.play()
 
 func play_sfx(key: String, volume_db: float = -4.0, pitch: float = 1.0) -> void:
 	if not GameData.sound_enabled:
@@ -70,3 +90,11 @@ func stop_all_loops() -> void:
 		var lp: AudioStreamPlayer = loop_players[k]
 		if lp.playing:
 			lp.stop()
+
+func set_bgm_mode(in_race: bool) -> void:
+	_bgm_target_db = -13.0 if in_race else -5.5
+	if bgm_player == null:
+		return
+	bgm_player.volume_db = _bgm_target_db
+	if GameData.sound_enabled and not bgm_player.playing and bgm_player.stream != null:
+		bgm_player.play()

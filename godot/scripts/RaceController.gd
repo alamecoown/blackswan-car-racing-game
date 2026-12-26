@@ -243,7 +243,7 @@ func _spawn_weapon_pickups() -> void:
 		orb.mesh = om
 		var mat := StandardMaterial3D.new()
 		mat.albedo_color = w.color
-		mat.emission_enabled = true
+		mat.emission_enabled = false
 		mat.emission = w.color
 		mat.emission_energy_multiplier = 3.2
 		mat.metallic = 0.5
@@ -714,7 +714,7 @@ func _update_pickups_and_hurdles(delta: float) -> void:
 		if pk.collected:
 			continue
 		pk.node.rotate_y(delta * 2.2)
-		if absf(float(pk.z) - player_z) < 4.5 and absf(float(pk.lane_x) - player_lane_x) < 2.8:
+		if absf(float(pk.z) - player_z) < 5.2 and absf(float(pk.lane_x) - player_lane_x) < 3.4:
 			pk.collected = true
 			pk.node.visible = false
 			# HARD LEVEL UPGRADE GATING CHECK!

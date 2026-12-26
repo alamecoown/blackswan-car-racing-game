@@ -154,8 +154,36 @@ static func build_supercar(primary_color: Color, accent_color: Color, is_police:
 				br.position = Vector3(side * 1.02, 0.66 + barrel_y, -1.48)
 				visual.add_child(br)
 
-		# Optional Rear GT Aero Spoiler based on body_kit
-		if body_kit >= 1:
+		# Always-On Stylish Carbon GT Rear Wing + Front Aero Splitter + Side Skirts + Neon Underglow!
+		var aero_carbon := StandardMaterial3D.new()
+		aero_carbon.albedo_color = Color(0.09, 0.10, 0.13)
+		aero_carbon.metallic = 0.65; aero_carbon.roughness = 0.22
+		var underglow_mat := StandardMaterial3D.new()
+		underglow_mat.albedo_color = accent_color
+		underglow_mat.emission_enabled = true; underglow_mat.emission = accent_color; underglow_mat.emission_energy_multiplier = 2.2
+
+		# Aggressive Front Carbon Splitter
+		var splitter := MeshInstance3D.new()
+		var spm := BoxMesh.new(); spm.size = Vector3(2.06, 0.06, 0.55)
+		splitter.mesh = spm; splitter.material_override = aero_carbon
+		splitter.position = Vector3(0, 0.18, -2.18)
+		visual.add_child(splitter)
+
+		# Side Aero Skirts + Subtle Neon Underglow Strips
+		for side in [-1.0, 1.0]:
+			var skirt := MeshInstance3D.new()
+			var skm := BoxMesh.new(); skm.size = Vector3(0.14, 0.08, 2.35)
+			skirt.mesh = skm; skirt.material_override = aero_carbon
+			skirt.position = Vector3(side * 1.02, 0.19, 0.12)
+			visual.add_child(skirt)
+			var ug := MeshInstance3D.new()
+			var ugm := BoxMesh.new(); ugm.size = Vector3(0.05, 0.04, 2.15)
+			ug.mesh = ugm; ug.material_override = underglow_mat
+			ug.position = Vector3(side * 0.96, 0.12, 0.12)
+			visual.add_child(ug)
+
+		# Sleek Carbon & Accent GT Rear Wing Spoiler (always on, taller with body_kit)
+		if true:
 			var wing_mat := StandardMaterial3D.new()
 			wing_mat.albedo_color = accent_color
 			wing_mat.metallic = 0.75
@@ -165,7 +193,13 @@ static func build_supercar(primary_color: Color, accent_color: Color, is_police:
 			bm.size = Vector3(1.98, 0.06, 0.34)
 			blade.mesh = bm
 			blade.material_override = wing_mat
-			blade.position = Vector3(0, 1.18, 1.92)
+			blade.position = Vector3(0, 1.16 + float(body_kit) * 0.06, 1.96)
+			for eside in [-1.0, 1.0]:
+				var endp := MeshInstance3D.new()
+				var epm := BoxMesh.new(); epm.size = Vector3(0.05, 0.24, 0.42)
+				endp.mesh = epm; endp.material_override = aero_carbon
+				endp.position = Vector3(eside * 1.0, 1.16 + float(body_kit) * 0.06, 1.96)
+				visual.add_child(endp)
 			visual.add_child(blade)
 			for sx in [-0.62, 0.62]:
 				var strut := MeshInstance3D.new()
@@ -629,6 +663,13 @@ static func build_fast_ai_car(primary_color: Color, accent_color: Color, is_poli
 	body.material_override = body_mat
 	body.position = Vector3(0, 0.46, 0)
 	visual.add_child(body)
+
+	var nose := MeshInstance3D.new()
+	nose.mesh = _ai_hood_mesh
+	nose.material_override = body_mat
+	nose.position = Vector3(0, 0.50, -1.62)
+	nose.rotation_degrees = Vector3(8.5, 0, 0)
+	visual.add_child(nose)
 
 	var cabin := MeshInstance3D.new()
 	cabin.mesh = _ai_cabin_mesh
