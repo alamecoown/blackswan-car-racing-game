@@ -284,6 +284,137 @@
     return aero;
   }
 
+
+  // v6.0: Twin sculpted titanium jet-turbine thrusters + cyan/orange afterburner plumes + side-fender weapon pods
+  function buildJetTurbines(isPlayer) {
+    const THREE = global.THREE;
+    const rig = new THREE.Group();
+    const titan = new THREE.MeshPhysicalMaterial({ color: 0x5b6470, metalness: 0.95, roughness: 0.28, clearcoat: 0.5, envMapIntensity: 1.1 });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x1b1f26, metalness: 0.85, roughness: 0.35 });
+    const chrome = new THREE.MeshPhysicalMaterial({ color: 0xaab2bc, metalness: 1.0, roughness: 0.14, envMapIntensity: 1.2 });
+    const plasma = new THREE.MeshStandardMaterial({ color: 0x67e8f9, emissive: 0x22d3ee, emissiveIntensity: 3.2, roughness: 0.2 });
+    const plumes = [];
+    const pods = [];
+    [-0.62, 0.62].forEach((jx) => {
+      const jet = new THREE.Group();
+      // ribbed conical outer nozzle housing (opens toward rear +Z)
+      const housing = new THREE.Mesh(new THREE.CylinderGeometry(0.40, 0.30, 1.35, 20, 1, true), titan);
+      housing.rotation.x = Math.PI / 2;
+      housing.material.side = THREE.DoubleSide;
+      housing.castShadow = true;
+      jet.add(housing);
+      for (let r = 0; r < 4; r++) {
+        const rib = new THREE.Mesh(new THREE.TorusGeometry(0.33 + r * 0.022, 0.028, 6, 22), chrome);
+        rib.position.z = -0.5 + r * 0.34;
+        jet.add(rib);
+      }
+      const lip = new THREE.Mesh(new THREE.TorusGeometry(0.40, 0.045, 8, 26), chrome);
+      lip.position.z = 0.68;
+      jet.add(lip);
+      // inner dark throat
+      const throat = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.26, 1.2, 18, 1, true), dark);
+      throat.rotation.x = Math.PI / 2;
+      throat.material = dark;
+      jet.add(throat);
+      // turbine blades
+      const hub = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.3, 10), chrome);
+      hub.rotation.x = -Math.PI / 2;
+      hub.position.z = 0.25;
+      jet.add(hub);
+      for (let b = 0; b < 9; b++) {
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.025, 0.08), titan);
+        const a = (b / 9) * Math.PI * 2;
+        blade.position.set(Math.cos(a) * 0.17, Math.sin(a) * 0.17, 0.22);
+        blade.rotation.z = a;
+        blade.rotation.x = 0.5;
+        jet.add(blade);
+      }
+      // glowing electric cyan plasma ring inside exhaust core
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.05, 8, 26), plasma);
+      ring.position.z = 0.6;
+      jet.add(ring);
+      const core = new THREE.Mesh(new THREE.CircleGeometry(0.24, 20), new THREE.MeshStandardMaterial({ color: 0x0b1220, metalness: 0.6, roughness: 0.4 }));
+      core.position.z = 0.5;
+      jet.add(core);
+
+      // Afterburner plumes: fiery orange-gold outer + electric cyan-blue plasma inner core
+      const plume = new THREE.Group();
+      const outer = new THREE.Mesh(new THREE.ConeGeometry(0.26, 2.3, 14, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0xff8a1f, transparent: true, opacity: 0.82, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+      outer.rotation.x = -Math.PI / 2; outer.position.z = 1.15;
+      const mid = new THREE.Mesh(new THREE.ConeGeometry(0.17, 1.7, 12, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+      mid.rotation.x = -Math.PI / 2; mid.position.z = 0.85;
+      const inner = new THREE.Mesh(new THREE.ConeGeometry(0.14, 1.7, 12),
+        new THREE.MeshBasicMaterial({ color: 0x7df9ff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false }));
+      inner.rotation.x = -Math.PI / 2; inner.position.z = 0.85;
+      plume.add(outer, mid, inner);
+      plume.position.z = 0.7;
+      plume.visible = false;
+      jet.add(plume);
+      plumes.push(plume);
+
+      jet.position.set(jx, 1.02, 1.95);
+      rig.add(jet);
+    });
+
+    if (isPlayer) {
+      // Sleek metallic side-fender weapon pods with forward rocket tubes
+      [-1.12, 1.12].forEach((px) => {
+        const pod = new THREE.Group();
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.17, 1.05, 12), titan);
+        body.rotation.x = Math.PI / 2;
+        body.castShadow = true;
+        pod.add(body);
+        const nose = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.32, 12), chrome);
+        nose.rotation.x = -Math.PI / 2;
+        nose.position.z = -0.68;
+        pod.add(nose);
+        [-0.06, 0.06].forEach(tx => {
+          const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.2, 8), dark);
+          tube.rotation.x = Math.PI / 2;
+          tube.position.set(tx, 0.0, -0.5);
+          pod.add(tube);
+        });
+        const fin = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.2, 0.3), dark);
+        fin.position.set(0, 0.2, 0.4);
+        pod.add(fin);
+        const strut = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.06, 0.3), dark);
+        strut.position.set(px > 0 ? -0.16 : 0.16, -0.1, 0.05);
+        pod.add(strut);
+        pod.position.set(px, 0.78, -0.35);
+        rig.add(pod);
+        pods.push(pod);
+      });
+    }
+    return { rig, plumes, pods };
+  }
+
+  // Two-tone Silver & Motorsport Orange livery panels
+  function buildTwoToneLivery() {
+    const THREE = global.THREE;
+    const g = new THREE.Group();
+    const orange = new THREE.MeshPhysicalMaterial({ color: 0xf26a1b, metalness: 0.8, roughness: 0.18, clearcoat: 1.0, clearcoatRoughness: 0.05, envMapIntensity: 1.5 });
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.04, 1.35), orange);
+    roof.position.set(0, 1.27, 0.05);
+    g.add(roof);
+    [-0.98, 0.98].forEach(sx => {
+      const q = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.42, 1.5), orange);
+      q.position.set(sx, 0.86, 1.15);
+      g.add(q);
+      const f = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.30, 1.1), orange);
+      f.position.set(sx * 0.97, 0.66, -1.35);
+      g.add(f);
+    });
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.04, 0.9), orange);
+    deck.position.set(0, 1.12, 1.45);
+    g.add(deck);
+    const nose = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.03, 1.3), orange);
+    nose.position.set(0, 0.66, -1.6);
+    g.add(nose);
+    return g;
+  }
+
   function applyGlbToRoot(root, opts) {
     if (!baseFerrariScene || !baseNorm || !root || !root.userData) return;
     const THREE = global.THREE;
@@ -452,6 +583,35 @@
       blueL.position.set(0.30, 1.33, 0.05);
       barGroup.add(base, redL, blueL);
       glbHolder.add(barGroup);
+    }
+
+    // v6.0 detailing
+    if (!isPolice) {
+      const jt = buildJetTurbines(!!opts.isPlayer);
+      jt.rig.scale.setScalar(0.62 / baseNorm.scale);
+      clone.add(jt.rig);
+      root.userData.jetPlumes = jt.plumes;
+      root.userData.weaponPods = jt.pods;
+      // hide legacy cone flames; jet plumes replace them
+      if (root.userData.flames) root.userData.flames.forEach(f => { f.visible = false; f.userData.legacyHidden = true; });
+      if ((opts.color || '').toLowerCase() === '#c9ced6') {
+        const liv = buildTwoToneLivery();
+        liv.scale.setScalar(1 / baseNorm.scale);
+        clone.add(liv);
+      }
+    } else {
+      // Sleek black police interceptors: dual orange exhaust flames
+      const ex = [];
+      [-0.45, 0.45].forEach(px => {
+        const fl = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.9, 10),
+          new THREE.MeshBasicMaterial({ color: 0xff8a1f, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }));
+        fl.rotation.x = -Math.PI / 2;
+        fl.position.set(px, 0.36, 2.75);
+        fl.scale.setScalar(1 / baseNorm.scale);
+        clone.add(fl);
+        ex.push(fl);
+      });
+      root.userData.policeFlames = ex;
     }
 
     oldChassis.add(glbHolder);

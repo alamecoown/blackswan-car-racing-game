@@ -212,7 +212,8 @@
           state.balance -= repairCost;
           state.carCondition[model.id] = 100;
           saveState();
-          global.BS_Sound.playPickup();
+          global.BS_Sound.playGarageWrench();
+          if (garage3d && garage3d.playWorkshopFx) garage3d.playWorkshopFx('repair');
           renderGarage();
         }
       };
@@ -235,7 +236,8 @@
       dot.className = 'color-dot' + (state.carColor === c.hex ? ' selected' : '');
       dot.style.background = c.hex;
       dot.title = c.name;
-      dot.onclick = () => { state.carColor = c.hex; saveState(); renderGarage(); };
+      if (c.twoTone) dot.style.background = 'linear-gradient(135deg, #c9ced6 0 50%, #f26a1b 50% 100%)';
+      dot.onclick = () => { state.carColor = c.hex; saveState(); renderGarage(); global.BS_Sound.playPaintSpray(); if (garage3d && garage3d.playWorkshopFx) garage3d.playWorkshopFx('paint'); };
       colorsEl.appendChild(dot);
     });
 
@@ -259,7 +261,8 @@
           state.balance -= cost;
           upg[part.id] = curLv + 1;
           saveState();
-          global.BS_Sound.playPickup();
+          global.BS_Sound.playGarageWrench();
+          if (garage3d && garage3d.playWorkshopFx) garage3d.playWorkshopFx('upgrade');
           renderGarage();
         }
       };
@@ -407,6 +410,10 @@
   // --- START 3D RACE ---
   function launchRace(levelNum, customRoster) {
     global.BS_Sound.init();
+  document.addEventListener('click', (ev) => {
+    const b = ev.target && ev.target.closest ? ev.target.closest('button') : null;
+    if (b && global.BS_Sound.playUiClick && b.id !== 'btn-boost' && b.id !== 'btn-action') global.BS_Sound.playUiClick();
+  }, true);
     selectedRaceLevel = Math.min(100, Math.max(1, levelNum));
     const lvl = global.BS_LEVELS[selectedRaceLevel - 1];
     const model = global.BS_CAR_MODELS.find(c => c.id === state.selectedCarId) || global.BS_CAR_MODELS[0];

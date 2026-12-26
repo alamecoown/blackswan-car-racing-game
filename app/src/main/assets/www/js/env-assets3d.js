@@ -435,10 +435,144 @@
     return g;
   }
 
+
+  // v6.0: Detailed roadside grandstands packed with animated cheering spectators + flags + race-day models
+  function createGrandstand(side, seed) {
+    const THREE = global.THREE;
+    const g = new THREE.Group();
+    const steel = new THREE.MeshStandardMaterial({ color: 0x4b5563, metalness: 0.8, roughness: 0.35 });
+    const seatMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.7 });
+    const rows = 5, cols = 14;
+    for (let r = 0; r < rows; r++) {
+      const step = new THREE.Mesh(new THREE.BoxGeometry(cols * 0.85, 0.55, 1.0), seatMat);
+      step.position.set(0, 0.3 + r * 0.55, side * (r * 1.0));
+      step.castShadow = true; step.receiveShadow = true;
+      g.add(step);
+    }
+    // canopy roof on truss posts
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(cols * 0.85 + 0.6, 0.12, rows * 1.0 + 1.2), new THREE.MeshStandardMaterial({ color: 0xe5e7eb, metalness: 0.4, roughness: 0.5 }));
+    roof.position.set(0, 6.4, side * (rows * 0.5));
+    roof.rotation.x = -side * 0.08;
+    roof.castShadow = true;
+    g.add(roof);
+    [-1, 1].forEach(s => {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.16, 6.4, 0.16), steel);
+      post.position.set(s * cols * 0.42, 3.2, side * (rows * 1.0));
+      g.add(post);
+    });
+    // banner on canopy front
+    const banner = new THREE.Mesh(new THREE.PlaneGeometry(cols * 0.8, 0.8), new THREE.MeshBasicMaterial({ color: 0xb91c1c }));
+    banner.position.set(0, 6.0, side * -0.1);
+    if (side < 0) banner.rotation.y = Math.PI;
+    g.add(banner);
+
+    const shirts = [0xef4444, 0xf59e0b, 0x3b82f6, 0x10b981, 0xf8fafc, 0x8b5cf6, 0x111827, 0xec4899, 0xf97316];
+    const skins = [0xf1c9a5, 0xc68c5a, 0x8d5a3b, 0x5c3a24, 0xe0ac86];
+    let s = seed * 7919 + 13;
+    const rnd = () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+    const people = [];
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        if (rnd() < 0.08) continue;
+        const p = new THREE.Group();
+        const shirt = new THREE.MeshStandardMaterial({ color: shirts[Math.floor(rnd() * shirts.length)], roughness: 0.8 });
+        const skin = new THREE.MeshStandardMaterial({ color: skins[Math.floor(rnd() * skins.length)], roughness: 0.7 });
+        const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.21, 0.62, 8), shirt);
+        torso.position.y = 0.31; torso.castShadow = true;
+        p.add(torso);
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), skin);
+        head.position.y = 0.78; p.add(head);
+        const cap = new THREE.Mesh(new THREE.SphereGeometry(0.145, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), shirt);
+        cap.position.y = 0.81; p.add(cap);
+        const arms = [];
+        [-1, 1].forEach(a => {
+          const arm = new THREE.Group();
+          const limb = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.055, 0.52, 6), shirt);
+          limb.position.y = 0.26;
+          arm.add(limb);
+          arm.position.set(a * 0.22, 0.55, 0);
+          arm.rotation.z = a * 0.25;
+          p.add(arm);
+          arms.push(arm);
+        });
+        let flag = null;
+        if (rnd() < 0.22) {
+          flag = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.32), new THREE.MeshStandardMaterial({ color: rnd() < 0.5 ? 0xe63946 : 0xf8fafc, side: THREE.DoubleSide }));
+          flag.position.set(0.25, 0.62, 0);
+          arms[1].add(flag);
+          const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.7, 4), steel);
+          pole.position.y = 0.6; arms[1].add(pole);
+        }
+        p.position.set((c - cols / 2 + 0.5) * 0.85, 0.58 + r * 0.55, side * (r * 1.0));
+        p.rotation.y = side > 0 ? Math.PI : 0;
+        g.add(p);
+        people.push({ g: p, arms, phase: rnd() * 6.28, speed: 5 + rnd() * 4, flag });
+      }
+    }
+    // spectator safety barrier in front
+    const barrier = new THREE.Mesh(new THREE.BoxGeometry(cols * 0.85 + 0.4, 1.05, 0.08), new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.7, roughness: 0.4 }));
+    barrier.position.set(0, 0.52, -side * 1.1);
+    g.add(barrier);
+    g.userData.people = people;
+    return g;
+  }
+
+  function createRaceModel(side, seed) {
+    const THREE = global.THREE;
+    const g = new THREE.Group();
+    const suit = new THREE.MeshStandardMaterial({ color: seed % 2 ? 0xe63946 : 0xf8fafc, roughness: 0.6 });
+    const skin = new THREE.MeshStandardMaterial({ color: 0xe0ac86, roughness: 0.7 });
+    const podium = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.8, 0.5, 16), new THREE.MeshStandardMaterial({ color: 0x1f2937, metalness: 0.5, roughness: 0.4 }));
+    podium.position.y = 0.25; g.add(podium);
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 1.1, 10), suit);
+    body.position.y = 1.05; body.castShadow = true; g.add(body);
+    [-0.12, 0.12].forEach(lx => {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.55, 8), suit);
+      leg.position.set(lx, 0.6, 0); g.add(leg);
+    });
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), skin);
+    head.position.y = 1.76; g.add(head);
+    const arm = new THREE.Group();
+    const limb = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.06, 0.7, 6), suit);
+    limb.position.y = 0.35; arm.add(limb);
+    const flag = new THREE.Group();
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.1, 5), new THREE.MeshStandardMaterial({ color: 0xd1d5db, metalness: 0.8 }));
+    pole.position.y = 0.55; flag.add(pole);
+    // checkered flag
+    const fc = document.createElement('canvas'); fc.width = 64; fc.height = 40;
+    const fx = fc.getContext('2d');
+    for (let y = 0; y < 4; y++) for (let x = 0; x < 6; x++) { fx.fillStyle = (x + y) % 2 ? '#111' : '#fff'; fx.fillRect(x * 11, y * 10, 11, 10); }
+    const cloth = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.44), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(fc), side: THREE.DoubleSide }));
+    cloth.position.set(0.36, 0.88, 0); flag.add(cloth);
+    flag.position.y = 0.65; arm.add(flag);
+    arm.position.set(side > 0 ? -0.26 : 0.26, 1.45, 0);
+    arm.rotation.z = side > 0 ? 0.3 : -0.3;
+    g.add(arm);
+    g.userData.flagArm = arm;
+    return g;
+  }
+
+  function animateCrowd(stand, time) {
+    const people = stand.userData.people;
+    if (people) {
+      for (const p of people) {
+        const w = Math.sin(time * p.speed + p.phase);
+        p.arms[0].rotation.z = -2.6 + w * 0.35;
+        p.arms[1].rotation.z = 2.6 - w * 0.35;
+        p.g.position.y = p.g.userData.baseY !== undefined ? p.g.userData.baseY : (p.g.userData.baseY = p.g.position.y);
+        p.g.position.y = p.g.userData.baseY + Math.max(0, Math.sin(time * p.speed * 0.5 + p.phase)) * 0.12;
+      }
+    }
+    if (stand.userData.flagArm) stand.userData.flagArm.rotation.x = Math.sin(time * 6) * 0.5;
+  }
+
   global.BS_EnvAssets3D = {
     applyPBRTerrain,
     createRealisticTree,
     createRealisticBuilding,
-    createRealisticStreetlight
+    createRealisticStreetlight,
+    createGrandstand,
+    createRaceModel,
+    animateCrowd
   };
 })(window);

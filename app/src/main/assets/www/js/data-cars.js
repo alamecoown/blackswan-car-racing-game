@@ -3,6 +3,7 @@
   'use strict';
 
   const CAR_COLORS = [
+    { id: 'silver_orange', name: 'Silver & Motorsport Orange', hex: '#c9ced6', accent: '#f26a1b', twoTone: true },
     { id: 'crimson_red', name: 'Diablo Crimson', hex: '#b91c1c', accent: '#7f1d1d' },
     { id: 'solar_amber', name: 'Giallo Amber', hex: '#d97706', accent: '#92400e' },
     { id: 'gunmetal_grey', name: 'Gunmetal Grey', hex: '#4b5563', accent: '#1f2937' },

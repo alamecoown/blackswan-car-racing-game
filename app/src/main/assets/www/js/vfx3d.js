@@ -90,6 +90,33 @@
     return tex;
   }
 
+
+  function createWhiteSmokeTexture() {
+    if (vfxTex.white) return vfxTex.white;
+    const THREE = global.THREE;
+    const s = 256;
+    const c = document.createElement('canvas'); c.width = s; c.height = s;
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, s, s);
+    const puffs = [
+      { x: 128, y: 128, r: 92, a: 0.95 }, { x: 92, y: 112, r: 62, a: 0.85 }, { x: 166, y: 116, r: 60, a: 0.85 },
+      { x: 118, y: 164, r: 58, a: 0.8 }, { x: 146, y: 90, r: 54, a: 0.8 }, { x: 80, y: 150, r: 44, a: 0.7 }, { x: 180, y: 156, r: 42, a: 0.7 }
+    ];
+    puffs.forEach(p => {
+      const g = ctx.createRadialGradient(p.x - p.r * 0.2, p.y - p.r * 0.25, 4, p.x, p.y, p.r);
+      g.addColorStop(0.0, 'rgba(255,255,255,' + p.a + ')');
+      g.addColorStop(0.55, 'rgba(236,240,245,' + (p.a * 0.75) + ')');
+      g.addColorStop(0.85, 'rgba(200,208,218,' + (p.a * 0.3) + ')');
+      g.addColorStop(1.0, 'rgba(190,198,210,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+    });
+    const tex = new THREE.CanvasTexture(c);
+    if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
+    vfxTex.white = tex;
+    return tex;
+  }
+
   class VFXSystem3D {
     constructor(scene) {
       this.scene = scene;
@@ -291,6 +318,75 @@
       this.spawnCollisionSparks(pos, Math.round(26 * sc));
     }
 
+
+    // Thick billowing puffy WHITE volumetric missile smoke trail
+    emitRocketSmoke(pos, scale) {
+      const sc = scale || 1;
+      this._spawnSprite(createWhiteSmokeTexture(), {
+        x: pos.x + (Math.random() - 0.5) * 0.35,
+        y: pos.y + (Math.random() - 0.5) * 0.3,
+        z: pos.z + (Math.random() - 0.5) * 0.35
+      }, {
+        size: (1.0 + Math.random() * 0.5) * sc,
+        opacity: 0.92,
+        vx: (Math.random() - 0.5) * 0.8,
+        vy: 0.35 + Math.random() * 0.6,
+        vz: (Math.random() - 0.5) * 0.8,
+        grow: 2.2 * sc,
+        spin: (Math.random() - 0.5) * 1.8,
+        life: 1.25 + Math.random() * 0.55
+      });
+      // glowing fiery thruster tail puff
+      if (Math.random() < 0.6) {
+        this._spawnSprite(createFlameTexture(), { x: pos.x, y: pos.y, z: pos.z - 0.3 }, {
+          additive: true, size: 0.7 * sc, opacity: 0.85, grow: -0.4, life: 0.16
+        });
+      }
+    }
+
+    // Massive fiery shrapnel explosion: layered fireballs + radiating dark debris + tall smoke column
+    spawnShrapnelBlast(pos, scale) {
+      const THREE = global.THREE;
+      const sc = scale || 1.6;
+      this.spawnExplosion(pos, sc);
+      for (let i = 0; i < 8; i++) {
+        this._spawnSprite(createFlameTexture(), {
+          x: pos.x + (Math.random() - 0.5) * 2.4 * sc,
+          y: pos.y + 1.0 + Math.random() * 2.2 * sc,
+          z: pos.z + (Math.random() - 0.5) * 2.4 * sc
+        }, {
+          additive: true, size: (2.2 + Math.random() * 1.8) * sc,
+          vx: (Math.random() - 0.5) * 7 * sc, vy: 2.5 + Math.random() * 5,
+          vz: (Math.random() - 0.5) * 7 * sc, grow: 3.2 * sc, spin: (Math.random() - 0.5) * 3,
+          life: 0.55 + Math.random() * 0.35
+        });
+      }
+      // dark flying shrapnel / debris chunks radiating outward
+      const chunkGeo = new THREE.BoxGeometry(0.34, 0.26, 0.42);
+      const chunkMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1c, metalness: 0.4, roughness: 0.7 });
+      for (let d = 0; d < 22; d++) {
+        const m = new THREE.Mesh(chunkGeo, chunkMat);
+        m.position.set(pos.x, pos.y + 1.2, pos.z);
+        this.scene.add(m);
+        const a = Math.random() * Math.PI * 2;
+        const sp = (7 + Math.random() * 13) * sc;
+        this.items.push({
+          kind: 'debris', mesh: m, vx: Math.cos(a) * sp, vy: 7 + Math.random() * 12, vz: Math.sin(a) * sp,
+          rx: (Math.random() - 0.5) * 18, ry: (Math.random() - 0.5) * 18, gravity: 22, bounce: true, age: 0, life: 1.2 + Math.random() * 0.6
+        });
+      }
+      // tall rising dark smoke plume
+      for (let i = 0; i < 10; i++) {
+        this._spawnSprite(createSmokeTexture(), {
+          x: pos.x + (Math.random() - 0.5) * 1.6, y: pos.y + 1.5 + i * 0.55 * sc, z: pos.z + (Math.random() - 0.5) * 1.6
+        }, {
+          size: (2.2 + Math.random() * 1.2) * sc, opacity: 0.82,
+          vx: (Math.random() - 0.5) * 1.5, vy: 3.5 + Math.random() * 3, vz: (Math.random() - 0.5) * 1.5,
+          grow: 2.6 * sc, spin: (Math.random() - 0.5) * 1.5, life: 1.6 + Math.random() * 0.8
+        });
+      }
+    }
+
     update(dt) {
       for (let i = this.items.length - 1; i >= 0; i--) {
         const it = this.items[i];
@@ -339,6 +435,7 @@
     VFXSystem3D,
     createFlameTexture,
     createSmokeTexture,
-    createSparkTexture
+    createSparkTexture,
+    createWhiteSmokeTexture
   };
 })(window);

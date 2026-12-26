@@ -198,6 +198,12 @@
       this.smokeAccum = 0;
       this.camRoll = 0;
       this.camX = 0;
+      this.coastal = null;
+      this.crowdStands = [];
+      this.heliRockets = [];
+      this.speedLines = null;
+      this.lastGear = 0;
+      this.launchPlayed = false;
     }
 
     curveX(dist) {
@@ -315,6 +321,7 @@
       }
       this.vfx = global.BS_VFX3D ? new global.BS_VFX3D.VFXSystem3D(this.scene) : null;
 
+
       // Continuous Curved 3D Wet-Reflective PBR Road Ribbon
       this.roadGeo = new THREE.BufferGeometry();
       const verts = new Float32Array((ROAD_SEGS + 1) * 2 * 3);
@@ -376,7 +383,15 @@
 
       this.startGantry = this.createGantryMesh('START • ' + this.level.name.toUpperCase());
       this.finishGantry = this.createGantryMesh('FINISH LINE • BLACKSWAN');
+      this.coastal = null;
+      if (global.BS_Coastal3D && global.BS_Coastal3D.isCoastalLevel(this.level)) {
+        this.coastal = global.BS_Coastal3D.buildCoastalWorld(this);
+      }
+      this.buildCrowd();
+      this.buildSpeedLines();
+
       this.scene.add(this.startGantry, this.finishGantry);
+      [this.startGantry, this.finishGantry].forEach(gt => gt.traverse(o => { if (o.isMesh) { o.castShadow = true; } }));
 
       // Indestructible Heavy Concrete Highway Barricade Geometry
       this.hurdleGeo = new THREE.BoxGeometry(3.4, 1.18, 1.05);
@@ -732,6 +747,122 @@
       return list;
     }
 
+    createMissileMesh(colorHex) {
+      const THREE = global.THREE;
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 1.3, 10), new THREE.MeshStandardMaterial({ color: new THREE.Color(colorHex || '#d1d5db'), metalness: 0.8, roughness: 0.3 }));
+      body.rotation.x = Math.PI / 2;
+      const nose = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.45, 10), new THREE.MeshStandardMaterial({ color: 0xb91c1c, metalness: 0.5, roughness: 0.4 }));
+      nose.rotation.x = -Math.PI / 2; nose.position.z = -0.87;
+      const tail = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.7, 10), new THREE.MeshBasicMaterial({ color: 0xffa033, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+      tail.rotation.x = Math.PI / 2; tail.position.z = 0.95;
+      g.add(body, nose, tail);
+      return g;
+    }
+
+    buildCrowd() {
+      this.crowdStands = [];
+      if (!global.BS_EnvAssets3D || !global.BS_EnvAssets3D.createGrandstand) return;
+      [-1, 1].forEach(side => {
+        [16, this.level.trackLengthMeters].forEach((d, gi) => {
+          const st = global.BS_EnvAssets3D.createGrandstand(side, side + gi * 3 + 2);
+          this.scene.add(st);
+          this.crowdStands.push({ mesh: st, side, dist: d + (gi ? 6 : -4), off: ROAD_HALF_W + 5.2 });
+          const rm = global.BS_EnvAssets3D.createRaceModel(side, gi + (side > 0 ? 1 : 0));
+          this.scene.add(rm);
+          this.crowdStands.push({ mesh: rm, side, dist: d + (gi ? 2 : -8), off: ROAD_HALF_W + 2.4 });
+        });
+      });
+    }
+
+    buildSpeedLines() {
+      const THREE = global.THREE;
+      const g = new THREE.Group();
+      const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+      const lines = [];
+      for (let i = 0; i < 26; i++) {
+        const ln = new THREE.Mesh(new THREE.PlaneGeometry(0.05, 5 + Math.random() * 5), mat);
+        const a = Math.random() * Math.PI * 2;
+        const r = 7 + Math.random() * 6;
+        ln.position.set(Math.cos(a) * r, 0.6 + Math.abs(Math.sin(a)) * r * 0.8, -Math.random() * 40);
+        g.add(ln); lines.push(ln);
+      }
+      g.visible = false;
+      this.scene.add(g);
+      this.speedLines = { group: g, mat, lines };
+    }
+
+    updateCrowdAndSpeedLines(dt, t) {
+      const p = this.player;
+      const baseCurve = this.curveX(p.dist);
+      const baseElev = this.elevY(p.dist);
+      for (const cs of this.crowdStands) {
+        const rel = cs.dist - p.dist;
+        cs.mesh.visible = rel > -30 && rel < 260;
+        cs.mesh.position.set((this.curveX(cs.dist) - baseCurve) + cs.side * cs.off, this.elevY(cs.dist) - baseElev, -rel);
+        if (cs.mesh.visible && global.BS_EnvAssets3D.animateCrowd) global.BS_EnvAssets3D.animateCrowd(cs.mesh, t);
+      }
+      if (this.speedLines) {
+        const sr = p.speed / Math.max(1, p.baseSpeed);
+        const target = (this.countdown <= 0 && (sr > 1.0 || p.isBoosting)) ? Math.min(0.42, (sr - 1.0) * 0.6 + (p.isBoosting ? 0.25 : 0)) : 0;
+        this.speedLines.mat.opacity += (target - this.speedLines.mat.opacity) * Math.min(1, dt * 5);
+        this.speedLines.group.position.set(p.mesh.position.x, p.mesh.position.y, 0);
+        for (const ln of this.speedLines.lines) {
+          ln.position.z += (40 + p.speed * 1.6) * dt;
+          if (ln.position.z > 8) ln.position.z = -45;
+        }
+      }
+    }
+
+    launchHeliRocket() {
+      const p = this.player;
+      const mesh = this.createMissileMesh('#e5e7eb');
+      this.scene.add(mesh);
+      const start = this.worldPos(p.dist + 3, p.x);
+      this.heliRockets.push({ mesh, t: 0, dur: 1.05, sx: start.x, sy: start.y + 1.2, sz: start.z });
+      this.showBanner('🚀 ANTI-AIR LOCK! Missile launched at Police Helicopter!', '#38bdf8', 1.6);
+    }
+
+    updateHeliRockets(dt) {
+      if (!this.heliRockets.length) return;
+      const p = this.player;
+      for (const r of this.heliRockets) {
+        r.t += dt;
+        const k = Math.min(1, r.t / r.dur);
+        let tx = 0, ty = 16, tz = -40;
+        if (this.helicopter) {
+          const hp = this.worldPos(p.dist + 48, this.helicopter.x);
+          tx = hp.x; ty = hp.y + 15.5; tz = hp.z;
+        }
+        const arc = Math.sin(k * Math.PI) * 3.0;
+        const nx = r.sx + (tx - r.sx) * k;
+        const ny = r.sy + (ty - r.sy) * k + arc;
+        const nz = r.sz + (tz - r.sz) * k;
+        r.mesh.position.set(nx, ny, nz);
+        if (this.vfx) this.vfx.emitRocketSmoke({ x: nx, y: ny, z: nz + 1.0 }, 1.1);
+        if (k >= 1 && !r.done) {
+          r.done = true;
+          if (this.vfx) this.vfx.spawnShrapnelBlast({ x: nx, y: ny - 1, z: nz }, 2.0);
+          global.BS_Sound.playExplosion();
+          this.screenShake = 0.6;
+          if (this.helicopter) {
+            this.helicopter.hitCount = (this.helicopter.hitCount || 0) + 1;
+            this.helicopter.bombTimer = Math.max(this.helicopter.bombTimer, 6.5);
+            this.helicopter.dir = -this.helicopter.dir;
+            if (this.helicopter.hitCount >= 2) {
+              this.helicopter.retreated = true;
+              this.scene.remove(this.helicopter.mesh);
+              this.helicopter = null;
+              this.showBanner('🚁💥 POLICE HELICOPTER HIT & DRIVEN BACK!', '#f4a261', 2.4);
+            } else {
+              this.showBanner('🚁💥 DIRECT HIT! Helicopter bomb run interrupted!', '#f4a261', 2.0);
+            }
+          }
+        }
+      }
+      this.heliRockets = this.heliRockets.filter(r => { if (r.done) { this.scene.remove(r.mesh); return false; } return true; });
+    }
+
     spawn3DBurst(pos3D, colorHex, count, riseOnly) {
       const THREE = global.THREE;
       const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(colorHex || '#f97316') });
@@ -811,7 +942,8 @@
         t.x = Math.max(-0.9, Math.min(0.9, t.x + (t.x >= this.player.x ? 0.55 : -0.55)));
         t.slowTimer = 2.5;
       }
-      this.spawn3DBurst(this.worldPos(t.dist, t.x), color || '#f97316', 14, false);
+      if (this.vfx && mode === 'ko') this.vfx.spawnShrapnelBlast(this.worldPos(t.dist, t.x), 1.6);
+      else this.spawn3DBurst(this.worldPos(t.dist, t.x), color || '#f97316', 14, false);
     }
 
     triggerAction() {
@@ -834,7 +966,7 @@
         const lanes = eff === 'cluster' ? [-0.26, 0, 0.26] : [0];
         const pMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(w.color) });
         lanes.forEach(off => {
-          const mesh = new THREE.Mesh(this.projGeo, pMat);
+          const mesh = this.createMissileMesh(eff === 'net_trap' || eff === 'freeze' ? w.color : '#d1d5db');
           this.scene.add(mesh);
           this.projectiles.push({
             type: eff === 'cluster' ? 'rocket' : eff,
@@ -842,6 +974,9 @@
             color: w.color, target: this.lockedTarget, life: 2.2, mesh
           });
         });
+        if ((eff === 'rocket' || eff === 'cluster') && this.helicopter && !this.helicopter.retreated) {
+          this.launchHeliRocket();
+        }
         this.showBanner(w.icon + ' ' + w.name + ' FIRED!', w.color, 1.2);
       } else if (eff === 'laser' || eff === 'lightning') {
         if (this.lockedTarget) {
@@ -931,6 +1066,8 @@
         if (cInt !== this.lastCountdownInt && cInt >= 0) {
           this.lastCountdownInt = cInt;
           global.BS_Sound.playCountdown(cInt === 0);
+          if (this.lastCountdownInt === 4 && global.BS_Sound.playCrowdCheer) global.BS_Sound.playCrowdCheer(0.75);
+          if (cInt === 0 && global.BS_Sound.playLaunchBurnout) global.BS_Sound.playLaunchBurnout();
         }
         return;
       }
@@ -1211,7 +1348,7 @@
         if (b.fuse <= 0 && !b.exploded) {
           b.exploded = true;
           this.scene.remove(b.mesh, b.ringMesh);
-          if (this.vfx) this.vfx.spawnExplosion(this.worldPos(b.dist, b.x), 1.4); else this.spawn3DBurst(this.worldPos(b.dist, b.x), '#f97316', 22, false);
+          if (this.vfx) this.vfx.spawnShrapnelBlast(this.worldPos(b.dist, b.x), 1.9); else this.spawn3DBurst(this.worldPos(b.dist, b.x), '#f97316', 22, false);
           global.BS_Sound.playExplosion();
           this.screenShake = 0.9;
           if (Math.abs(b.dist - p.dist) < 16 && Math.abs(b.x - p.x) < 0.34) {
@@ -1227,6 +1364,10 @@
       // Projectiles & Hazards
       for (const pr of this.projectiles) {
         pr.life -= dt; pr.dist += pr.speed * dt;
+        if (this.vfx) {
+          const tp = this.worldPos(pr.dist - 2.5, pr.x);
+          this.vfx.emitRocketSmoke({ x: tp.x, y: tp.y + 1.0, z: tp.z }, 1.0);
+        }
         if (pr.target && pr.target.ref.koTimer <= 0) pr.x += (pr.target.ref.x - pr.x) * Math.min(1, dt * 6.5);
         for (const t of this.getAllTargets()) {
           if (Math.abs(t.dist - pr.dist) < 12 && Math.abs(t.x - pr.x) < 0.32) {
@@ -1236,9 +1377,13 @@
         }
       }
       this.projectiles = this.projectiles.filter(pr => {
-        if (pr.life <= 0) { this.scene.remove(pr.mesh); return false; }
+        if (pr.life <= 0) {
+          if (this.vfx && pr.type === 'rocket') this.vfx.spawnShrapnelBlast(this.worldPos(pr.dist, pr.x), 1.5);
+          this.scene.remove(pr.mesh); return false;
+        }
         return true;
       });
+      this.updateHeliRockets(dt);
 
       for (const hz of this.hazards) {
         hz.life -= dt;
@@ -1275,8 +1420,14 @@
         steerIntensity: steer,
         isBurning: p.hp < 45,
         policeProximity,
-        hasHeli: !!this.helicopter
+        hasHeli: !!this.helicopter,
+        isBraking: !!(this.keys.brake || this.joystickY > 0.45),
+        speedKmh: p.speed * 3.6
       });
+      // Audible gear-shift pop + turbo blow-off on each upshift
+      const gear = Math.min(6, Math.floor((p.speed / Math.max(1, p.baseSpeed)) * 2.4 / 0.55) + 1);
+      if (this.countdown <= 0 && gear > this.lastGear && this.lastGear > 0 && global.BS_Sound.playGearShift) global.BS_Sound.playGearShift();
+      this.lastGear = gear;
 
       this.mpSyncAccum += dt;
       if (this.mpSyncAccum > 0.25) {
@@ -1311,9 +1462,18 @@
       const wheelSpin = p.speed * dt * 1.4;
       ud.wheels.forEach(w => { w.rotation.x -= wheelSpin; });
       ud.flames.forEach(f => {
-        f.visible = p.isBoosting;
+        f.visible = !f.userData.legacyHidden && p.isBoosting;
         if (p.isBoosting) f.scale.set(1, 1, 0.8 + Math.random() * 0.7);
       });
+      if (ud.jetPlumes) {
+        const fast = p.speed > p.baseSpeed * 0.82;
+        ud.jetPlumes.forEach(pl => {
+          pl.visible = p.isBoosting || fast;
+          const len = p.isBoosting ? (1.15 + Math.random() * 0.45) : (0.35 + Math.random() * 0.1);
+          pl.scale.set(p.isBoosting ? 1.15 : 0.7, p.isBoosting ? 1.15 : 0.7, len);
+        });
+      }
+      if (ud.weaponPods) ud.weaponPods.forEach(pd => { pd.visible = !!p.weapon; });
 
       // Active 3D Burning Fire Flames on Car Hood/Engine when HP < 45%
       if (ud.damageFireRig) {
@@ -1342,16 +1502,16 @@
       ud.paintMat.opacity = (eff === 'invisible') ? 0.30 : 1.0;
 
       // Smooth 3D Chase Camera + Dynamic Boost FOV + Shake
-      const targetFov = p.isBoosting ? 78 : 62;
+      const targetFov = p.isBoosting ? 88 : 68;
       this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, dt * 6);
       this.camera.updateProjectionMatrix();
 
       this.camX += (pPos.x * 0.82 - this.camX) * Math.min(1, dt * 8);
       const shakeX = this.screenShake > 0 ? (Math.random() - 0.5) * this.screenShake : 0;
       const shakeY = this.screenShake > 0 ? (Math.random() - 0.5) * this.screenShake : 0;
-      this.camera.position.set(this.camX + shakeX, pPos.y + 3.45 + p.wingHeight * 2.2 + shakeY, 8.1);
-      this.camera.lookAt(pPos.x * 0.65, pPos.y + 1.35 + p.wingHeight * 1.6, -26);
-      this.camera.rotation.z += this.camRoll;
+      this.camera.position.set(this.camX + shakeX + this.camRoll * 6.0 + 1.7, pPos.y + 2.55 + p.wingHeight * 2.2 + shakeY, 6.6);
+      this.camera.lookAt(pPos.x * 0.65 - 0.4, pPos.y + 1.0 + p.wingHeight * 1.6, -24);
+      this.camera.rotation.z += this.camRoll * 1.8;
 
       const startPos = this.worldPos(16, 0);
       this.startGantry.visible = (startPos.z > -220 && startPos.z < 20);
@@ -1360,6 +1520,11 @@
       const finPos = this.worldPos(this.level.trackLengthMeters, 0);
       this.finishGantry.visible = (finPos.z > -240 && finPos.z < 25);
       this.finishGantry.position.set(finPos.x, finPos.y, finPos.z);
+
+      const nowT = performance.now() * 0.001;
+      if (global.BS_Coastal3D && this.coastal) global.BS_Coastal3D.updateCoastalWorld(this, this.coastal, dt);
+      if (this.coastal && this.skyDome) this.skyDome.visible = false;
+      this.updateCrowdAndSpeedLines(dt, nowT);
 
       for (const sc of this.sceneryPool) {
         while (sc.dist < p.dist - 25) sc.dist += 44 * 11;
@@ -1432,6 +1597,7 @@
       this.busted = !!wasBusted;
       global.BS_Sound.stopRaceLoop();
       const pos = wasBusted ? 10 : this.getPlayerPosition();
+      if (!wasBusted && global.BS_Sound.playCrowdCheer) global.BS_Sound.playCrowdCheer(1.0);
       if (!wasBusted && pos <= 3) global.BS_Sound.playVictory();
       else global.BS_Sound.playExplosion();
 

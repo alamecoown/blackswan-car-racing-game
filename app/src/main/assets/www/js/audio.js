@@ -110,6 +110,8 @@
       this.startLoop('fire_burn', 0.0001, false);
       this.startLoop('police_siren', 0.0001, false);
       this.startLoop('heli_rotor', 0.0001, false);
+      this.startLoop('wind_rush', 0.0001, false);
+      this.startLoop('brake_squeal', 0.0001, false);
     }
 
     startRaceLoop() {
@@ -154,7 +156,33 @@
       if (this.loops.heli_rotor) {
         this.loops.heli_rotor.gain.gain.setTargetAtTime(opts.hasHeli ? 0.40 : 0.0001, now, 0.10);
       }
+      // Tire grip / screech proportional to steering angle (softer grip scrub on gentle turns)
+      if (this.loops.tire_screech) {
+        const st = Math.abs(opts.steerIntensity || 0);
+        const sc = (sr > 0.35 && st > 0.25) ? Math.min(0.36, (st - 0.25) * 0.42 * Math.min(1.4, sr)) : 0.0001;
+        this.loops.tire_screech.gain.gain.setTargetAtTime(sc, now, 0.05);
+      }
+      // High-speed wind rush scaling above ~200 km/h
+      if (this.loops.wind_rush) {
+        const kmh = typeof opts.speedKmh === 'number' ? opts.speedKmh : sr * 220;
+        const wg = kmh > 200 ? Math.min(0.42, (kmh - 200) / 160 * 0.42 + 0.06) : 0.0001;
+        this.loops.wind_rush.gain.gain.setTargetAtTime(wg, now, 0.12);
+        this.loops.wind_rush.src.playbackRate.setTargetAtTime(0.85 + Math.min(0.6, Math.max(0, kmh - 200) / 250), now, 0.15);
+      }
+      // Brake squeal / hiss when braking
+      if (this.loops.brake_squeal) {
+        const bg = (opts.isBraking && sr > 0.25) ? 0.34 : 0.0001;
+        this.loops.brake_squeal.gain.gain.setTargetAtTime(bg, now, 0.05);
+      }
     }
+
+    playCrowdCheer(vol) { this.playSample('crowd_cheer', vol || 0.85, 1.0); }
+    playGarageWrench() { this.playSample('garage_wrench', 0.85, 1.0); }
+    playPaintSpray() { this.playSample('paint_spray', 0.8, 1.0); }
+    playGearShift() { this.playSample('gear_shift', 0.6, 0.95 + Math.random() * 0.1); }
+    playLaunchBurnout() { this.playSample('launch_burnout', 0.7, 1.0); }
+    playUiClick() { this.playSample('ui_click', 0.55, 1.0); }
+    playJetIgnition() { this.playSample('jet_ignition', 0.9, 1.0); }
 
     stopRaceLoop() {
       this.isRunning = false;
@@ -200,7 +228,7 @@
     playExplosion() { this.playSample('explosion', 0.95, 0.95 + Math.random() * 0.1); }
     playBombWhistle() { this.playSample('bomb_whistle', 0.58, 1.0); }
     playPickup() { this.playSample('weapon_pickup', 0.75, 1.0); }
-    playBoost() { this.playSample('rocket_launch', 0.52, 0.75); }
+    playBoost() { this.playSample('jet_ignition', 0.9, 1.0); this.playSample('nitro_roar', 0.4, 1.1); }
     playDenied() { this.playTone(210, 130, 0.24, 'sawtooth', 0.28); }
     playCountdown(isGo) { this.playTone(isGo ? 980 : 520, isGo ? 1200 : 520, isGo ? 0.34 : 0.16, 'triangle', 0.32); }
 
