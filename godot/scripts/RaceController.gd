@@ -458,6 +458,10 @@ func _spawn_explosion(pos: Vector3, scale_val: float = 1.0) -> void:
 	emat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	core.material_override = emat
 	exp_node.add_child(core)
+	var ring := MeshInstance3D.new()
+	var rtm := TorusMesh.new(); rtm.inner_radius = 2.4 * scale_val; rtm.outer_radius = 3.2 * scale_val
+	ring.mesh = rtm; ring.material_override = emat
+	exp_node.add_child(ring)
 
 	var sparks := CPUParticles3D.new()
 	sparks.amount = 34

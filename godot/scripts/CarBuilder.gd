@@ -15,6 +15,7 @@ static func build_supercar(primary_color: Color, accent_color: Color, is_police:
 	var visual := Node3D.new()
 	visual.name = "Visual"
 	root.add_child(visual)
+	_add_contact_shadow(visual)
 
 	var scene := _get_supercar_scene()
 	var model: Node3D = null
@@ -579,7 +580,11 @@ static func build_police_helicopter() -> Node3D:
 
 # --- SHARED MESH/MATERIAL CACHE FOR ULTRA-FAST AI & POLICE SUPERCARS (~6 DRAW CALLS EACH!) ---
 static var _ai_cache_ready: bool = false
-static var _ai_body_mesh: BoxMesh = null
+static var _ai_body_mesh: ArrayMesh = null
+static var _shadow_mesh: PlaneMesh = null
+static var _shadow_mat: StandardMaterial3D = null
+static var _ai_rim_mesh: CylinderMesh = null
+static var _ai_rim_mat: StandardMaterial3D = null
 static var _ai_cabin_mesh: PrismMesh = null
 static var _ai_hood_mesh: BoxMesh = null
 static var _ai_spoiler_mesh: BoxMesh = null
@@ -600,7 +605,9 @@ static func _ensure_ai_cache() -> void:
 		return
 	_ai_cache_ready = true
 
-	_ai_body_mesh = BoxMesh.new(); _ai_body_mesh.size = Vector3(2.08, 0.44, 4.48)
+	_ai_body_mesh = _build_sculpted_supercar_body_mesh()
+	_ai_rim_mesh = CylinderMesh.new(); _ai_rim_mesh.top_radius = 0.24; _ai_rim_mesh.bottom_radius = 0.24; _ai_rim_mesh.height = 0.30; _ai_rim_mesh.radial_segments = 10
+	_ai_rim_mat = StandardMaterial3D.new(); _ai_rim_mat.albedo_color = Color(0.86, 0.88, 0.92); _ai_rim_mat.metallic = 0.92; _ai_rim_mat.roughness = 0.16
 	_ai_cabin_mesh = PrismMesh.new(); _ai_cabin_mesh.size = Vector3(1.56, 0.46, 2.15)
 	_ai_hood_mesh = BoxMesh.new(); _ai_hood_mesh.size = Vector3(1.92, 0.24, 1.35)
 	_ai_spoiler_mesh = BoxMesh.new(); _ai_spoiler_mesh.size = Vector3(1.96, 0.08, 0.34)
@@ -658,18 +665,13 @@ static func build_fast_ai_car(primary_color: Color, accent_color: Color, is_poli
 	body_mat.clearcoat_enabled = true
 	body_mat.clearcoat = 1.0
 
+	_add_contact_shadow(visual)
 	var body := MeshInstance3D.new()
 	body.mesh = _ai_body_mesh
 	body.material_override = body_mat
-	body.position = Vector3(0, 0.46, 0)
+	body.position = Vector3(0, 0.0, 0)
 	visual.add_child(body)
 
-	var nose := MeshInstance3D.new()
-	nose.mesh = _ai_hood_mesh
-	nose.material_override = body_mat
-	nose.position = Vector3(0, 0.50, -1.62)
-	nose.rotation_degrees = Vector3(8.5, 0, 0)
-	visual.add_child(nose)
 
 	var cabin := MeshInstance3D.new()
 	cabin.mesh = _ai_cabin_mesh
@@ -701,6 +703,8 @@ static func build_fast_ai_car(primary_color: Color, accent_color: Color, is_poli
 		w.rotation_degrees = Vector3(0, 0, 90)
 		w.position = wp[1]
 		visual.add_child(w)
+		var rim := MeshInstance3D.new(); rim.mesh = _ai_rim_mesh; rim.material_override = _ai_rim_mat; rim.rotation_degrees = Vector3(0, 0, 90); rim.position = wp[1]
+		visual.add_child(rim)
 
 	# Glowing Taillights + Twin Exhaust Flames
 	for sx in [-0.62, 0.62]:
@@ -749,3 +753,53 @@ static func build_fast_ai_car(primary_color: Color, accent_color: Color, is_poli
 
 	root.scale = Vector3.ONE * scale_factor
 	return root
+
+static func _add_contact_shadow(parent: Node3D) -> void:
+	if _shadow_mesh == null:
+		_shadow_mesh = PlaneMesh.new(); _shadow_mesh.size = Vector2(2.45, 4.95)
+		_shadow_mat = StandardMaterial3D.new()
+		_shadow_mat.albedo_color = Color(0.02, 0.03, 0.05, 0.52)
+		_shadow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_shadow_mat.roughness = 1.0
+	var sh := MeshInstance3D.new()
+	sh.mesh = _shadow_mesh; sh.material_override = _shadow_mat
+	sh.position = Vector3(0, 0.03, 0.05)
+	parent.add_child(sh)
+
+static func _build_sculpted_supercar_body_mesh() -> ArrayMesh:
+	# True sculpted curved aerodynamic supercar body (sloped nose, wide haunches, tapered tail — 1 draw call!)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# Cross-sections from front nose (-2.30) to rear tail (+2.25): [z, half_w_bot, half_w_top, y_bot, y_top]
+	var secs := [
+		[-2.32, 0.72, 0.62, 0.22, 0.36],
+		[-1.75, 1.02, 0.90, 0.22, 0.62],
+		[-0.95, 1.06, 0.94, 0.20, 0.76],
+		[ 0.15, 1.02, 0.88, 0.20, 0.78],
+		[ 1.35, 1.08, 0.96, 0.22, 0.82],
+		[ 2.24, 0.96, 0.86, 0.28, 0.74]
+	]
+	for i in range(secs.size() - 1):
+		var s0: Array = secs[i]; var s1: Array = secs[i + 1]
+		var z0: float = s0[0]; var z1: float = s1[0]
+		var bl0 := Vector3(-s0[1], s0[3], z0); var br0 := Vector3(s0[1], s0[3], z0)
+		var tl0 := Vector3(-s0[2], s0[4], z0); var tr0 := Vector3(s0[2], s0[4], z0)
+		var bl1 := Vector3(-s1[1], s1[3], z1); var br1 := Vector3(s1[1], s1[3], z1)
+		var tl1 := Vector3(-s1[2], s1[4], z1); var tr1 := Vector3(s1[2], s1[4], z1)
+		# Top hood/deck
+		st.add_vertex(tl0); st.add_vertex(tr0); st.add_vertex(tl1)
+		st.add_vertex(tr0); st.add_vertex(tr1); st.add_vertex(tl1)
+		# Left fender flank
+		st.add_vertex(bl0); st.add_vertex(tl0); st.add_vertex(bl1)
+		st.add_vertex(tl0); st.add_vertex(tl1); st.add_vertex(bl1)
+		# Right fender flank
+		st.add_vertex(tr0); st.add_vertex(br0); st.add_vertex(tr1)
+		st.add_vertex(br0); st.add_vertex(br1); st.add_vertex(tr1)
+	# Front nose cap & rear diffuser cap
+	var sf: Array = secs[0]; var sr: Array = secs[secs.size() - 1]
+	st.add_vertex(Vector3(-sf[1], sf[3], sf[0])); st.add_vertex(Vector3(sf[1], sf[3], sf[0])); st.add_vertex(Vector3(-sf[2], sf[4], sf[0]))
+	st.add_vertex(Vector3(sf[1], sf[3], sf[0])); st.add_vertex(Vector3(sf[2], sf[4], sf[0])); st.add_vertex(Vector3(-sf[2], sf[4], sf[0]))
+	st.add_vertex(Vector3(-sr[2], sr[4], sr[0])); st.add_vertex(Vector3(sr[2], sr[4], sr[0])); st.add_vertex(Vector3(-sr[1], sr[3], sr[0]))
+	st.add_vertex(Vector3(sr[2], sr[4], sr[0])); st.add_vertex(Vector3(sr[1], sr[3], sr[0])); st.add_vertex(Vector3(-sr[1], sr[3], sr[0]))
+	st.generate_normals()
+	return st.commit()

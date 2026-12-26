@@ -51,6 +51,7 @@ var joy_ctrl: VirtualJoystick = null
 var touch_steer_root: Control = null
 var hud_target: Label = null
 var hud_toast: Label = null
+var speed_lines_rect: ColorRect = null
 var toast_timer: float = 0.0
 var finish_text: Label = null
 
@@ -192,6 +193,8 @@ func _on_hud_updated(s: Dictionary) -> void:
 	hud_lvl.text = "LVL %d  •  %s" % [int(s.level), str(s.biome)]
 	hud_hp.value = float(s.hp)
 	hud_nitro.value = float(s.nitro)
+	if speed_lines_rect != null and speed_lines_rect.material is ShaderMaterial:
+		speed_lines_rect.material.set_shader_parameter("intensity", 1.0 if bool(s.boosting) else 0.0)
 	hud_prog.value = float(s.progress) * 100.0
 	var w: Dictionary = s.weapon
 	if w.is_empty():
@@ -336,7 +339,7 @@ func _build_splash_ui() -> void:
 	card.add_child(vb)
 
 	var sponsor := Label.new()
-	sponsor.text = "The game sponsored and developed by Blackswan Team\nwww.blackswanofficial.xyz  •  Native Godot 4 3D Engine (v7.3)"
+	sponsor.text = "The game sponsored and developed by Blackswan Team\nwww.blackswanofficial.xyz  •  Native Godot 4 3D Engine (v8.0 ULTIMATE)"
 	sponsor.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sponsor.add_theme_font_size_override("font_size", 16)
 	sponsor.add_theme_color_override("font_color", Color(0.92, 0.96, 1.0))
@@ -585,6 +588,15 @@ func _build_race_hud_ui() -> void:
 	hud_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud_root.visible = false
 	ui_layer.add_child(hud_root)
+	speed_lines_rect = ColorRect.new()
+	speed_lines_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	speed_lines_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if ResourceLoader.exists("res://assets/shaders/speed_lines.gdshader"):
+		var slm := ShaderMaterial.new()
+		slm.shader = load("res://assets/shaders/speed_lines.gdshader")
+		slm.set_shader_parameter("intensity", 0.0)
+		speed_lines_rect.material = slm
+	hud_root.add_child(speed_lines_rect)
 
 	# Top HUD bar
 	var top := PanelContainer.new()
@@ -1160,30 +1172,38 @@ func _open_settings_modal() -> void:
 # AUTOMATED VISUAL VERIFICATION SCREENSHOT CAPTURE (--screenshot-mode)
 # ==============================================================================
 func _run_screenshot_capture() -> void:
-	# Shot 1: New Settings Modal (Control Modes + Sensitivity + Graphics)
+	# Shot 1: Smoky Left-to-Right SUHAILA Intro
+	splash_panel.visible = true
+	menu_root.visible = false
+	intro_anim_t = 1.25
+	for i in range(6):
+		await get_tree().process_frame
+	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.0-suhaila-intro.png")
+	print("SAVED_SHOT: intro")
+
+	# Shot 2: Packed v8.0 Luxury Supercar Tuning Garage Workshop!
 	splash_panel.visible = false
 	menu_root.visible = true
 	_refresh_garage_ui()
-	_open_settings_modal()
+	garage_orbit_angle = 0.42
 	for i in range(6):
 		await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v7.3-suhaila-settings.png")
-	print("SAVED_SHOT: settings")
+	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.0-suhaila-garage.png")
+	print("SAVED_SHOT: garage")
 
-	# Shot 2: Level 1 Race (HUGE Floating Weapon Sign above road crate + 136px Big Joystick!)
-	modal_panel.visible = false
+	# Shot 3: v8.0 Console-Grade Coastal Ocean Overpass Race!
 	GameData.current_level = 1
 	_start_selected_race()
 	for i in range(8):
 		await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v7.3-suhaila-race.png")
+	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.0-suhaila-race.png")
 	print("SAVED_SHOT: race")
 
-	# Shot 3: High-Action Combat (Active Weapon applied + Armed Gold FIRE button + Countdown Bar!)
+	# Shot 4: v8.0 High-Action 3X Boost Speed-Lines & Combat!
 	race_ctrl.setup_action_showcase()
 	for i in range(10):
 		await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v7.3-suhaila-action.png")
+	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.0-suhaila-action.png")
 	print("SAVED_SHOT: action")
 
 	get_tree().quit(0)
