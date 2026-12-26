@@ -40,7 +40,7 @@ static func setup_environment(world_env: WorldEnvironment, sun: DirectionalLight
 	sun.light_energy = float(biome.get("sun_energy", 1.85))
 	sun.rotation_degrees = Vector3(float(biome.get("sun_pitch", -34.0)), float(biome.get("sun_yaw", 38.0)), 0.0)
 	sun.shadow_enabled = (quality != "BALANCED")
-	sun.directional_shadow_max_distance = 160.0 if quality == "ULTRA" else 110.0
+	sun.directional_shadow_max_distance = 120.0 if quality == "ULTRA" else 75.0
 
 static func build_race_track(parent: Node3D, level_cfg: Dictionary) -> void:
 	var biome: Dictionary = level_cfg.biome
@@ -183,11 +183,16 @@ static func build_race_track(parent: Node3D, level_cfg: Dictionary) -> void:
 		om.size = Vector2(1200.0, track_len + 1600.0)
 		ocean.mesh = om
 		ocean.position = Vector3(-560.0, -4.5, -track_len * 0.5)
-		var omat := StandardMaterial3D.new()
-		omat.albedo_color = Color(0.03, 0.42, 0.64) if not biome.get("night", false) else Color(0.02, 0.12, 0.25)
-		omat.metallic = 0.55
-		omat.roughness = 0.14
-		ocean.material_override = omat
+		if ResourceLoader.exists("res://assets/shaders/ocean_water.gdshader"):
+			var smat := ShaderMaterial.new()
+			smat.shader = load("res://assets/shaders/ocean_water.gdshader")
+			smat.set_shader_parameter("is_night", 1.0 if bool(biome.get("night", false)) else 0.0)
+			ocean.material_override = smat
+		else:
+			var omat := StandardMaterial3D.new()
+			omat.albedo_color = Color(0.03, 0.42, 0.64)
+			omat.metallic = 0.55; omat.roughness = 0.14
+			ocean.material_override = omat
 		parent.add_child(ocean)
 
 		# Coastal turquoise shallow shoreline strip
@@ -258,8 +263,8 @@ static func build_race_track(parent: Node3D, level_cfg: Dictionary) -> void:
 	_build_roadside_trees(parent, track_len, seed_val, amp, terrain_tex == "sand")
 
 	# --- 6. Start & Finish Cheering Crowd Grandstands + Stylized Female Models ---
-	_build_grandstand_complex(parent, 0.0, get_road_x(0.0, seed_val, amp), "START — BLACKSWAN RACING")
-	_build_grandstand_complex(parent, -track_len, get_road_x(-track_len, seed_val, amp), "FINISH LINE — CHAMPION")
+	_build_grandstand_complex(parent, 0.0, get_road_x(0.0, seed_val, amp), "START — SUHAILA RACING")
+	_build_grandstand_complex(parent, -track_len, get_road_x(-track_len, seed_val, amp), "FINISH LINE — SUHAILA CHAMPION")
 
 static func _add_quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Vector3) -> void:
 	st.set_normal(n)
@@ -267,88 +272,144 @@ static func _add_quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Ve
 	st.add_vertex(b); st.add_vertex(c); st.add_vertex(d)
 
 static func _build_city_skyline(parent: Node3D, track_len: float, is_night: bool) -> void:
-	var skyline := Node3D.new()
-	skyline.name = "CitySkyline"
-	parent.add_child(skyline)
-
-	var glass_mats: Array[StandardMaterial3D] = []
-	var tints := [Color(0.16, 0.34, 0.52), Color(0.24, 0.44, 0.62), Color(0.32, 0.48, 0.64)]
-	for t in tints:
-		var gm := StandardMaterial3D.new()
-		gm.albedo_color = t if not is_night else t.darkened(0.65)
-		gm.metallic = 0.85
-		gm.roughness = 0.16
-		if is_night:
-			gm.emission_enabled = true
-			gm.emission = Color(0.18, 0.48, 0.92)
-			gm.emission_energy_multiplier = 0.95
-		glass_mats.append(gm)
-
+	# Batched GPU MultiMeshInstance3D — 1 single draw call for all 160+ skyscrapers!
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4047
-	var z_step := 220.0
-	var count := mini(48, int(track_len / z_step) + 12)
-	for i in range(count):
+	var z_step := 230.0
+	var groups := mini(42, int(track_len / z_step) + 10)
+	var total := groups * 4
+
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	var unit_box := BoxMesh.new()
+	unit_box.size = Vector3(1.0, 1.0, 1.0)
+	mm.mesh = unit_box
+	mm.instance_count = total
+
+	var idx := 0
+	for i in range(groups):
 		var z := -float(i) * z_step - 90.0
 		for cluster in range(4):
-			var tower := MeshInstance3D.new()
-			var w := rng.randf_range(14.0, 28.0)
-			var h := rng.randf_range(50.0, 175.0)
-			var d := rng.randf_range(14.0, 28.0)
-			var bm := BoxMesh.new()
-			bm.size = Vector3(w, h, d)
-			tower.mesh = bm
-			tower.material_override = glass_mats[(i + cluster) % glass_mats.size()]
-			tower.position = Vector3(rng.randf_range(-210.0, -95.0), h * 0.5 - 4.5, z + rng.randf_range(-65.0, 65.0))
-			skyline.add_child(tower)
+			var w := rng.randf_range(15.0, 28.0)
+			var h := rng.randf_range(52.0, 178.0)
+			var d := rng.randf_range(15.0, 28.0)
+			var pos := Vector3(rng.randf_range(-210.0, -95.0), h * 0.5 - 4.5, z + rng.randf_range(-65.0, 65.0))
+			var xform := Transform3D(Basis.from_scale(Vector3(w, h, d)), pos)
+			mm.set_instance_transform(idx, xform)
+			idx += 1
+
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "CitySkylineBatched"
+	mmi.multimesh = mm
+	var gm := StandardMaterial3D.new()
+	if ResourceLoader.exists("res://assets/textures/skyline_facade.png"):
+		gm.albedo_texture = load("res://assets/textures/skyline_facade.png")
+		gm.uv1_scale = Vector3(1.0, 2.0, 1.0)
+	gm.albedo_color = Color(0.92, 0.96, 1.0) if not is_night else Color(0.45, 0.58, 0.82)
+	gm.metallic = 0.72
+	gm.roughness = 0.18
+	if is_night:
+		gm.emission_enabled = true
+		if ResourceLoader.exists("res://assets/textures/skyline_facade.png"):
+			gm.emission_texture = load("res://assets/textures/skyline_facade.png")
+		gm.emission = Color(0.25, 0.55, 0.95)
+		gm.emission_energy_multiplier = 0.85
+	mmi.material_override = gm
+	parent.add_child(mmi)
+
+	# Batched Rooftop Spires & Antennas (1 draw call)
+	var spire_mm := MultiMesh.new()
+	spire_mm.transform_format = MultiMesh.TRANSFORM_3D
+	var spire_cyl := CylinderMesh.new()
+	spire_cyl.top_radius = 0.18; spire_cyl.bottom_radius = 0.85; spire_cyl.height = 18.0; spire_cyl.radial_segments = 6
+	spire_mm.mesh = spire_cyl
+	spire_mm.instance_count = total
+	for s_i in range(total):
+		var tx := mm.get_instance_transform(s_i)
+		var top_y := tx.origin.y + tx.basis.get_scale().y * 0.5 + 8.5
+		spire_mm.set_instance_transform(s_i, Transform3D(Basis.IDENTITY, Vector3(tx.origin.x, top_y, tx.origin.z)))
+	var spire_mmi := MultiMeshInstance3D.new()
+	spire_mmi.name = "SkylineSpiresBatched"
+	spire_mmi.multimesh = spire_mm
+	var sp_mat := StandardMaterial3D.new()
+	sp_mat.albedo_color = Color(0.76, 0.82, 0.88)
+	sp_mat.metallic = 0.9; sp_mat.roughness = 0.22
+	spire_mmi.material_override = sp_mat
+	parent.add_child(spire_mmi)
 
 static func _build_roadside_trees(parent: Node3D, track_len: float, seed_val: float, amp: float, is_desert: bool) -> void:
-	var trees := Node3D.new()
-	trees.name = "RoadsideTrees"
-	parent.add_child(trees)
+	# Batched GPU MultiMeshInstance3D — 2 draw calls total for ALL 240+ roadside trees!
+	var positions: Array[Vector3] = []
+	var z := 20.0
+	var idx := 0
+	while z > -track_len - 120.0:
+		var rx := get_road_x(z, seed_val, amp)
+		positions.append(Vector3(rx + 16.5 + float(idx % 4) * 3.5, -3.5, z))
+		z -= 46.0
+		idx += 1
 
+	var trunk_mesh := CylinderMesh.new()
+	trunk_mesh.top_radius = 0.20; trunk_mesh.bottom_radius = 0.36; trunk_mesh.height = 6.2; trunk_mesh.radial_segments = 8
+	var mm_trunks := MultiMesh.new()
+	mm_trunks.transform_format = MultiMesh.TRANSFORM_3D
+	mm_trunks.mesh = trunk_mesh
+	mm_trunks.instance_count = positions.size()
+	for i in range(positions.size()):
+		mm_trunks.set_instance_transform(i, Transform3D(Basis.IDENTITY, positions[i] + Vector3(0, 3.1, 0)))
+
+	var trunks_mmi := MultiMeshInstance3D.new()
+	trunks_mmi.name = "TreeTrunksBatched"
+	trunks_mmi.multimesh = mm_trunks
 	var trunk_mat := StandardMaterial3D.new()
 	if ResourceLoader.exists("res://assets/textures/bark_diff.jpg"):
 		trunk_mat.albedo_texture = load("res://assets/textures/bark_diff.jpg")
 	trunk_mat.albedo_color = Color(0.40, 0.28, 0.18)
 	trunk_mat.roughness = 0.9
-
-	var leaf_mat := StandardMaterial3D.new()
-	leaf_mat.albedo_color = Color(0.24, 0.48, 0.18) if is_desert else Color(0.11, 0.40, 0.13)
-	leaf_mat.roughness = 0.78
-
-	var trunk_mesh := CylinderMesh.new()
-	trunk_mesh.top_radius = 0.20
-	trunk_mesh.bottom_radius = 0.36
-	trunk_mesh.height = 6.2
+	trunks_mmi.material_override = trunk_mat
+	parent.add_child(trunks_mmi)
 
 	var crown_mesh := SphereMesh.new()
-	crown_mesh.radius = 2.4
-	crown_mesh.height = 3.2
+	crown_mesh.radius = 2.4; crown_mesh.height = 3.2; crown_mesh.radial_segments = 10; crown_mesh.rings = 6
+	var mm_crowns := MultiMesh.new()
+	mm_crowns.transform_format = MultiMesh.TRANSFORM_3D
+	mm_crowns.mesh = crown_mesh
+	mm_crowns.instance_count = positions.size() * 2
+	for i in range(positions.size()):
+		mm_crowns.set_instance_transform(i * 2, Transform3D(Basis.IDENTITY, positions[i] + Vector3(0, 6.4, 0)))
+		mm_crowns.set_instance_transform(i * 2 + 1, Transform3D(Basis.from_scale(Vector3(0.75, 0.75, 0.75)), positions[i] + Vector3(1.2, 5.4, 0.6)))
 
-	var z := 20.0
-	var idx := 0
-	while z > -track_len - 120.0:
-		var rx := get_road_x(z, seed_val, amp)
-		var tree := Node3D.new()
-		tree.position = Vector3(rx + 16.5 + float(idx % 4) * 3.5, -3.5, z)
-		var tr := MeshInstance3D.new()
-		tr.mesh = trunk_mesh
-		tr.material_override = trunk_mat
-		tr.position = Vector3(0, 3.1, 0)
-		tree.add_child(tr)
+	var crowns_mmi := MultiMeshInstance3D.new()
+	crowns_mmi.name = "TreeCrownsBatched"
+	crowns_mmi.multimesh = mm_crowns
+	var leaf_mat := StandardMaterial3D.new()
+	if ResourceLoader.exists("res://assets/textures/foliage_leaf.png"):
+		leaf_mat.albedo_texture = load("res://assets/textures/foliage_leaf.png")
+		leaf_mat.uv1_scale = Vector3(2.0, 2.0, 1.0)
+	leaf_mat.albedo_color = Color(0.95, 0.88, 0.65) if is_desert else Color(0.95, 1.0, 0.92)
+	leaf_mat.roughness = 0.72
+	crowns_mmi.material_override = leaf_mat
+	parent.add_child(crowns_mmi)
 
-		for off in [Vector3(0, 6.4, 0), Vector3(1.3, 5.5, 0.7), Vector3(-1.1, 5.3, -0.6)]:
-			var cr := MeshInstance3D.new()
-			cr.mesh = crown_mesh
-			cr.material_override = leaf_mat
-			cr.scale = Vector3.ONE * (1.0 if off.x == 0.0 else 0.72)
-			cr.position = off
-			tree.add_child(cr)
-
-		trees.add_child(tree)
-		z -= 42.0
-		idx += 1
+	# Batched Highway Overhead Street Light Poles (1 draw call!)
+	var pole_mm := MultiMesh.new()
+	pole_mm.transform_format = MultiMesh.TRANSFORM_3D
+	var pole_cyl := CylinderMesh.new()
+	pole_cyl.top_radius = 0.10; pole_cyl.bottom_radius = 0.16; pole_cyl.height = 8.2; pole_cyl.radial_segments = 6
+	pole_mm.mesh = pole_cyl
+	var pole_count := mini(positions.size(), 160)
+	pole_mm.instance_count = pole_count
+	for p_i in range(pole_count):
+		var pz := 20.0 - float(p_i) * 65.0
+		var prx := get_road_x(pz, seed_val, amp)
+		pole_mm.set_instance_transform(p_i, Transform3D(Basis.IDENTITY, Vector3(prx + 12.6, 4.1, pz)))
+	var pole_mmi := MultiMeshInstance3D.new()
+	pole_mmi.name = "HighwayPolesBatched"
+	pole_mmi.multimesh = pole_mm
+	var pole_mat := StandardMaterial3D.new()
+	pole_mat.albedo_color = Color(0.68, 0.72, 0.78)
+	pole_mat.metallic = 0.85; pole_mat.roughness = 0.25
+	pole_mmi.material_override = pole_mat
+	parent.add_child(pole_mmi)
 
 static func _build_grandstand_complex(parent: Node3D, z_pos: float, x_center: float, banner_text: String) -> void:
 	var grp := Node3D.new()
@@ -580,20 +641,62 @@ static func build_garage_workshop(parent: Node3D) -> Node3D:
 	garage.add_child(back_wall)
 
 	var sign_lbl := Label3D.new()
-	sign_lbl.text = "BLACKSWAN GARAGE WORKSHOP"
+	sign_lbl.text = "SUHAILA GARAGE WORKSHOP"
 	sign_lbl.font_size = 72
 	sign_lbl.modulate = Color(1.0, 0.55, 0.12)
 	sign_lbl.position = Vector3(0, 5.1, -6.9)
 	garage.add_child(sign_lbl)
 
+	var chest_mat := StandardMaterial3D.new()
+	if ResourceLoader.exists("res://assets/textures/garage_tools.png"):
+		chest_mat.albedo_texture = load("res://assets/textures/garage_tools.png")
+	chest_mat.metallic = 0.65; chest_mat.roughness = 0.26
 	for tx in [-5.8, -4.1]:
 		var chest := MeshInstance3D.new()
 		var cm := BoxMesh.new()
-		cm.size = Vector3(1.4, 1.35, 0.85)
+		cm.size = Vector3(1.45, 1.45, 0.85)
 		chest.mesh = cm
-		chest.material_override = red_steel
-		chest.position = Vector3(tx, 0.68, -6.2)
+		chest.material_override = chest_mat
+		chest.position = Vector3(tx, 0.73, -6.2)
 		garage.add_child(chest)
+
+	# Detailed Wall Wrench Pegboard
+	var peg := MeshInstance3D.new()
+	var pegm := BoxMesh.new(); pegm.size = Vector3(3.4, 1.65, 0.12)
+	peg.mesh = pegm
+	var peg_mat := StandardMaterial3D.new()
+	if ResourceLoader.exists("res://assets/textures/garage_pegboard.png"):
+		peg_mat.albedo_texture = load("res://assets/textures/garage_pegboard.png")
+	peg_mat.metallic = 0.5; peg_mat.roughness = 0.35
+	peg.material_override = peg_mat
+	peg.position = Vector3(-4.9, 2.55, -6.92)
+	garage.add_child(peg)
+
+	# Diagnostic Telemetry Cart with Glowing Cyan Screen
+	var diag := MeshInstance3D.new()
+	var dm_c := BoxMesh.new(); dm_c.size = Vector3(1.0, 1.4, 0.65)
+	diag.mesh = dm_c
+	diag.material_override = dark_wall
+	diag.position = Vector3(2.4, 0.7, -5.8)
+	garage.add_child(diag)
+	var screen := MeshInstance3D.new()
+	var scm := BoxMesh.new(); scm.size = Vector3(0.86, 0.55, 0.06)
+	screen.mesh = scm
+	var sc_mat := StandardMaterial3D.new()
+	sc_mat.albedo_color = Color(0.12, 0.82, 1.0)
+	sc_mat.emission_enabled = true; sc_mat.emission = Color(0.12, 0.78, 1.0); sc_mat.emission_energy_multiplier = 2.4
+	screen.material_override = sc_mat
+	screen.position = Vector3(2.4, 1.65, -5.75)
+	garage.add_child(screen)
+
+	# Dramatic Overhead Studio Spotlight on Supercar
+	var spot := SpotLight3D.new()
+	spot.position = Vector3(0.0, 6.2, 1.5)
+	spot.rotation_degrees = Vector3(-78.0, 0.0, 0.0)
+	spot.light_energy = 3.2
+	spot.spot_range = 16.0
+	spot.spot_angle = 44.0
+	garage.add_child(spot)
 
 	var rubber_mat := StandardMaterial3D.new()
 	rubber_mat.albedo_color = Color(0.08, 0.08, 0.09)

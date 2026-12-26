@@ -465,20 +465,20 @@ func complete_level(level: int, position: int) -> float:
 
 func apply_graphics_quality(quality: String) -> void:
 	graphics_quality = quality
+	Engine.max_fps = 60
 	var vp := get_viewport()
 	if vp:
 		match quality:
 			"ULTRA":
 				vp.scaling_3d_scale = 1.0
-				vp.msaa_3d = Viewport.MSAA_4X
-			"HIGH":
-				vp.scaling_3d_scale = 0.88
 				vp.msaa_3d = Viewport.MSAA_2X
+			"HIGH":
+				vp.scaling_3d_scale = 0.85
+				vp.msaa_3d = Viewport.MSAA_DISABLED
 			"BALANCED":
-				vp.scaling_3d_scale = 0.72
+				vp.scaling_3d_scale = 0.70
 				vp.msaa_3d = Viewport.MSAA_DISABLED
 	emit_signal("graphics_changed", quality)
-	save_game()
 
 func save_game() -> void:
 	var data := {

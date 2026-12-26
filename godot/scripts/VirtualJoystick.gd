@@ -9,15 +9,15 @@ var touch_index: int = -1
 var active: bool = false
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(180, 180)
+	custom_minimum_size = Vector2(190, 190)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
 func _draw() -> void:
 	var center := size * 0.5
 	draw_circle(center, radius, Color(0.05, 0.08, 0.14, 0.55))
-	draw_arc(center, radius, 0.0, TAU, 48, Color(0.25, 0.85, 1.0, 0.85), 3.0)
-	draw_circle(center + knob_pos, 26.0, Color(1.0, 0.45, 0.08, 0.92))
-	draw_arc(center + knob_pos, 26.0, 0.0, TAU, 32, Color(1, 1, 1, 0.9), 2.5)
+	draw_arc(center, radius, 0.0, TAU, 40, Color(0.25, 0.85, 1.0, 0.88), 3.0)
+	draw_circle(center + knob_pos, 27.0, Color(1.0, 0.45, 0.08, 0.94))
+	draw_arc(center + knob_pos, 27.0, 0.0, TAU, 28, Color(1, 1, 1, 0.92), 2.5)
 
 func _gui_input(event: InputEvent) -> void:
 	var center := size * 0.5
@@ -26,18 +26,24 @@ func _gui_input(event: InputEvent) -> void:
 			touch_index = event.index
 			active = true
 			_update_knob(event.position - center)
+			accept_event()
 		elif not event.pressed and event.index == touch_index:
 			_reset_knob()
+			accept_event()
 	elif event is InputEventScreenDrag and event.index == touch_index:
 		_update_knob(event.position - center)
+		accept_event()
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
 			active = true
 			_update_knob(event.position - center)
+			accept_event()
 		else:
 			_reset_knob()
+			accept_event()
 	elif event is InputEventMouseMotion and active:
 		_update_knob(event.position - center)
+		accept_event()
 
 func _update_knob(delta_v: Vector2) -> void:
 	if delta_v.length() > radius:

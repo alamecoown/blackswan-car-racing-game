@@ -100,6 +100,7 @@ func start_race(lvl: int, env_node: WorldEnvironment, sun_node: DirectionalLight
 	if bool(level_cfg.has_heli):
 		_spawn_helicopter()
 
+	_prewarm_vfx()
 	_update_player_transform(0.016)
 	AudioManager.play_sfx("crowd_cheer", -5.0)
 	AudioManager.play_sfx("launch_burnout", -4.0)
@@ -136,7 +137,7 @@ func _spawn_rivals() -> void:
 	var count := 9
 	for i in range(count):
 		var col: Array = rival_colors[i % rival_colors.size()]
-		var c := CarBuilder.build_supercar(col[0], col[1], false, 1.0, i % 2)
+		var c := CarBuilder.build_fast_ai_car(col[0], col[1], false, 1.0)
 		track_root.add_child(c)
 		var lane := -6.5 + float(i % 4) * 4.3
 		var start_z := -22.0 - float(i) * 14.0
@@ -157,7 +158,7 @@ func _spawn_police() -> void:
 	var pmeta: Dictionary = level_cfg.police_meta
 	var pcount := mini(4, 2 + int(level_cfg.police_tier / 3))
 	for i in range(pcount):
-		var pc := CarBuilder.build_supercar(Color(0.06, 0.07, 0.09), Color(0.95, 0.96, 0.98), true, float(pmeta.scale), 0)
+		var pc := CarBuilder.build_fast_ai_car(Color(0.06, 0.07, 0.09), Color(0.95, 0.96, 0.98), true, float(pmeta.scale))
 		track_root.add_child(pc)
 		police_cars.append({
 			"node": pc,
@@ -262,6 +263,18 @@ func _spawn_weapon_pickups() -> void:
 
 		track_root.add_child(p)
 		pickups.append({"node": p, "z": z, "lane_x": lane, "weapon": w, "collected": false})
+
+func _prewarm_vfx() -> void:
+	if player_car != null:
+		var f = player_car.get_node_or_null("Visual/DamageFire")
+		var s = player_car.get_node_or_null("Visual/DamageSmoke")
+		if f: f.emitting = false
+		if s: s.emitting = false
+
+func set_boost_held(held: bool) -> void:
+	boost_pressed = held
+	if held:
+		trigger_power_booster()
 
 func trigger_power_booster() -> void:
 	if not is_running or is_paused or is_finished:
@@ -415,6 +428,7 @@ func _spawn_explosion(pos: Vector3, scale_val: float = 1.0) -> void:
 	emat.emission = Color(1.0, 0.45, 0.04)
 	emat.emission_energy_multiplier = 6.0
 	emat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	emat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	emat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	core.material_override = emat
 	exp_node.add_child(core)
@@ -479,6 +493,8 @@ func _process(delta: float) -> void:
 
 	# Speed & 3X Power Booster (fast gas drain over 10s)
 	var boost_mult := 1.0
+	if boost_pressed and nitro_fuel >= 10.0 and boost_timer <= 0.1:
+		boost_timer = 10.0
 	if boost_timer > 0.0 and nitro_fuel > 0.0:
 		boost_timer = maxf(0.0, boost_timer - delta)
 		nitro_fuel = maxf(0.0, nitro_fuel - delta * 10.0) # 100% -> 0% in 10s

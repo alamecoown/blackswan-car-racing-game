@@ -213,12 +213,28 @@ func _make_panel_style(bg: Color, border: Color = Color(1, 0.48, 0.1, 0.65), rad
 func _make_btn(text: String, bg: Color = Color(0.14, 0.18, 0.28, 0.95), font_size: int = 16) -> Button:
 	var b := Button.new()
 	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 	b.add_theme_font_size_override("font_size", font_size)
 	b.add_theme_color_override("font_color", Color(0.97, 0.98, 1.0))
 	b.add_theme_stylebox_override("normal", _make_panel_style(bg, Color(0.35, 0.65, 1.0, 0.5), 10))
 	b.add_theme_stylebox_override("hover", _make_panel_style(bg.lightened(0.14), Color(1.0, 0.55, 0.1, 0.9), 10))
-	b.add_theme_stylebox_override("pressed", _make_panel_style(bg.darkened(0.15), Color(1.0, 0.45, 0.05, 1.0), 10))
+	b.add_theme_stylebox_override("pressed", _make_panel_style(bg.lightened(0.22), Color(1.0, 0.65, 0.15, 1.0), 10))
 	return b
+
+func _wire_instant_multitouch(btn: Button, on_down: Callable, on_up: Callable = Callable()) -> void:
+	btn.gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventScreenTouch:
+			if ev.pressed:
+				btn.modulate = Color(1.28, 1.28, 1.28, 1.0)
+				on_down.call()
+				btn.accept_event()
+			else:
+				btn.modulate = Color(1, 1, 1, 1)
+				if on_up.is_valid():
+					on_up.call()
+				btn.accept_event()
+	)
 
 func _build_all_ui() -> void:
 	_build_splash_ui()
@@ -259,7 +275,7 @@ func _build_splash_ui() -> void:
 	card.add_child(vb)
 
 	var title := Label.new()
-	title.text = "BLACKSWAN CAR RACING 3D"
+	title.text = "SUHAILA"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 34)
 	title.add_theme_color_override("font_color", Color(1.0, 0.55, 0.12))
@@ -286,7 +302,7 @@ www.blackswanofficial.xyz  •  Native Godot 4 3D Engine (v7.0)"
 
 	var signup_btn := _make_btn("GMAIL SIGN UP (+$20,000)", Color(0.88, 0.34, 0.05, 0.95), 18)
 	signup_btn.custom_minimum_size = Vector2(260, 48)
-	signup_btn.pressed.connect(func():
+	signup_btn.button_down.connect(func():
 		AudioManager.play_sfx("ui_click")
 		var em := email_in.text.strip_edges()
 		if em == "":
@@ -300,7 +316,7 @@ www.blackswanofficial.xyz  •  Native Godot 4 3D Engine (v7.0)"
 
 	var enter_btn := _make_btn("ENTER 3D GARAGE ▶", Color(0.10, 0.52, 0.85, 0.95), 18)
 	enter_btn.custom_minimum_size = Vector2(230, 48)
-	enter_btn.pressed.connect(func():
+	enter_btn.button_down.connect(func():
 		AudioManager.play_sfx("ui_click")
 		splash_panel.visible = false
 		menu_root.visible = true
@@ -327,7 +343,7 @@ func _build_garage_menu_ui() -> void:
 	top_bar.add_child(top_hb)
 
 	var brand := Label.new()
-	brand.text = "BLACKSWAN GARAGE"
+	brand.text = "SUHAILA GARAGE"
 	brand.add_theme_font_size_override("font_size", 20)
 	brand.add_theme_color_override("font_color", Color(1.0, 0.55, 0.12))
 	top_hb.add_child(brand)
@@ -344,19 +360,19 @@ func _build_garage_menu_ui() -> void:
 	top_hb.add_child(top_profile_lbl)
 
 	var mp_btn := _make_btn("MULTIPLAYER", Color(0.14, 0.42, 0.78), 14)
-	mp_btn.pressed.connect(_open_multiplayer_modal)
+	mp_btn.button_down.connect(_open_multiplayer_modal)
 	top_hb.add_child(mp_btn)
 
 	var crypto_btn := _make_btn("WEB3 STORE", Color(0.55, 0.22, 0.78), 14)
-	crypto_btn.pressed.connect(_open_crypto_modal)
+	crypto_btn.button_down.connect(_open_crypto_modal)
 	top_hb.add_child(crypto_btn)
 
 	var prof_btn := _make_btn("PROFILE & REFERRAL", Color(0.18, 0.25, 0.36), 14)
-	prof_btn.pressed.connect(_open_profile_modal)
+	prof_btn.button_down.connect(_open_profile_modal)
 	top_hb.add_child(prof_btn)
 
 	var set_btn := _make_btn("SETTINGS", Color(0.20, 0.24, 0.32), 14)
-	set_btn.pressed.connect(_open_settings_modal)
+	set_btn.button_down.connect(_open_settings_modal)
 	top_hb.add_child(set_btn)
 
 	# --- LEFT PANEL: CAR SELECTOR & 4 LIVE STAT BARS ---
@@ -385,11 +401,11 @@ func _build_garage_menu_ui() -> void:
 	lvb.add_child(car_nav)
 	var prev_c := _make_btn("◀ PREV CAR", Color(0.16, 0.22, 0.34), 14)
 	prev_c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	prev_c.pressed.connect(func(): _cycle_car(-1))
+	prev_c.button_down.connect(func(): _cycle_car(-1))
 	car_nav.add_child(prev_c)
 	var next_c := _make_btn("NEXT CAR ▶", Color(0.16, 0.22, 0.34), 14)
 	next_c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	next_c.pressed.connect(func(): _cycle_car(1))
+	next_c.button_down.connect(func(): _cycle_car(1))
 	car_nav.add_child(next_c)
 
 	# 4 Live Stat Bars (Torque, Top Speed, Average Speed, Booster — NEVER all 100%)
@@ -422,11 +438,11 @@ func _build_garage_menu_ui() -> void:
 	lvb.add_child(cust_row)
 	var paint_btn := _make_btn("PAINT", Color(0.22, 0.36, 0.56), 14)
 	paint_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	paint_btn.pressed.connect(_cycle_paint)
+	paint_btn.button_down.connect(_cycle_paint)
 	cust_row.add_child(paint_btn)
 	var kit_btn := _make_btn("BODY KIT", Color(0.28, 0.32, 0.44), 14)
 	kit_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	kit_btn.pressed.connect(_cycle_body_kit)
+	kit_btn.button_down.connect(_cycle_body_kit)
 	cust_row.add_child(kit_btn)
 
 	# --- RIGHT PANEL: MECHANIC UPGRADES & DAMAGE REPAIR ---
@@ -449,13 +465,13 @@ func _build_garage_menu_ui() -> void:
 		var b := _make_btn(ukey[1], Color(0.14, 0.24, 0.38), 14)
 		b.custom_minimum_size = Vector2(0, 40)
 		var k: String = ukey[0]
-		b.pressed.connect(func(): _buy_upgrade(k))
+		b.button_down.connect(func(): _buy_upgrade(k))
 		rvb.add_child(b)
 		upgrade_btns[k] = b
 
 	repair_btn = _make_btn("REPAIR DAMAGE", Color(0.75, 0.22, 0.14), 15)
 	repair_btn.custom_minimum_size = Vector2(0, 44)
-	repair_btn.pressed.connect(_repair_car)
+	repair_btn.button_down.connect(_repair_car)
 	rvb.add_child(repair_btn)
 
 	# --- BOTTOM BAR: LEVEL 1-100 SELECTOR + START RACE ---
@@ -470,7 +486,7 @@ func _build_garage_menu_ui() -> void:
 	bot_p.add_child(bhb)
 
 	var lvl_m := _make_btn("◀ LVL", Color(0.18, 0.24, 0.36), 16)
-	lvl_m.pressed.connect(func(): _change_level(-1))
+	lvl_m.button_down.connect(func(): _change_level(-1))
 	bhb.add_child(lvl_m)
 
 	var lvl_vb := VBoxContainer.new()
@@ -486,12 +502,12 @@ func _build_garage_menu_ui() -> void:
 	lvl_vb.add_child(level_info_lbl)
 
 	var lvl_p := _make_btn("LVL ▶", Color(0.18, 0.24, 0.36), 16)
-	lvl_p.pressed.connect(func(): _change_level(1))
+	lvl_p.button_down.connect(func(): _change_level(1))
 	bhb.add_child(lvl_p)
 
 	var race_btn := _make_btn("START RACE >>", Color(0.92, 0.36, 0.04, 0.98), 22)
 	race_btn.custom_minimum_size = Vector2(240, 54)
-	race_btn.pressed.connect(_start_selected_race)
+	race_btn.button_down.connect(_start_selected_race)
 	bhb.add_child(race_btn)
 
 func _build_race_hud_ui() -> void:
@@ -529,10 +545,11 @@ func _build_race_hud_ui() -> void:
 
 	var pause_btn := _make_btn("❚❚", Color(0.18, 0.22, 0.30, 0.9), 20)
 	pause_btn.custom_minimum_size = Vector2(54, 42)
-	pause_btn.pressed.connect(func():
+	var do_pause := func():
 		race_ctrl.is_paused = true
 		pause_panel.visible = true
-	)
+	pause_btn.button_down.connect(do_pause)
+	_wire_instant_multitouch(pause_btn, do_pause)
 	hb.add_child(pause_btn)
 
 	# Progress, HP, Nitro bars (top-left under top bar)
@@ -603,14 +620,14 @@ func _build_race_hud_ui() -> void:
 WEAPON", Color(0.88, 0.16, 0.12, 0.92), 18)
 	fire_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	fire_btn.offset_left = -265; fire_btn.offset_right = -145; fire_btn.offset_top = -135; fire_btn.offset_bottom = -25
-	fire_btn.pressed.connect(func(): race_ctrl.trigger_fire_action())
+	fire_btn.button_down.connect(func(): race_ctrl.trigger_fire_action())
 	hud_root.add_child(fire_btn)
 
 	var boost_btn := _make_btn("3X
 BOOST", Color(0.08, 0.62, 0.92, 0.94), 18)
 	boost_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	boost_btn.offset_left = -132; boost_btn.offset_right = -16; boost_btn.offset_top = -155; boost_btn.offset_bottom = -25
-	boost_btn.pressed.connect(func(): race_ctrl.trigger_power_booster())
+	boost_btn.button_down.connect(func(): race_ctrl.trigger_power_booster())
 	hud_root.add_child(boost_btn)
 
 func _build_pause_ui() -> void:
@@ -631,7 +648,7 @@ func _build_pause_ui() -> void:
 	vb.add_child(hdr)
 
 	var resume_b := _make_btn("▶ RESUME RACE", Color(0.12, 0.62, 0.30), 17)
-	resume_b.pressed.connect(func():
+	resume_b.button_down.connect(func():
 		pause_panel.visible = false
 		race_ctrl.is_paused = false
 	)
@@ -643,18 +660,18 @@ func _build_pause_ui() -> void:
 		var qb := _make_btn(q, Color(0.18, 0.28, 0.44), 14)
 		qb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var qv: String = q
-		qb.pressed.connect(func():
+		qb.button_down.connect(func():
 			GameData.apply_graphics_quality(qv)
 			_show_toast("GRAPHICS: " + qv, Color(0.3, 0.9, 1.0))
 		)
 		q_row.add_child(qb)
 
 	var snd_b := _make_btn("TOGGLE SOUND ON / OFF", Color(0.22, 0.26, 0.36), 15)
-	snd_b.pressed.connect(func(): AudioManager.set_sound_enabled(not GameData.sound_enabled))
+	snd_b.button_down.connect(func(): AudioManager.set_sound_enabled(not GameData.sound_enabled))
 	vb.add_child(snd_b)
 
 	var exit_b := _make_btn("EXIT TO GARAGE", Color(0.75, 0.18, 0.14), 16)
-	exit_b.pressed.connect(_enter_garage)
+	exit_b.button_down.connect(_enter_garage)
 	vb.add_child(exit_b)
 
 func _build_finish_ui() -> void:
@@ -677,13 +694,13 @@ func _build_finish_ui() -> void:
 	var hb := HBoxContainer.new(); hb.alignment = BoxContainer.ALIGNMENT_CENTER; hb.add_theme_constant_override("separation", 14)
 	vb.add_child(hb)
 	var next_b := _make_btn("NEXT LEVEL ▶", Color(0.92, 0.38, 0.05), 17)
-	next_b.pressed.connect(func():
+	next_b.button_down.connect(func():
 		GameData.current_level = mini(100, GameData.current_level + 1)
 		_start_selected_race()
 	)
 	hb.add_child(next_b)
 	var gar_b := _make_btn("RETURN TO GARAGE", Color(0.14, 0.45, 0.78), 17)
-	gar_b.pressed.connect(_enter_garage)
+	gar_b.button_down.connect(_enter_garage)
 	hb.add_child(gar_b)
 
 func _build_modal_ui() -> void:
@@ -707,7 +724,7 @@ func _build_modal_ui() -> void:
 	modal_title.add_theme_color_override("font_color", Color(1.0, 0.62, 0.16))
 	hdr_hb.add_child(modal_title)
 	var close_b := _make_btn("✕ CLOSE", Color(0.75, 0.18, 0.14), 14)
-	close_b.pressed.connect(func(): modal_panel.visible = false)
+	close_b.button_down.connect(func(): modal_panel.visible = false)
 	hdr_hb.add_child(close_b)
 
 	var sc := ScrollContainer.new()
@@ -842,7 +859,7 @@ func _open_profile_modal() -> void:
 	var id_in := LineEdit.new(); id_in.text = GameData.profile_id
 	modal_body.add_child(id_in)
 	var save_id := _make_btn("SAVE PROFILE ID", Color(0.14, 0.55, 0.30), 15)
-	save_id.pressed.connect(func():
+	save_id.button_down.connect(func():
 		GameData.profile_id = id_in.text.strip_edges()
 		GameData.save_game()
 		_refresh_garage_ui()
@@ -861,7 +878,7 @@ Wins: %d / Races: %d  |  Referrals: %d" % [
 https://www.blackswanofficial.xyz/play?ref=%s" % GameData.profile_id
 	modal_body.add_child(ref_l)
 	var ref_btn := _make_btn("COPY & CLAIM REFERRAL (+$2,000)", Color(0.85, 0.38, 0.05), 15)
-	ref_btn.pressed.connect(func():
+	ref_btn.button_down.connect(func():
 		DisplayServer.clipboard_set("https://www.blackswanofficial.xyz/play?ref=" + GameData.profile_id)
 		GameData.add_referral()
 		_open_profile_modal()
@@ -880,7 +897,7 @@ func _open_multiplayer_modal() -> void:
 	var room_in := LineEdit.new(); room_in.text = GameData.multiplayer_room
 	modal_body.add_child(room_in)
 	var join_btn := _make_btn("JOIN MULTIPLAYER RACE (10 RACERS)", Color(0.10, 0.56, 0.85), 17)
-	join_btn.pressed.connect(func():
+	join_btn.button_down.connect(func():
 		GameData.multiplayer_room = room_in.text.strip_edges()
 		GameData.multiplayer_mode = true
 		GameData.mp_players = ["DubaiDrift", "KarachiApex", "LondonGT", "TokyoNitro", "NYC_Viper", "RiyadhTurbo", "LagosSpeed", "TorontoX", "SydneyJet"]
@@ -914,7 +931,7 @@ Exact Conversion Rate: $2 USD = 4,000 Virtual Dollars (proportional for any cust
 	modal_body.add_child(usd_in)
 
 	var buy_btn := _make_btn("CONNECT WALLET & CREDIT VIRTUAL CASH", Color(0.56, 0.22, 0.82), 16)
-	buy_btn.pressed.connect(func():
+	buy_btn.button_down.connect(func():
 		if GameData.unlocked_level <= 10:
 			return
 		var amt := maxf(1.0, float(usd_in.text))
@@ -934,14 +951,14 @@ Current Quality: %s  |  Sound: %s" % [GameData.graphics_quality, "ON" if GameDat
 	for q in ["BALANCED", "HIGH", "ULTRA"]:
 		var qb := _make_btn("GRAPHICS: " + q, Color(0.14, 0.36, 0.62), 16)
 		var qv: String = q
-		qb.pressed.connect(func():
+		qb.button_down.connect(func():
 			GameData.apply_graphics_quality(qv)
 			_open_settings_modal()
 		)
 		modal_body.add_child(qb)
 
 	var snd := _make_btn("TOGGLE MASTER SOUND", Color(0.24, 0.30, 0.42), 16)
-	snd.pressed.connect(func():
+	snd.button_down.connect(func():
 		AudioManager.set_sound_enabled(not GameData.sound_enabled)
 		_open_settings_modal()
 	)
@@ -958,7 +975,7 @@ func _run_screenshot_capture() -> void:
 	for i in range(6):
 		await get_tree().process_frame
 	var img_gar := get_viewport().get_texture().get_image()
-	img_gar.save_png("/workspace/blackswan-racing-game/output/preview-v7-godot-garage.png")
+	img_gar.save_png("/workspace/blackswan-racing-game/output/preview-v7.1-suhaila-garage.png")
 	print("SAVED_SHOT: garage")
 
 	# Shot 2: Level 1 Sunlit Coastal Ocean Overpass Race
@@ -967,7 +984,7 @@ func _run_screenshot_capture() -> void:
 	for i in range(18):
 		await get_tree().process_frame
 	var img_race := get_viewport().get_texture().get_image()
-	img_race.save_png("/workspace/blackswan-racing-game/output/preview-v7-godot-race.png")
+	img_race.save_png("/workspace/blackswan-racing-game/output/preview-v7.1-suhaila-race.png")
 	print("SAVED_SHOT: race")
 
 	# Shot 3: High-Action Combat (Twin Jet Flames, Rockets + Smoke, Police Cars, Helicopter, Explosion)
@@ -975,7 +992,7 @@ func _run_screenshot_capture() -> void:
 	for i in range(10):
 		await get_tree().process_frame
 	var img_act := get_viewport().get_texture().get_image()
-	img_act.save_png("/workspace/blackswan-racing-game/output/preview-v7-godot-action.png")
+	img_act.save_png("/workspace/blackswan-racing-game/output/preview-v7.1-suhaila-action.png")
 	print("SAVED_SHOT: action")
 
 	get_tree().quit(0)

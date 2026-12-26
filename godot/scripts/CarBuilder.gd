@@ -40,19 +40,30 @@ static func build_supercar(primary_color: Color, accent_color: Color, is_police:
 	ring_mat.roughness = 0.25
 
 	var inner_flame_mat := StandardMaterial3D.new()
-	inner_flame_mat.albedo_color = Color(0.35, 0.88, 1.0, 0.92)
+	inner_flame_mat.albedo_color = Color(0.75, 0.96, 1.0, 0.92)
 	inner_flame_mat.emission_enabled = true
-	inner_flame_mat.emission = Color(0.25, 0.82, 1.0)
-	inner_flame_mat.emission_energy_multiplier = 4.5
+	inner_flame_mat.emission = Color(0.35, 0.88, 1.0)
+	inner_flame_mat.emission_energy_multiplier = 5.5
 	inner_flame_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	inner_flame_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	inner_flame_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 
+	var mid_flame_mat := StandardMaterial3D.new()
+	mid_flame_mat.albedo_color = Color(0.14, 0.60, 1.0, 0.68)
+	mid_flame_mat.emission_enabled = true
+	mid_flame_mat.emission = Color(0.15, 0.62, 1.0)
+	mid_flame_mat.emission_energy_multiplier = 4.4
+	mid_flame_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mid_flame_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mid_flame_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
 	var outer_flame_mat := StandardMaterial3D.new()
-	outer_flame_mat.albedo_color = Color(1.0, 0.48, 0.06, 0.82)
+	outer_flame_mat.albedo_color = Color(1.0, 0.46, 0.05, 0.56)
 	outer_flame_mat.emission_enabled = true
-	outer_flame_mat.emission = Color(1.0, 0.42, 0.04)
+	outer_flame_mat.emission = Color(1.0, 0.40, 0.03)
 	outer_flame_mat.emission_energy_multiplier = 4.2
 	outer_flame_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	outer_flame_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	outer_flame_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 
 	var flame_group := Node3D.new()
@@ -93,16 +104,28 @@ static func build_supercar(primary_color: Color, accent_color: Color, is_police:
 		outer.position = Vector3(side * 0.48, 0.56, 3.25)
 		flame_group.add_child(outer)
 
-		# Inner cyan-blue plasma jet cone
+		# Mid electric-blue afterburner shock cone
+		var mid_c := MeshInstance3D.new()
+		var mc_m := CylinderMesh.new()
+		mc_m.top_radius = 0.16 if not is_police else 0.07
+		mc_m.bottom_radius = 0.01
+		mc_m.height = 1.38
+		mid_c.mesh = mc_m
+		mid_c.material_override = mid_flame_mat
+		mid_c.rotation_degrees = Vector3(-90, 0, 0)
+		mid_c.position = Vector3(side * 0.48, 0.56, 3.16)
+		flame_group.add_child(mid_c)
+
+		# Inner white-cyan plasma jet core
 		var inner := MeshInstance3D.new()
 		var ic := CylinderMesh.new()
-		ic.top_radius = 0.13 if not is_police else 0.06
-		ic.bottom_radius = 0.01
-		ic.height = 1.15
+		ic.top_radius = 0.10 if not is_police else 0.05
+		ic.bottom_radius = 0.008
+		ic.height = 1.05
 		inner.mesh = ic
 		inner.material_override = inner_flame_mat
 		inner.rotation_degrees = Vector3(-90, 0, 0)
-		inner.position = Vector3(side * 0.48, 0.56, 3.05)
+		inner.position = Vector3(side * 0.48, 0.56, 3.00)
 		flame_group.add_child(inner)
 
 	# --- Side Fender Weapon Pods (matching ref-wide.jpg!) ---
@@ -392,12 +415,18 @@ static func set_car_ghost_mode(car_root: Node3D, ghost: bool) -> void:
 
 static func spin_wheels(car_root: Node3D, delta_angle: float) -> void:
 	var rn := car_root.get_node_or_null("Visual/GLBModel/RootNode")
-	if rn == null:
+	if rn != null:
+		for wname in ["wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr"]:
+			var w = rn.get_node_or_null(wname)
+			if w:
+				w.rotate_x(-delta_angle)
 		return
-	for wname in ["wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr"]:
-		var w = rn.get_node_or_null(wname)
-		if w:
-			w.rotate_x(-delta_angle)
+	var vis := car_root.get_node_or_null("Visual")
+	if vis != null:
+		for wname in ["Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR"]:
+			var w = vis.get_node_or_null(wname)
+			if w:
+				w.rotate_x(-delta_angle)
 
 static func build_police_helicopter() -> Node3D:
 	var heli := Node3D.new()
@@ -512,3 +541,170 @@ static func build_police_helicopter() -> Node3D:
 	heli.add_child(strobe)
 
 	return heli
+
+
+# --- SHARED MESH/MATERIAL CACHE FOR ULTRA-FAST AI & POLICE SUPERCARS (~6 DRAW CALLS EACH!) ---
+static var _ai_cache_ready: bool = false
+static var _ai_body_mesh: BoxMesh = null
+static var _ai_cabin_mesh: PrismMesh = null
+static var _ai_hood_mesh: BoxMesh = null
+static var _ai_spoiler_mesh: BoxMesh = null
+static var _ai_wheel_mesh: CylinderMesh = null
+static var _ai_lamp_mesh: BoxMesh = null
+static var _ai_flame_mesh: CylinderMesh = null
+static var _ai_glass_mat: StandardMaterial3D = null
+static var _ai_wheel_mat: StandardMaterial3D = null
+static var _ai_head_mat: StandardMaterial3D = null
+static var _ai_tail_mat: StandardMaterial3D = null
+static var _ai_flame_mat: StandardMaterial3D = null
+static var _ai_red_lamp_mat: StandardMaterial3D = null
+static var _ai_blue_lamp_mat: StandardMaterial3D = null
+static var _ai_net_mat: StandardMaterial3D = null
+
+static func _ensure_ai_cache() -> void:
+	if _ai_cache_ready:
+		return
+	_ai_cache_ready = true
+
+	_ai_body_mesh = BoxMesh.new(); _ai_body_mesh.size = Vector3(2.08, 0.44, 4.48)
+	_ai_cabin_mesh = PrismMesh.new(); _ai_cabin_mesh.size = Vector3(1.56, 0.46, 2.15)
+	_ai_hood_mesh = BoxMesh.new(); _ai_hood_mesh.size = Vector3(1.92, 0.24, 1.35)
+	_ai_spoiler_mesh = BoxMesh.new(); _ai_spoiler_mesh.size = Vector3(1.96, 0.08, 0.34)
+	_ai_wheel_mesh = CylinderMesh.new(); _ai_wheel_mesh.top_radius = 0.36; _ai_wheel_mesh.bottom_radius = 0.36; _ai_wheel_mesh.height = 0.28; _ai_wheel_mesh.radial_segments = 12
+	_ai_lamp_mesh = BoxMesh.new(); _ai_lamp_mesh.size = Vector3(0.46, 0.14, 0.14)
+	_ai_flame_mesh = CylinderMesh.new(); _ai_flame_mesh.top_radius = 0.14; _ai_flame_mesh.bottom_radius = 0.01; _ai_flame_mesh.height = 1.25; _ai_flame_mesh.radial_segments = 8
+
+	_ai_glass_mat = StandardMaterial3D.new()
+	_ai_glass_mat.albedo_color = Color(0.08, 0.12, 0.20)
+	_ai_glass_mat.metallic = 0.9; _ai_glass_mat.roughness = 0.08
+
+	_ai_wheel_mat = StandardMaterial3D.new()
+	_ai_wheel_mat.albedo_color = Color(0.10, 0.11, 0.13)
+	_ai_wheel_mat.metallic = 0.4; _ai_wheel_mat.roughness = 0.55
+
+	_ai_head_mat = StandardMaterial3D.new()
+	_ai_head_mat.albedo_color = Color(0.95, 0.98, 1.0)
+	_ai_head_mat.emission_enabled = true; _ai_head_mat.emission = Color(0.9, 0.96, 1.0); _ai_head_mat.emission_energy_multiplier = 3.5
+
+	_ai_tail_mat = StandardMaterial3D.new()
+	_ai_tail_mat.albedo_color = Color(1.0, 0.08, 0.08)
+	_ai_tail_mat.emission_enabled = true; _ai_tail_mat.emission = Color(1.0, 0.06, 0.06); _ai_tail_mat.emission_energy_multiplier = 4.2
+
+	_ai_flame_mat = StandardMaterial3D.new()
+	_ai_flame_mat.albedo_color = Color(1.0, 0.52, 0.08, 0.85)
+	_ai_flame_mat.emission_enabled = true; _ai_flame_mat.emission = Color(1.0, 0.46, 0.05); _ai_flame_mat.emission_energy_multiplier = 3.8
+	_ai_flame_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_ai_flame_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
+	_ai_red_lamp_mat = StandardMaterial3D.new()
+	_ai_red_lamp_mat.albedo_color = Color(1.0, 0.1, 0.1)
+	_ai_red_lamp_mat.emission_enabled = true; _ai_red_lamp_mat.emission = Color(1.0, 0.08, 0.08); _ai_red_lamp_mat.emission_energy_multiplier = 6.0
+
+	_ai_blue_lamp_mat = StandardMaterial3D.new()
+	_ai_blue_lamp_mat.albedo_color = Color(0.1, 0.35, 1.0)
+	_ai_blue_lamp_mat.emission_enabled = true; _ai_blue_lamp_mat.emission = Color(0.1, 0.42, 1.0); _ai_blue_lamp_mat.emission_energy_multiplier = 6.0
+
+	_ai_net_mat = StandardMaterial3D.new()
+	_ai_net_mat.albedo_color = Color(0.95, 0.25, 0.88, 0.36)
+	_ai_net_mat.emission_enabled = true; _ai_net_mat.emission = Color(0.95, 0.25, 0.90); _ai_net_mat.emission_energy_multiplier = 2.8
+	_ai_net_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+
+static func build_fast_ai_car(primary_color: Color, accent_color: Color, is_police: bool = false, scale_factor: float = 1.0) -> Node3D:
+	_ensure_ai_cache()
+	var root := Node3D.new()
+	root.name = "PoliceCar" if is_police else "RivalCar"
+	var visual := Node3D.new()
+	visual.name = "Visual"
+	root.add_child(visual)
+
+	var body_mat := StandardMaterial3D.new()
+	body_mat.albedo_color = Color(0.06, 0.07, 0.09) if is_police else primary_color
+	body_mat.metallic = 0.84
+	body_mat.roughness = 0.18
+	body_mat.clearcoat_enabled = true
+	body_mat.clearcoat = 1.0
+
+	var body := MeshInstance3D.new()
+	body.mesh = _ai_body_mesh
+	body.material_override = body_mat
+	body.position = Vector3(0, 0.46, 0)
+	visual.add_child(body)
+
+	var cabin := MeshInstance3D.new()
+	cabin.mesh = _ai_cabin_mesh
+	cabin.material_override = _ai_glass_mat
+	cabin.position = Vector3(0, 0.88, 0.12)
+	visual.add_child(cabin)
+
+	var spoiler := MeshInstance3D.new()
+	spoiler.mesh = _ai_spoiler_mesh
+	var sp_mat := StandardMaterial3D.new()
+	sp_mat.albedo_color = Color(0.95, 0.96, 0.98) if is_police else accent_color
+	sp_mat.metallic = 0.72; sp_mat.roughness = 0.22
+	spoiler.material_override = sp_mat
+	spoiler.position = Vector3(0, 0.86, 2.02)
+	visual.add_child(spoiler)
+
+	# 4 Wheels
+	var w_positions := [
+		["Wheel_FL", Vector3(-0.98, 0.36, -1.25)],
+		["Wheel_FR", Vector3(0.98, 0.36, -1.25)],
+		["Wheel_RL", Vector3(-0.98, 0.36, 1.38)],
+		["Wheel_RR", Vector3(0.98, 0.36, 1.38)]
+	]
+	for wp in w_positions:
+		var w := MeshInstance3D.new()
+		w.name = wp[0]
+		w.mesh = _ai_wheel_mesh
+		w.material_override = _ai_wheel_mat
+		w.rotation_degrees = Vector3(0, 0, 90)
+		w.position = wp[1]
+		visual.add_child(w)
+
+	# Glowing Taillights + Twin Exhaust Flames
+	for sx in [-0.62, 0.62]:
+		var tl := MeshInstance3D.new()
+		tl.mesh = _ai_lamp_mesh
+		tl.material_override = _ai_tail_mat
+		tl.position = Vector3(sx, 0.56, 2.25)
+		visual.add_child(tl)
+
+		var fl := MeshInstance3D.new()
+		fl.mesh = _ai_flame_mesh
+		fl.material_override = _ai_flame_mat
+		fl.rotation_degrees = Vector3(-90, 0, 0)
+		fl.position = Vector3(sx * 0.75, 0.44, 2.85)
+		visual.add_child(fl)
+
+	if is_police:
+		var lightbar := Node3D.new()
+		lightbar.name = "PoliceLightbar"
+		lightbar.position = Vector3(0, 1.32, 0.05)
+		visual.add_child(lightbar)
+
+		var rl := MeshInstance3D.new()
+		rl.name = "RedLamp"
+		rl.mesh = _ai_lamp_mesh
+		rl.material_override = _ai_red_lamp_mat
+		rl.position = Vector3(-0.32, 0, 0)
+		lightbar.add_child(rl)
+
+		var bl := MeshInstance3D.new()
+		bl.name = "BlueLamp"
+		bl.mesh = _ai_lamp_mesh
+		bl.material_override = _ai_blue_lamp_mat
+		bl.position = Vector3(0.32, 0, 0)
+		lightbar.add_child(bl)
+	else:
+		# Net Cage placeholder for Net Trap weapon
+		var net_cage := MeshInstance3D.new()
+		net_cage.name = "NetCage"
+		net_cage.visible = false
+		var nm := BoxMesh.new(); nm.size = Vector3(2.4, 1.5, 4.8)
+		net_cage.mesh = nm
+		net_cage.material_override = _ai_net_mat
+		net_cage.position = Vector3(0, 0.8, 0)
+		visual.add_child(net_cage)
+
+	root.scale = Vector3.ONE * scale_factor
+	return root
