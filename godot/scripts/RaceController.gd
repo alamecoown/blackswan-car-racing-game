@@ -180,6 +180,7 @@ func _spawn_rivals() -> void:
 			"cur_speed": 0.0,
 			"hp": 100.0,
 			"name": r_name,
+			"color": col[0],
 			"netted_t": 0.0,
 			"slowed_t": 0.0,
 			"ko_t": 0.0
@@ -224,7 +225,7 @@ func _spawn_hurdles() -> void:
 	for i in range(count):
 		var z := -240.0 - float(i) * ((track_len - 500.0) / float(maxi(1, count)))
 		var lane := rng.randf_range(-7.5, 7.5)
-		var rx := WorldBuilder.get_road_x(z, float(level_cfg.curve_seed), float(level_cfg.curve_amp))
+		var rx := WorldBuilder.get_road_x(z, float(level_cfg.curve_seed), float(level_cfg.curve_amp), int(level_cfg.get("curve_style", 0)))
 		var h := Node3D.new()
 		h.position = Vector3(rx + lane, 0.0, z)
 
@@ -268,7 +269,7 @@ func _spawn_weapon_pickups() -> void:
 		var w: Dictionary = pool[i % pool.size()]
 		var z := -95.0 - float(i) * ((track_len - 220.0) / float(maxi(1, count - 1)))
 		var lane := 0.0 if i == 0 else (-5.8 + float((i * 3) % 5) * 2.9)
-		var rx := WorldBuilder.get_road_x(z, float(level_cfg.curve_seed), float(level_cfg.curve_amp))
+		var rx := WorldBuilder.get_road_x(z, float(level_cfg.curve_seed), float(level_cfg.curve_amp), int(level_cfg.get("curve_style", 0)))
 
 		var p := Node3D.new()
 		p.position = Vector3(rx + lane, 1.15, z)
@@ -549,7 +550,7 @@ func _process(delta: float) -> void:
 			"kmh": 0, "pos": _compute_player_position(), "total": rivals.size() + 1,
 			"level": int(level_cfg.level), "biome": str(level_cfg.biome.name),
 			"hp": player_hp, "nitro": nitro_fuel, "boosting": false,
-			"progress": 0.0, "weapon": active_weapon, "weapon_timer": 0.0, "target_name": ""
+			"progress": 0.0, "weapon": active_weapon, "weapon_timer": 0.0, "target_name": "", "player_z": player_z, "player_lane": player_lane_x, "player_yaw": 0.0, "minimap_rivals": _get_minimap_rivals(), "minimap_police": _get_minimap_police()
 		})
 		return
 
@@ -611,7 +612,9 @@ func _process(delta: float) -> void:
 
 	player_z -= player_speed * delta
 	var steer_spd := 24.0 * GameData.get_steer_multiplier()
-	player_lane_x = clampf(player_lane_x + steer * steer_spd * delta, -9.4, 9.4)
+	var curv := WorldBuilder.get_road_curvature(player_z, float(level_cfg.curve_seed), float(level_cfg.curve_amp), int(level_cfg.get("curve_style", 0)))
+	var drift_push := 0.0 if is_auto_align else clampf(-curv * player_speed * 0.24, -8.5, 8.5)
+	player_lane_x = clampf(player_lane_x + (steer * steer_spd + drift_push) * delta, -9.4, 9.4)
 
 	# Sky Wings vertical flight altitude
 	var is_flying: bool = (not active_weapon.is_empty() and active_weapon.effect == "wings")
@@ -656,8 +659,8 @@ func _process(delta: float) -> void:
 func _update_player_transform(delta: float) -> void:
 	if player_car == null:
 		return
-	var rx := WorldBuilder.get_road_x(player_z, float(level_cfg.curve_seed), float(level_cfg.curve_amp))
-	var rx_ahead := WorldBuilder.get_road_x(player_z - 12.0, float(level_cfg.curve_seed), float(level_cfg.curve_amp))
+	var rx := WorldBuilder.get_road_x(player_z, float(level_cfg.curve_seed), float(level_cfg.curve_amp), int(level_cfg.get("curve_style", 0)))
+	var rx_ahead := WorldBuilder.get_road_x(player_z - 12.0, float(level_cfg.curve_seed), float(level_cfg.curve_amp), int(level_cfg.get("curve_style", 0)))
 	var road_yaw := atan2(rx - rx_ahead, 12.0)
 
 	player_car.position = Vector3(rx + player_lane_x, player_y, player_z)
@@ -721,8 +724,10 @@ func _update_rivals(delta: float) -> void:
 
 		r.cur_speed = lerpf(float(r.get("cur_speed", 0.0)), spd, clampf(delta * 1.85, 0.0, 1.0))
 		r.z -= float(r.cur_speed) * delta
-		var rx := WorldBuilder.get_road_x(float(r.z), float(level_cfg.curve_seed), float(level_cfg.curve_amp))
+		var rx := WorldBuilder.get_road_x(float(r.z), float(level_cfg.curve_seed), float(level_cfg.curve_amp), int(level_cfg.get("curve_style", 0)))
+		var ryaw := WorldBuilder.get_road_heading(float(r.z), float(level_cfg.curve_seed), float(level_cfg.curve_amp), int(level_cfg.get("curve_style", 0)))
 		r.node.position = Vector3(rx + float(r.lane_x), 0.0, float(r.z))
+		r.node.rotation = Vector3(0.0, ryaw, 0.0)
 		CarBuilder.spin_wheels(r.node, spd * delta * 2.2)
 
 		# Collision with player
@@ -757,8 +762,10 @@ func _update_police(delta: float) -> void:
 			spd *= 0.85
 		p.z -= spd * delta
 		p.lane_x = lerpf(float(p.lane_x), player_lane_x, delta * 1.35)
-		var rx := WorldBuilder.get_road_x(float(p.z), float(level_cfg.curve_seed), float(level_cfg.curve_amp))
+		var rx := WorldBuilder.get_road_x(float(p.z), float(level_cfg.curve_seed), float(level_cfg.curve_amp), int(level_cfg.get("curve_style", 0)))
+		var pyaw := WorldBuilder.get_road_heading(float(p.z), float(level_cfg.curve_seed), float(level_cfg.curve_amp), int(level_cfg.get("curve_style", 0)))
 		pc.position = Vector3(rx + float(p.lane_x), 0.0, float(p.z))
+		pc.rotation = Vector3(0.0, pyaw, 0.0)
 		CarBuilder.spin_wheels(pc, spd * delta * 2.2)
 
 		if not is_ghost and not is_flying:
@@ -777,7 +784,7 @@ func _update_helicopter(delta: float) -> void:
 		tr.rotate_x(delta * 32.0)
 
 	var target_z := player_z - 38.0
-	var rx := WorldBuilder.get_road_x(target_z, float(level_cfg.curve_seed), float(level_cfg.curve_amp))
+	var rx := WorldBuilder.get_road_x(target_z, float(level_cfg.curve_seed), float(level_cfg.curve_amp), int(level_cfg.get("curve_style", 0)))
 	var hover_x := rx + sin(_flash_t * 1.4) * 6.5
 	police_heli.position = police_heli.position.lerp(Vector3(hover_x, 14.5 + sin(_flash_t * 2.2) * 0.8, target_z), delta * 3.0)
 
@@ -1051,7 +1058,7 @@ func setup_action_showcase() -> void:
 
 func _update_rivals_grid_positions() -> void:
 	for r in rivals:
-		var rx := WorldBuilder.get_road_x(float(r.z), float(level_cfg.curve_seed), float(level_cfg.curve_amp))
+		var rx := WorldBuilder.get_road_x(float(r.z), float(level_cfg.curve_seed), float(level_cfg.curve_amp), int(level_cfg.get("curve_style", 0)))
 		r.node.position = Vector3(rx + float(r.lane_x), 0.0, float(r.z))
 
 func _step_countdown(delta: float) -> void:
@@ -1098,3 +1105,15 @@ func skip_countdown_now() -> void:
 	player_speed = max_base_speed * 0.82
 	for r in rivals:
 		r.cur_speed = float(r.speed)
+
+func _get_minimap_rivals() -> Array:
+	var arr: Array = []
+	for r in rivals:
+		arr.append({"z": float(r.z), "lane": float(r.lane_x), "color": r.get("color", Color(1.0, 0.45, 0.18))})
+	return arr
+
+func _get_minimap_police() -> Array:
+	var arr: Array = []
+	for p in police_cars:
+		arr.append({"z": float(p.z), "lane": float(p.lane_x)})
+	return arr

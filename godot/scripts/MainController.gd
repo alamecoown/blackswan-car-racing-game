@@ -53,6 +53,7 @@ var hud_target: Label = null
 var hud_toast: Label = null
 var speed_lines_rect: ColorRect = null
 var countdown_lbl: Label = null
+var minimap_ctrl: TrackMinimap = null
 var boost_btn_ref: Button = null
 var _boost_touch_idx: int = -1
 var toast_timer: float = 0.0
@@ -186,6 +187,8 @@ func _start_selected_race() -> void:
 	# Keep smooth Menu BGM playing during 3-2-1-READY countdown; RaceController fades down on GO!
 	hud_root.visible = true
 	race_ctrl.start_race(GameData.current_level, world_env, sun, camera)
+	if minimap_ctrl != null:
+		minimap_ctrl.configure_track(race_ctrl.level_cfg)
 
 func _on_graphics_changed(q: String) -> void:
 	if in_race and not race_ctrl.level_cfg.is_empty():
@@ -265,6 +268,8 @@ func _on_hud_updated(s: Dictionary) -> void:
 		if fire_btn_ref:
 			fire_btn_ref.text = "FIRE!\n" + str(w.icon)
 			fire_btn_ref.modulate = Color(1.25, 1.05, 0.45, 1.0)
+	if minimap_ctrl != null and s.has("minimap_rivals"):
+		minimap_ctrl.update_cars(float(s.get("player_z", 0.0)), float(s.get("player_lane", 0.0)), float(s.get("player_yaw", 0.0)), s.get("minimap_rivals", []), s.get("minimap_police", []), 0.016)
 	var tname: String = str(s.target_name)
 	hud_target.text = ("[LOCKED: %s]" % tname) if tname != "" else "[SCANNING TARGET...]"
 
@@ -391,7 +396,7 @@ func _build_splash_ui() -> void:
 	card.add_child(vb)
 
 	var sponsor := Label.new()
-	sponsor.text = "The game sponsored and developed by Blackswan Team\nwww.blackswanofficial.xyz  •  Native Godot 4 3D Engine (v8.2 ULTIMATE)"
+	sponsor.text = "The game sponsored and developed by Blackswan Team\nwww.blackswanofficial.xyz  •  Native Godot 4 3D Engine (v8.3 ULTIMATE)"
 	sponsor.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sponsor.add_theme_font_size_override("font_size", 16)
 	sponsor.add_theme_color_override("font_color", Color(0.92, 0.96, 1.0))
@@ -810,6 +815,16 @@ func _build_race_hud_ui() -> void:
 	countdown_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	countdown_lbl.visible = false
 	hud_root.add_child(countdown_lbl)
+
+	# Live Top-Right Curved Track Minimap HUD (below top bar, well above FIRE/BOOST, NEVER blocks touch!)
+	minimap_ctrl = TrackMinimap.new()
+	minimap_ctrl.name = "TopRightMinimap"
+	minimap_ctrl.anchor_left = 1.0; minimap_ctrl.anchor_right = 1.0
+	minimap_ctrl.anchor_top = 0.0; minimap_ctrl.anchor_bottom = 0.0
+	minimap_ctrl.offset_left = -176; minimap_ctrl.offset_right = -14
+	minimap_ctrl.offset_top = 68; minimap_ctrl.offset_bottom = 256
+	minimap_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud_root.add_child(minimap_ctrl)
 
 func _apply_control_mode() -> void:
 	if joy_ctrl == null or touch_steer_root == null:
@@ -1242,36 +1257,46 @@ func _open_settings_modal() -> void:
 # AUTOMATED VISUAL VERIFICATION SCREENSHOT CAPTURE (--screenshot-mode)
 # ==============================================================================
 func _run_screenshot_capture() -> void:
-	# Shot 1: Balanced High-Contrast Moody Luxury Garage Showroom (v8.2)
+	# Shot 1: Starting Grid on Level 1 Curved Coastal Track + Top-Right Minimap + Realistic Grey Asphalt
 	splash_panel.visible = false
-	menu_root.visible = true
-	_refresh_garage_ui()
-	garage_orbit_angle = 0.42
-	for i in range(6):
-		await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.2-suhaila-garage.png")
-	print("SAVED_SHOT: garage")
-
-	# Shot 2: Balanced Contrast Starting Grid & 3-2-1-READY-GO Countdown (v8.2)
+	menu_root.visible = false
 	GameData.current_level = 1
 	_start_selected_race()
 	for i in range(6):
 		await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.2-suhaila-countdown.png")
+	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.3-suhaila-countdown.png")
 	print("SAVED_SHOT: countdown")
 
-	# Shot 3: Balanced Contrast Coastal Race with Deep Sapphire Ocean & Mounted 3D Turret (v8.2)
+	# Shot 2: Sweeping Left/Right Coastal Curve on Level 1 + Top-Right Minimap with Live Player & Opponent Dots!
+	race_ctrl.skip_countdown_now()
+	race_ctrl.player_z = -310.0
+	race_ctrl.prev_player_z = -310.0
+	for i in range(race_ctrl.rivals.size()):
+		race_ctrl.rivals[i].z = -330.0 - float(i) * 18.0
+	for i in range(8):
+		await get_tree().process_frame
+	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.3-suhaila-curve-left.png")
+	print("SAVED_SHOT: curve-left")
+
+	# Shot 3: Different Curved Track (Level 2 Canyon S-Curves) + Weapon Active + Top-Right Minimap!
+	GameData.current_level = 2
+	_start_selected_race()
 	race_ctrl.skip_countdown_now()
 	for pk in race_ctrl.pickups:
 		if str(pk.weapon.effect) == "rocket":
 			race_ctrl._equip_weapon(pk.weapon)
 			break
-	race_ctrl.player_z = -48.0
-	race_ctrl.prev_player_z = -48.0
-	for i in range(6):
+	race_ctrl.player_z = -460.0
+	race_ctrl.prev_player_z = -460.0
+	for i in range(race_ctrl.rivals.size()):
+		race_ctrl.rivals[i].z = -478.0 - float(i) * 16.0
+	race_ctrl.weapon_cd = 0.0
+	race_ctrl._last_fire_ms = -1000
+	race_ctrl.trigger_fire_action()
+	for i in range(8):
 		await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.2-suhaila-race.png")
-	print("SAVED_SHOT: race")
+	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.3-suhaila-curve-action.png")
+	print("SAVED_SHOT: curve-action")
 
 	get_tree().quit(0)
 
@@ -1335,5 +1360,16 @@ func _run_automated_weapon_test() -> void:
 	assert(race_ctrl.projectiles.size() > proj_before, "FAIL: Real InputEventScreenTouch on FIRE button did NOT spawn projectile!")
 	print("TEST_PASS: Real Android Multi-Touch on FIRE Button -> projectiles %d -> %d" % [proj_before, race_ctrl.projectiles.size()])
 
-	print("ALL_V81_AUTOMATED_TESTS_PASSED!")
+	# 5) Verify Curved Track Geometry & Distinct Styles across Levels 1, 2, 15 + Top-Right Minimap!
+	var l1 := GameData.get_level_config(1)
+	var l2 := GameData.get_level_config(2)
+	var l15 := GameData.get_level_config(15)
+	assert(int(l1.curve_style) != int(l2.curve_style), "FAIL: Levels 1 and 2 must have different curve styles!")
+	var max_lat := 0.0
+	for sz in range(1, 40):
+		max_lat = maxf(max_lat, absf(WorldBuilder.get_road_x(-float(sz) * 150.0, float(l1.curve_seed), float(l1.curve_amp), int(l1.curve_style))))
+	assert(max_lat > 45.0, "FAIL: Curved track lateral deflection too small!")
+	assert(minimap_ctrl != null and minimap_ctrl.visible and minimap_ctrl.mouse_filter == Control.MOUSE_FILTER_IGNORE, "FAIL: Top-Right Minimap missing or blocks touch!")
+	print("TEST_PASS: Curved Tracks (L1=%s max_lat=%.1fm, L2=%s, L15=%s) & Top-Right Minimap Verified!" % [str(l1.curve_style_name), max_lat, str(l2.curve_style_name), str(l15.curve_style_name)])
+	print("ALL_V83_AUTOMATED_TESTS_PASSED!")
 	get_tree().quit(0)

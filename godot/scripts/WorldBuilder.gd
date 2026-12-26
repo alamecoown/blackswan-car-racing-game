@@ -1,8 +1,38 @@
 extends RefCounted
 class_name WorldBuilder
 
-static func get_road_x(z: float, seed_val: float, amp: float) -> float:
-	return sin(z * 0.0022 + seed_val) * amp + cos(z * 0.00095 - seed_val * 0.7) * (amp * 0.55)
+static func get_road_x(z: float, seed_val: float, amp: float, style: int = 0) -> float:
+	# Smooth ease-in from Starting Grid (z >= 0 -> 0 offset; ramps cleanly over 0..-65m into bold curves!)
+	var d := maxf(0.0, -z)
+	var ramp := clampf(d / 65.0, 0.0, 1.0)
+	ramp = ramp * ramp * (3.0 - 2.0 * ramp)
+	var s := float(style % 6)
+	var x := 0.0
+	match int(s):
+		0: # Sweeping Coastal Bends (dramatic left & right ocean arcs)
+			x = sin(d * 0.0052 + 0.2) * amp + sin(d * 0.0021 + seed_val) * (amp * 0.48)
+		1: # Canyon S-Curves (rhythmic alternating left-right S-waves)
+			x = sin(d * 0.0068 + seed_val * 0.4) * (amp * 0.85) + sin(d * 0.0136) * (amp * 0.34)
+		2: # Chicane Gauntlet (sharp technical left-right chicanes + fast sweeps)
+			x = sin(d * 0.0045 + seed_val) * (amp * 0.65) + cos(d * 0.0115 + 0.5) * (amp * 0.42)
+		3: # Double Hairpin Highway (wide sweeping hairpins with bold apexes)
+			x = sin(d * 0.0038 + seed_val * 0.7) * (amp * 1.15) - cos(d * 0.0076) * (amp * 0.38)
+		4: # Serpentine Ridge (continuous winding mountain twists)
+			x = sin(d * 0.0078 + seed_val) * (amp * 0.72) + cos(d * 0.0034 - seed_val) * (amp * 0.58)
+		_: # Grand Prix Apex (asymmetrical left/right racing corners)
+			x = -sin(d * 0.0058 + 0.35) * (amp * 0.92) + sin(d * 0.0102 + seed_val) * (amp * 0.36)
+	return x * ramp
+
+static func get_road_heading(z: float, seed_val: float, amp: float, style: int = 0) -> float:
+	var x0 := get_road_x(z, seed_val, amp, style)
+	var x1 := get_road_x(z - 12.0, seed_val, amp, style)
+	return atan2(x0 - x1, 12.0)
+
+static func get_road_curvature(z: float, seed_val: float, amp: float, style: int = 0) -> float:
+	var xm := get_road_x(z + 10.0, seed_val, amp, style)
+	var x0 := get_road_x(z, seed_val, amp, style)
+	var xp := get_road_x(z - 10.0, seed_val, amp, style)
+	return (xp - 2.0 * x0 + xm) / 100.0
 
 static func setup_environment(world_env: WorldEnvironment, sun: DirectionalLight3D, biome: Dictionary, quality: String) -> void:
 	var env := Environment.new()
@@ -17,16 +47,16 @@ static func setup_environment(world_env: WorldEnvironment, sun: DirectionalLight
 	env.sky = sky
 
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.36 if not biome.get("night", false) else 0.24
+	env.ambient_light_energy = 0.48 if not biome.get("night", false) else 0.28
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 0.84
+	env.tonemap_exposure = 0.90
 	env.tonemap_white = 4.5
 
 	# Console-grade vibrant color grading
 	env.adjustment_enabled = true
-	env.adjustment_brightness = 0.90
-	env.adjustment_contrast = 1.15
+	env.adjustment_brightness = 0.95
+	env.adjustment_contrast = 1.12
 	env.adjustment_saturation = 1.08
 
 	env.glow_enabled = (quality != "BALANCED")
@@ -54,6 +84,7 @@ static func build_race_track(parent: Node3D, level_cfg: Dictionary) -> void:
 	var track_len: float = float(level_cfg.track_length)
 	var seed_val: float = float(level_cfg.curve_seed)
 	var amp: float = float(level_cfg.curve_amp)
+	var style: int = int(level_cfg.get("curve_style", 0))
 	var road_half_w := 12.0
 
 	# --- 1. Curved PBR Sunlit Asphalt Highway Mesh ---
@@ -64,8 +95,8 @@ static func build_race_track(parent: Node3D, level_cfg: Dictionary) -> void:
 	for i in range(num_segs):
 		var z0 := 80.0 - float(i) * seg_len
 		var z1 := z0 - seg_len
-		var x0 := get_road_x(z0, seed_val, amp)
-		var x1 := get_road_x(z1, seed_val, amp)
+		var x0 := get_road_x(z0, seed_val, amp, style)
+		var x1 := get_road_x(z1, seed_val, amp, style)
 		var v0 := float(i) * 0.7
 		var v1 := float(i + 1) * 0.7
 
@@ -87,17 +118,17 @@ static func build_race_track(parent: Node3D, level_cfg: Dictionary) -> void:
 	road_mesh.name = "HighwayRoad"
 	road_mesh.mesh = road_st.commit()
 	var road_mat := StandardMaterial3D.new()
-	if ResourceLoader.exists("res://assets/textures/asphalt_diff.jpg"):
+	if ResourceLoader.exists("res://assets/textures/asphalt_realistic_v83.png"):
+		road_mat.albedo_texture = load("res://assets/textures/asphalt_realistic_v83.png")
+	elif ResourceLoader.exists("res://assets/textures/asphalt_diff.jpg"):
 		road_mat.albedo_texture = load("res://assets/textures/asphalt_diff.jpg")
 	if ResourceLoader.exists("res://assets/textures/asphalt_nor.jpg"):
 		road_mat.normal_enabled = true
 		road_mat.normal_texture = load("res://assets/textures/asphalt_nor.jpg")
-		road_mat.normal_scale = 1.15
-	if ResourceLoader.exists("res://assets/textures/asphalt_rough.jpg"):
-		road_mat.roughness_texture = load("res://assets/textures/asphalt_rough.jpg")
-	road_mat.albedo_color = Color(0.36, 0.39, 0.44)
-	road_mat.roughness = 0.44 # Sunlit specular asphalt sheen!
-	road_mat.metallic = 0.14
+		road_mat.normal_scale = 0.85
+	road_mat.albedo_color = Color(0.94, 0.95, 0.98) # Realistic weathered sunlit medium-grey highway tarmac (NOT black!)
+	road_mat.roughness = 0.72
+	road_mat.metallic = 0.06
 	road_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	road_mesh.material_override = road_mat
 	parent.add_child(road_mesh)
@@ -110,8 +141,8 @@ static func build_race_track(parent: Node3D, level_cfg: Dictionary) -> void:
 	for i in range(num_segs):
 		var z0 := 80.0 - float(i) * seg_len
 		var z1 := z0 - seg_len
-		var x0 := get_road_x(z0, seed_val, amp)
-		var x1 := get_road_x(z1, seed_val, amp)
+		var x0 := get_road_x(z0, seed_val, amp, style)
+		var x1 := get_road_x(z1, seed_val, amp, style)
 
 		if i % 2 == 0:
 			for lx in [-4.0, 0.0, 4.0]:
@@ -170,9 +201,9 @@ static func build_race_track(parent: Node3D, level_cfg: Dictionary) -> void:
 		var ocean := MeshInstance3D.new()
 		ocean.name = "CoastalOcean"
 		var om := PlaneMesh.new()
-		om.size = Vector2(1200.0, track_len + 1600.0)
+		om.size = Vector2(3200.0, track_len + 2000.0)
 		ocean.mesh = om
-		ocean.position = Vector3(-560.0, -4.5, -track_len * 0.5)
+		ocean.position = Vector3(-1350.0, -4.5, -track_len * 0.5)
 		if ResourceLoader.exists("res://assets/shaders/ocean_water.gdshader"):
 			var smat := ShaderMaterial.new()
 			smat.shader = load("res://assets/shaders/ocean_water.gdshader")
@@ -182,44 +213,47 @@ static func build_race_track(parent: Node3D, level_cfg: Dictionary) -> void:
 		_build_ocean_yachts(parent, track_len)
 
 	# Sculpted Undulating 3D Coastal Cliffs & Ridges (replaces flat slope!)
-	_build_coastal_cliffs(parent, track_len, max_curve_offset, biome.get("terrain_tex", "grass") == "sand", 1.0)
+	_build_coastal_cliffs(parent, track_len, seed_val, amp, style, biome.get("terrain_tex", "grass") == "sand", 1.0)
 	if not ocean_enabled:
-		_build_coastal_cliffs(parent, track_len, max_curve_offset, biome.get("terrain_tex", "grass") == "sand", -1.0)
+		_build_coastal_cliffs(parent, track_len, seed_val, amp, style, biome.get("terrain_tex", "grass") == "sand", -1.0)
 
 	# --- 4. Architectural Multi-Style Luxury Glass City Skyline (Left across Bay) ---
 	if bool(biome.get("city", true)):
 		_build_city_skyline(parent, track_len, bool(biome.get("night", false)))
 
 	# --- 5. Dense Multi-Species Coastal Foliage (Palms + Broadleaf Trees) + Overhead Highway Gantries + Street Lamps ---
-	_build_coastal_foliage_and_furniture(parent, track_len, seed_val, amp, biome.get("terrain_tex", "grass") == "sand")
+	_build_coastal_foliage_and_furniture(parent, track_len, seed_val, amp, style, biome.get("terrain_tex", "grass") == "sand")
 
 	# --- 6. Start & Finish Cheering Crowd Grandstands + Stylized Female Models ---
-	_build_grandstand_complex(parent, 0.0, get_road_x(0.0, seed_val, amp), "START — SUHAILA RACING")
-	_build_grandstand_complex(parent, -track_len, get_road_x(-track_len, seed_val, amp), "FINISH LINE — SUHAILA CHAMPION")
+	_build_grandstand_complex(parent, 0.0, get_road_x(0.0, seed_val, amp, style), "START — SUHAILA RACING")
+	_build_grandstand_complex(parent, -track_len, get_road_x(-track_len, seed_val, amp, style), "FINISH LINE — SUHAILA CHAMPION")
 
 static func _add_quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Vector3) -> void:
 	st.set_normal(n)
 	st.add_vertex(a); st.add_vertex(c); st.add_vertex(b)
 	st.add_vertex(b); st.add_vertex(c); st.add_vertex(d)
 
-static func _build_coastal_cliffs(parent: Node3D, track_len: float, start_x: float, is_desert: bool, side_sign: float) -> void:
+static func _build_coastal_cliffs(parent: Node3D, track_len: float, seed_val: float, amp: float, style: int, is_desert: bool, side_sign: float) -> void:
 	# Multi-strip undulating 3D rocky coastal cliff terrain ArrayMesh (1 draw call!)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var z_step := 48.0
+	var z_step := 32.0
+	var edge_offset := 15.0
 	var z_rows := int((track_len + 600.0) / z_step)
 	var x_offsets := [-14.0, 2.0, 22.0, 52.0, 95.0, 155.0]
 
 	for r in range(z_rows):
 		var z0 := 140.0 - float(r) * z_step
 		var z1 := z0 - z_step
+		var rx0 := get_road_x(z0, seed_val, amp, style)
+		var rx1 := get_road_x(z1, seed_val, amp, style)
 		for c in range(x_offsets.size() - 1):
 			var d0: float = x_offsets[c]
 			var d1: float = x_offsets[c + 1]
-			var p00 := Vector3(side_sign * (start_x + d0), _cliff_h(d0, z0), z0)
-			var p10 := Vector3(side_sign * (start_x + d1), _cliff_h(d1, z0), z0)
-			var p01 := Vector3(side_sign * (start_x + d0), _cliff_h(d0, z1), z1)
-			var p11 := Vector3(side_sign * (start_x + d1), _cliff_h(d1, z1), z1)
+			var p00 := Vector3(rx0 + side_sign * (edge_offset + d0), _cliff_h(d0, z0), z0)
+			var p10 := Vector3(rx0 + side_sign * (edge_offset + d1), _cliff_h(d1, z0), z0)
+			var p01 := Vector3(rx1 + side_sign * (edge_offset + d0), _cliff_h(d0, z1), z1)
+			var p11 := Vector3(rx1 + side_sign * (edge_offset + d1), _cliff_h(d1, z1), z1)
 
 			var u0 := float(c) * 1.4; var u1 := float(c + 1) * 1.4
 			var v0 := float(r) * 1.2; var v1 := float(r + 1) * 1.2
@@ -343,13 +377,13 @@ static func _build_city_skyline(parent: Node3D, track_len: float, is_night: bool
 	bc_mmi.material_override = bc_mat
 	parent.add_child(bc_mmi)
 
-static func _build_coastal_foliage_and_furniture(parent: Node3D, track_len: float, seed_val: float, amp: float, is_desert: bool) -> void:
+static func _build_coastal_foliage_and_furniture(parent: Node3D, track_len: float, seed_val: float, amp: float, style: int, is_desert: bool) -> void:
 	# 1. Coastal Palm Trees (Leaning Trunks + 6 Arching Alpha-Cutout Palm Fronds — 2 draw calls!)
 	var palm_pos: Array[Vector3] = []
 	var z := 10.0
 	var idx := 0
 	while z > -track_len - 100.0:
-		var rx := get_road_x(z, seed_val, amp)
+		var rx := get_road_x(z, seed_val, amp, style)
 		palm_pos.append(Vector3(rx + 14.8 + float(idx % 3) * 2.2, -1.8, z))
 		z -= 44.0
 		idx += 1
@@ -396,7 +430,7 @@ static func _build_coastal_foliage_and_furniture(parent: Node3D, track_len: floa
 	var tree_pos: Array[Vector3] = []
 	z = -18.0; idx = 0
 	while z > -track_len - 100.0:
-		var rx := get_road_x(z, seed_val, amp)
+		var rx := get_road_x(z, seed_val, amp, style)
 		tree_pos.append(Vector3(rx + 22.0 + float(idx % 5) * 4.2, -1.2, z))
 		z -= 56.0; idx += 1
 
@@ -428,10 +462,13 @@ static func _build_coastal_foliage_and_furniture(parent: Node3D, track_len: floa
 
 	for gi in range(gantry_count):
 		var gz := -180.0 - float(gi) * 240.0
-		var grx := get_road_x(gz, seed_val, amp)
-		g_pillar_mm.set_instance_transform(gi * 2, Transform3D(Basis.IDENTITY, Vector3(grx - 12.6, 4.4, gz)))
-		g_pillar_mm.set_instance_transform(gi * 2 + 1, Transform3D(Basis.IDENTITY, Vector3(grx + 12.6, 4.4, gz)))
-		g_beam_mm.set_instance_transform(gi, Transform3D(Basis.IDENTITY, Vector3(grx, 8.5, gz)))
+		var grx := get_road_x(gz, seed_val, amp, style)
+		var gyaw := get_road_heading(gz, seed_val, amp, style)
+		var gb := Basis(Vector3.UP, gyaw)
+		var gpos := Vector3(grx, 0.0, gz)
+		g_pillar_mm.set_instance_transform(gi * 2, Transform3D(gb, gpos + gb * Vector3(-12.6, 4.4, 0)))
+		g_pillar_mm.set_instance_transform(gi * 2 + 1, Transform3D(gb, gpos + gb * Vector3(12.6, 4.4, 0)))
+		g_beam_mm.set_instance_transform(gi, Transform3D(gb, gpos + Vector3(0, 8.5, 0)))
 
 	var steel_m := StandardMaterial3D.new(); steel_m.albedo_color = Color(0.24, 0.28, 0.34); steel_m.metallic = 0.86; steel_m.roughness = 0.26
 	var gp_mmi := MultiMeshInstance3D.new(); gp_mmi.multimesh = g_pillar_mm; gp_mmi.material_override = steel_m
@@ -455,7 +492,7 @@ static func _build_coastal_foliage_and_furniture(parent: Node3D, track_len: floa
 
 	for pi in range(pole_count):
 		var pz := 15.0 - float(pi) * 68.0
-		var prx := get_road_x(pz, seed_val, amp)
+		var prx := get_road_x(pz, seed_val, amp, style)
 		pole_mm.set_instance_transform(pi, Transform3D(Basis.IDENTITY, Vector3(prx + 12.6, 4.2, pz)))
 		lamp_mm.set_instance_transform(pi, Transform3D(Basis.IDENTITY, Vector3(prx + 11.9, 8.35, pz)))
 
