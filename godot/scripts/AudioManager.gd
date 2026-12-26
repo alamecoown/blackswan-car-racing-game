@@ -5,7 +5,8 @@ var loop_players: Dictionary = {}
 var oneshot_pool: Array[AudioStreamPlayer] = []
 var pool_idx: int = 0
 var bgm_player: AudioStreamPlayer = null
-var _bgm_target_db: float = -5.5
+var _bgm_target_db: float = -6.0
+var _bgm_tween: Tween = null
 
 const SFX_FILES := [
 	"engine_v12", "nitro_roar", "rocket_launch", "explosion", "crash_metal",
@@ -68,7 +69,7 @@ func play_sfx(key: String, volume_db: float = -4.0, pitch: float = 1.0) -> void:
 	var p: AudioStreamPlayer = oneshot_pool[pool_idx]
 	pool_idx = (pool_idx + 1) % oneshot_pool.size()
 	p.stream = sfx_streams[key]
-	p.volume_db = volume_db
+	p.volume_db = minf(volume_db, -2.5)
 	p.pitch_scale = pitch
 	p.play()
 
@@ -80,7 +81,7 @@ func update_loop(key: String, active: bool, volume_db: float = -8.0, pitch: floa
 		if lp.playing:
 			lp.stop()
 		return
-	lp.volume_db = volume_db
+	lp.volume_db = minf(volume_db, -4.5)
 	lp.pitch_scale = clampf(pitch, 0.4, 3.0)
 	if not lp.playing and lp.stream != null:
 		lp.play()
@@ -92,9 +93,13 @@ func stop_all_loops() -> void:
 			lp.stop()
 
 func set_bgm_mode(in_race: bool) -> void:
-	_bgm_target_db = -13.0 if in_race else -5.5
+	_bgm_target_db = -24.0 if in_race else -6.0
 	if bgm_player == null:
 		return
-	bgm_player.volume_db = _bgm_target_db
 	if GameData.sound_enabled and not bgm_player.playing and bgm_player.stream != null:
+		bgm_player.volume_db = -30.0
 		bgm_player.play()
+	if _bgm_tween != null and _bgm_tween.is_valid():
+		_bgm_tween.kill()
+	_bgm_tween = create_tween()
+	_bgm_tween.tween_property(bgm_player, "volume_db", _bgm_target_db, 1.05 if in_race else 0.85).set_trans(Tween.TRANS_SINE)

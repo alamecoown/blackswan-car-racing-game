@@ -1086,7 +1086,8 @@ func _step_countdown(delta: float) -> void:
 			4:
 				countdown_active = false
 				_go_banner_t = 0.85
-				AudioManager.play_sfx("launch_burnout", -2.0)
+				AudioManager.set_bgm_mode(true)
+				AudioManager.play_sfx("launch_burnout", -3.0)
 				AudioManager.play_sfx("crowd_cheer", -3.0)
 				emit_signal("countdown_updated", "GO!", Color(0.18, 1.0, 0.42), true)
 

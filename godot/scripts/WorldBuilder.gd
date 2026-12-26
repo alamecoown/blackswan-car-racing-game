@@ -12,27 +12,27 @@ static func setup_environment(world_env: WorldEnvironment, sun: DirectionalLight
 	var hdr_path: String = biome.get("hdri", "res://assets/hdri/alpine_day.hdr")
 	if ResourceLoader.exists(hdr_path):
 		sky_mat.panorama = load(hdr_path)
-	sky_mat.energy_multiplier = float(biome.get("sky_energy", 1.28))
+	sky_mat.energy_multiplier = float(biome.get("sky_energy", 1.15)) * 0.72
 	sky.sky_material = sky_mat
 	env.sky = sky
 
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.88 if not biome.get("night", false) else 0.52
+	env.ambient_light_energy = 0.36 if not biome.get("night", false) else 0.24
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.06
+	env.tonemap_exposure = 0.84
 	env.tonemap_white = 4.5
 
 	# Console-grade vibrant color grading
 	env.adjustment_enabled = true
-	env.adjustment_brightness = 1.02
-	env.adjustment_contrast = 1.10
-	env.adjustment_saturation = 1.16
+	env.adjustment_brightness = 0.90
+	env.adjustment_contrast = 1.15
+	env.adjustment_saturation = 1.08
 
 	env.glow_enabled = (quality != "BALANCED")
-	env.glow_intensity = 0.42
-	env.glow_strength = 0.88
-	env.glow_bloom = 0.14
+	env.glow_intensity = 0.24
+	env.glow_strength = 0.72
+	env.glow_bloom = 0.08
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 
 	# Atmospheric sunlit horizon haze (aerial perspective!)
@@ -44,7 +44,7 @@ static func setup_environment(world_env: WorldEnvironment, sun: DirectionalLight
 	world_env.environment = env
 
 	sun.light_color = biome.get("sun_color", Color(1.0, 0.96, 0.88))
-	sun.light_energy = float(biome.get("sun_energy", 1.95))
+	sun.light_energy = minf(1.08, float(biome.get("sun_energy", 1.8)) * 0.56)
 	sun.rotation_degrees = Vector3(float(biome.get("sun_pitch", -32.0)), float(biome.get("sun_yaw", 38.0)), 0.0)
 	sun.shadow_enabled = (quality != "BALANCED")
 	sun.directional_shadow_max_distance = 125.0 if quality == "ULTRA" else 80.0
@@ -733,12 +733,12 @@ static func build_garage_workshop(parent: Node3D) -> Node3D:
 	# 8. Dramatic 3-Point Studio Spotlights (Warm Key + Cool Electric-Cyan Rim!)
 	var key_spot := SpotLight3D.new()
 	key_spot.position = Vector3(0.5, 6.0, 2.5); key_spot.rotation_degrees = Vector3(-68.0, 0.0, 0.0)
-	key_spot.light_color = Color(1.0, 0.96, 0.90); key_spot.light_energy = 3.6; key_spot.spot_range = 18.0; key_spot.spot_angle = 52.0
+	key_spot.light_color = Color(1.0, 0.96, 0.90); key_spot.light_energy = 3.2; key_spot.spot_range = 18.0; key_spot.spot_angle = 52.0
 	garage.add_child(key_spot)
 
 	var rim_spot := SpotLight3D.new()
 	rim_spot.position = Vector3(-5.5, 4.2, -3.5); rim_spot.rotation_degrees = Vector3(-38.0, -52.0, 0.0)
-	rim_spot.light_color = Color(0.28, 0.78, 1.0); rim_spot.light_energy = 2.6; rim_spot.spot_range = 16.0; rim_spot.spot_angle = 48.0
+	rim_spot.light_color = Color(0.28, 0.78, 1.0); rim_spot.light_energy = 2.4; rim_spot.spot_range = 16.0; rim_spot.spot_angle = 48.0
 	garage.add_child(rim_spot)
 
 	# Wrench Sparks VFX (triggered on upgrade / repair)

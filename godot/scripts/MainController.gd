@@ -183,7 +183,7 @@ func _start_selected_race() -> void:
 	modal_panel.visible = false
 	finish_panel.visible = false
 	pause_panel.visible = false
-	AudioManager.set_bgm_mode(true)
+	# Keep smooth Menu BGM playing during 3-2-1-READY countdown; RaceController fades down on GO!
 	hud_root.visible = true
 	race_ctrl.start_race(GameData.current_level, world_env, sun, camera)
 
@@ -391,7 +391,7 @@ func _build_splash_ui() -> void:
 	card.add_child(vb)
 
 	var sponsor := Label.new()
-	sponsor.text = "The game sponsored and developed by Blackswan Team\nwww.blackswanofficial.xyz  •  Native Godot 4 3D Engine (v8.1 ULTIMATE)"
+	sponsor.text = "The game sponsored and developed by Blackswan Team\nwww.blackswanofficial.xyz  •  Native Godot 4 3D Engine (v8.2 ULTIMATE)"
 	sponsor.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sponsor.add_theme_font_size_override("font_size", 16)
 	sponsor.add_theme_color_override("font_color", Color(0.92, 0.96, 1.0))
@@ -1242,38 +1242,36 @@ func _open_settings_modal() -> void:
 # AUTOMATED VISUAL VERIFICATION SCREENSHOT CAPTURE (--screenshot-mode)
 # ==============================================================================
 func _run_screenshot_capture() -> void:
-	# Shot 1: Motorsport Starting Grid with 9 Upgraded Rival Supercars + Huge "3" Countdown!
+	# Shot 1: Balanced High-Contrast Moody Luxury Garage Showroom (v8.2)
 	splash_panel.visible = false
-	menu_root.visible = false
+	menu_root.visible = true
+	_refresh_garage_ui()
+	garage_orbit_angle = 0.42
+	for i in range(6):
+		await get_tree().process_frame
+	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.2-suhaila-garage.png")
+	print("SAVED_SHOT: garage")
+
+	# Shot 2: Balanced Contrast Starting Grid & 3-2-1-READY-GO Countdown (v8.2)
 	GameData.current_level = 1
 	_start_selected_race()
 	for i in range(6):
 		await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.1-suhaila-countdown.png")
+	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.2-suhaila-countdown.png")
 	print("SAVED_SHOT: countdown")
 
-	# Shot 2: Active Race with Road Weapon Crate & Mounted 3D RoofLauncher Turret!
+	# Shot 3: Balanced Contrast Coastal Race with Deep Sapphire Ocean & Mounted 3D Turret (v8.2)
 	race_ctrl.skip_countdown_now()
 	for pk in race_ctrl.pickups:
-		if not pk.collected and str(pk.weapon.effect) == "rocket":
+		if str(pk.weapon.effect) == "rocket":
 			race_ctrl._equip_weapon(pk.weapon)
 			break
 	race_ctrl.player_z = -48.0
 	race_ctrl.prev_player_z = -48.0
 	for i in range(6):
 		await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.1-suhaila-race.png")
+	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.2-suhaila-race.png")
 	print("SAVED_SHOT: race")
-
-	# Shot 3: Action Shot — FIRE Button Actively Firing Homing Rocket + Explosion + 3X Boost!
-	race_ctrl.weapon_cd = 0.0
-	race_ctrl._last_fire_ms = -1000
-	race_ctrl.trigger_fire_action()
-	race_ctrl.boost_timer = 8.0
-	for i in range(8):
-		await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.1-suhaila-action.png")
-	print("SAVED_SHOT: action")
 
 	get_tree().quit(0)
 
