@@ -8,7 +8,7 @@ config_version=5
 
 config/name="SUHAILA"
 config/description="SUHAILA — The game sponsored and developed by Blackswan Team - www.blackswanofficial.xyz"
-config/version="8.0.0"
+config/version="8.1.0"
 run/main_scene="res://scenes/Main.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 boot_splash/bg_color=Color(0.03, 0.05, 0.1, 1)

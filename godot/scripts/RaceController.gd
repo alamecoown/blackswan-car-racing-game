@@ -4,6 +4,7 @@ class_name RaceController
 signal hud_updated(state: Dictionary)
 signal race_finished(position: int, reward: float, time_sec: float)
 signal toast_message(msg: String, color: Color)
+signal countdown_updated(text: String, color: Color, visible_on: bool)
 
 var level_cfg: Dictionary = {}
 var track_root: Node3D = null
@@ -54,6 +55,11 @@ var heli_hp: float = 120.0
 var heli_bomb_cd: float = 3.5
 
 var _flash_t: float = 0.0
+var countdown_active: bool = false
+var countdown_t: float = 0.0
+var _countdown_step: int = -1
+var _go_banner_t: float = 0.0
+var _last_fire_ms: int = -1000
 
 func start_race(lvl: int, env_node: WorldEnvironment, sun_node: DirectionalLight3D, cam_node: Camera3D) -> void:
 	clear_race()
@@ -79,11 +85,15 @@ func start_race(lvl: int, env_node: WorldEnvironment, sun_node: DirectionalLight
 
 	max_base_speed = 64.0 + float(stats.top_speed) * 0.42
 	player_hp = clampf(100.0 - float(st.damage) * 0.65, 25.0, 100.0)
-	player_z = -6.0
-	prev_player_z = -6.0
+	player_z = -4.0
+	prev_player_z = -4.0
 	player_lane_x = 0.0
 	player_y = 0.0
-	player_speed = 18.0
+	player_speed = 0.0
+	countdown_active = true
+	countdown_t = 0.0
+	_countdown_step = -1
+	_go_banner_t = 0.0
 	nitro_fuel = 100.0
 	boost_timer = 0.0
 	barrel_roll_timer = 0.0
@@ -105,8 +115,14 @@ func start_race(lvl: int, env_node: WorldEnvironment, sun_node: DirectionalLight
 
 	_prewarm_vfx()
 	_update_player_transform(0.016)
+	# Snap camera cleanly onto the Starting Grid & trigger countdown step 0 ("3")!
+	if camera != null and player_car != null:
+		camera.global_position = player_car.global_position + Vector3(0.0, 3.6, 8.8)
+		camera.look_at(player_car.global_position + Vector3(0.0, 1.35, -18.0), Vector3.UP)
+		camera.fov = 66.0
+	_update_rivals_grid_positions()
 	AudioManager.play_sfx("crowd_cheer", -5.0)
-	AudioManager.play_sfx("launch_burnout", -4.0)
+	_step_countdown(0.0)
 
 func clear_race() -> void:
 	is_running = false
@@ -142,14 +158,26 @@ func _spawn_rivals() -> void:
 		var col: Array = rival_colors[i % rival_colors.size()]
 		var c := CarBuilder.build_fast_ai_car(col[0], col[1], false, 1.0)
 		track_root.add_child(c)
-		var lane := -6.5 + float(i % 4) * 4.3
-		var start_z := -22.0 - float(i) * 14.0
+		var grid_row := int(i / 3)
+		var grid_col := i % 3
+		var lane := (-5.2 + float(grid_col) * 5.2) + (0.6 if grid_row % 2 == 1 else -0.6)
+		var start_z := -11.5 - float(grid_row) * 8.5 - float(grid_col) * 1.4
 		var r_name: String = GameData.mp_players[i] if (GameData.multiplayer_mode and i < GameData.mp_players.size()) else names[i]
+		var tag := Label3D.new()
+		tag.text = r_name
+		tag.font_size = 44
+		tag.modulate = Color(1.0, 0.96, 0.85)
+		tag.outline_modulate = Color(0.02, 0.03, 0.06)
+		tag.outline_size = 14
+		tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		tag.position = Vector3(0, 2.05, 0)
+		c.add_child(tag)
 		rivals.append({
 			"node": c,
 			"z": start_z,
 			"lane_x": lane,
-			"speed": max_base_speed * randf_range(0.84, 0.98),
+			"speed": max_base_speed * randf_range(0.86, 0.98),
+			"cur_speed": 0.0,
 			"hp": 100.0,
 			"name": r_name,
 			"netted_t": 0.0,
@@ -230,7 +258,7 @@ func _spawn_hurdles() -> void:
 func _spawn_weapon_pickups() -> void:
 	var pool := GameData.get_weapons_for_level(int(level_cfg.level))
 	var track_len: float = float(level_cfg.track_length)
-	var count := 28
+	var count := 34
 	var crate_mesh := BoxMesh.new()
 	crate_mesh.size = Vector3(2.2, 2.2, 2.2)
 
@@ -238,8 +266,8 @@ func _spawn_weapon_pickups() -> void:
 	var tex_cache: Dictionary = {}
 	for i in range(count):
 		var w: Dictionary = pool[i % pool.size()]
-		var z := -38.0 if i == 0 else (-140.0 - float(i - 1) * ((track_len - 300.0) / float(count - 1)))
-		var lane := 2.8 if i == 0 else (-6.4 + float((i * 3) % 5) * 3.2)
+		var z := -95.0 - float(i) * ((track_len - 220.0) / float(maxi(1, count - 1)))
+		var lane := 0.0 if i == 0 else (-5.8 + float((i * 3) % 5) * 2.9)
 		var rx := WorldBuilder.get_road_x(z, float(level_cfg.curve_seed), float(level_cfg.curve_amp))
 
 		var p := Node3D.new()
@@ -311,19 +339,36 @@ func trigger_power_booster() -> void:
 		emit_signal("toast_message", "3X POWER BOOSTER ENGAGED!", Color(0.25, 0.88, 1.0))
 
 func trigger_fire_action() -> void:
-	if not is_running or is_paused or is_finished:
+	if not is_running or is_paused or is_finished or countdown_active:
 		return
+	var now_ms := Time.get_ticks_msec()
+	if now_ms - _last_fire_ms < 120:
+		return
+	_last_fire_ms = now_ms
 	if active_weapon.is_empty():
-		emit_signal("toast_message", "PICK UP A ROAD WEAPON ICON FIRST!", Color(1.0, 0.72, 0.2))
+		AudioManager.play_sfx("ui_click", -2.0, 0.72)
+		emit_signal("toast_message", "NO WEAPON — DRIVE OVER ROAD CRATES!", Color(1.0, 0.78, 0.18))
 		return
 	if weapon_cd > 0.0:
 		return
-	var eff: String = active_weapon.effect
-	weapon_cd = 0.45
+	var eff: String = str(active_weapon.get("effect", "rocket"))
+	weapon_cd = 0.35
 
 	match eff:
 		"rocket":
 			_fire_rocket()
+		"wings":
+			player_y = maxf(player_y, 4.2)
+			_fire_rocket()
+			emit_signal("toast_message", "SKY WINGS AERIAL STRIKE!", Color(0.25, 0.92, 1.0))
+		"invisible":
+			_do_speed_drain()
+			_fire_rocket()
+			emit_signal("toast_message", "PHANTOM EMP PULSE FIRED!", Color(0.62, 0.48, 1.0))
+		"auto_align":
+			boost_timer = maxf(boost_timer, 3.5)
+			_fire_rocket()
+			emit_signal("toast_message", "AUTO-ALIGN GUIDED STRIKE!", Color(0.18, 0.96, 1.0))
 		"jump_second":
 			_do_hyper_jump_to_second()
 		"slow_mo":
@@ -338,6 +383,8 @@ func trigger_fire_action() -> void:
 			player_hp = minf(100.0, player_hp + 35.0)
 			AudioManager.play_sfx("garage_wrench", -4.0)
 			emit_signal("toast_message", "NANO REPAIR +35% HP!", Color(0.25, 1.0, 0.45))
+		_:
+			_fire_rocket()
 		_:
 			_fire_rocket()
 
@@ -488,6 +535,28 @@ func _process(delta: float) -> void:
 	if is_finished:
 		_update_finish_camera(delta)
 		return
+
+	if countdown_active:
+		_step_countdown(delta)
+		_update_player_transform(delta)
+		_update_rivals_grid_positions()
+		# Slight dramatic grid pan so player sees all 9 sleek rival supercars lined up ahead!
+		if camera != null and player_car != null:
+			var sway := sin(countdown_t * 1.15) * 1.1
+			camera.global_position = camera.global_position.lerp(player_car.global_position + Vector3(sway, 3.55, 8.6), clampf(delta * 6.0, 0.0, 1.0))
+			camera.look_at(player_car.global_position + Vector3(0.0, 1.3, -18.0), Vector3.UP)
+		emit_signal("hud_updated", {
+			"kmh": 0, "pos": _compute_player_position(), "total": rivals.size() + 1,
+			"level": int(level_cfg.level), "biome": str(level_cfg.biome.name),
+			"hp": player_hp, "nitro": nitro_fuel, "boosting": false,
+			"progress": 0.0, "weapon": active_weapon, "weapon_timer": 0.0, "target_name": ""
+		})
+		return
+
+	if _go_banner_t > 0.0:
+		_go_banner_t -= delta
+		if _go_banner_t <= 0.0:
+			emit_signal("countdown_updated", "", Color.WHITE, false)
 
 	race_time += delta
 	if weapon_cd > 0.0:
@@ -650,7 +719,8 @@ func _update_rivals(delta: float) -> void:
 		elif dz_to_p < -220.0:
 			spd *= 0.88
 
-		r.z -= spd * delta
+		r.cur_speed = lerpf(float(r.get("cur_speed", 0.0)), spd, clampf(delta * 1.85, 0.0, 1.0))
+		r.z -= float(r.cur_speed) * delta
 		var rx := WorldBuilder.get_road_x(float(r.z), float(level_cfg.curve_seed), float(level_cfg.curve_amp))
 		r.node.position = Vector3(rx + float(r.lane_x), 0.0, float(r.z))
 		CarBuilder.spin_wheels(r.node, spd * delta * 2.2)
@@ -742,25 +812,19 @@ func _update_pickups_and_hurdles(delta: float) -> void:
 	var is_ghost: bool = (not active_weapon.is_empty() and active_weapon.effect == "invisible")
 	var is_flying: bool = (not active_weapon.is_empty() and active_weapon.effect == "wings")
 
-	var z_min := minf(prev_player_z, player_z) - 3.2
-	var z_max := maxf(prev_player_z, player_z) + 3.2
+	var z_min := minf(prev_player_z, player_z) - 4.0
+	var z_max := maxf(prev_player_z, player_z) + 4.0
 
 	for pk in pickups:
 		if pk.collected:
 			continue
-		# Only spin the crate mesh (child 0), keep floating Sprite3D/Label3D crisp & facing camera!
 		if pk.node.get_child_count() > 0:
 			pk.node.get_child(0).rotate_y(delta * 1.8)
 		var pk_z: float = float(pk.z)
-		if pk_z >= z_min and pk_z <= z_max and absf(float(pk.lane_x) - player_lane_x) <= 3.8:
+		if pk_z >= z_min and pk_z <= z_max and absf(float(pk.lane_x) - player_lane_x) <= 4.2:
 			pk.collected = true
 			pk.node.visible = false
-			# Level upgrade gating check (Level 1 always passes: req=0)
-			if not GameData.is_car_upgraded_for_level(GameData.selected_car_id, int(level_cfg.level)):
-				AudioManager.play_sfx("ui_click", -2.0, 0.55)
-				emit_signal("toast_message", "UPGRADE CAR IN GARAGE TO USE WEAPONS ON LVL %d!" % int(level_cfg.level), Color(1.0, 0.22, 0.18))
-			else:
-				_equip_weapon(pk.weapon)
+			_equip_weapon(pk.weapon)
 
 	for h in hurdles:
 		if is_ghost or is_flying:
@@ -787,6 +851,8 @@ func _equip_weapon(w: Dictionary) -> void:
 		roof.visible = (eff == "rocket")
 	if wings:
 		wings.visible = (eff == "wings")
+	var show_aura := (eff != "rocket" and eff != "wings" and eff != "invisible")
+	CarBuilder.set_energy_aura(player_car, show_aura, w.get("color", Color(0.2, 0.9, 1.0)))
 
 	# IMMEDIATELY APPLY 3D WEAPON EFFECT ON PICKUP (no silent wait!)
 	match eff:
@@ -818,6 +884,7 @@ func _clear_active_weapon() -> void:
 		if wings:
 			wings.visible = false
 		CarBuilder.set_car_ghost_mode(player_car, false)
+		CarBuilder.set_energy_aura(player_car, false)
 	active_weapon = {}
 	weapon_timer = 0.0
 
@@ -957,6 +1024,7 @@ func _update_finish_camera(delta: float) -> void:
 
 # Used by automated visual verification to capture a cinematic action combat shot
 func setup_action_showcase() -> void:
+	skip_countdown_now()
 	boost_timer = 8.0
 	player_speed = max_base_speed * 2.0
 	if police_cars.is_empty():
@@ -980,3 +1048,52 @@ func setup_action_showcase() -> void:
 	_update_player_transform(0.016)
 	_update_rivals(0.016)
 	_update_police(0.016)
+
+func _update_rivals_grid_positions() -> void:
+	for r in rivals:
+		var rx := WorldBuilder.get_road_x(float(r.z), float(level_cfg.curve_seed), float(level_cfg.curve_amp))
+		r.node.position = Vector3(rx + float(r.lane_x), 0.0, float(r.z))
+
+func _step_countdown(delta: float) -> void:
+	countdown_t += delta
+	var step := 0
+	if countdown_t >= 3.65:
+		step = 4
+	elif countdown_t >= 2.85:
+		step = 3
+	elif countdown_t >= 1.90:
+		step = 2
+	elif countdown_t >= 0.95:
+		step = 1
+	else:
+		step = 0
+
+	if step != _countdown_step:
+		_countdown_step = step
+		match step:
+			0:
+				AudioManager.play_sfx("ui_click", 1.0, 0.78)
+				emit_signal("countdown_updated", "3", Color(1.0, 0.22, 0.20), true)
+			1:
+				AudioManager.play_sfx("ui_click", 1.0, 0.90)
+				emit_signal("countdown_updated", "2", Color(1.0, 0.56, 0.10), true)
+			2:
+				AudioManager.play_sfx("ui_click", 1.0, 1.05)
+				emit_signal("countdown_updated", "1", Color(1.0, 0.88, 0.14), true)
+			3:
+				AudioManager.play_sfx("ui_click", 1.5, 1.25)
+				emit_signal("countdown_updated", "READY...", Color(0.18, 0.92, 1.0), true)
+			4:
+				countdown_active = false
+				_go_banner_t = 0.85
+				AudioManager.play_sfx("launch_burnout", -2.0)
+				AudioManager.play_sfx("crowd_cheer", -3.0)
+				emit_signal("countdown_updated", "GO!", Color(0.18, 1.0, 0.42), true)
+
+func skip_countdown_now() -> void:
+	countdown_active = false
+	_go_banner_t = 0.0
+	emit_signal("countdown_updated", "", Color.WHITE, false)
+	player_speed = max_base_speed * 0.82
+	for r in rivals:
+		r.cur_speed = float(r.speed)

@@ -264,18 +264,38 @@ static func build_supercar(primary_color: Color, accent_color: Color, is_police:
 	var roof_rkt := Node3D.new()
 	roof_rkt.name = "RoofLauncher"
 	roof_rkt.visible = false
-	roof_rkt.position = Vector3(0, 1.32, -0.05)
+	roof_rkt.position = Vector3(0, 1.36, -0.05)
 	visual.add_child(roof_rkt)
-	var rkt_box := MeshInstance3D.new()
-	var rb := BoxMesh.new()
-	rb.size = Vector3(0.55, 0.24, 0.95)
-	rkt_box.mesh = rb
 	var rkt_mat := StandardMaterial3D.new()
-	rkt_mat.albedo_color = Color(0.85, 0.18, 0.12)
-	rkt_mat.metallic = 0.7
-	rkt_mat.roughness = 0.3
-	rkt_box.material_override = rkt_mat
-	roof_rkt.add_child(rkt_box)
+	rkt_mat.albedo_color = Color(0.14, 0.16, 0.20); rkt_mat.metallic = 0.85; rkt_mat.roughness = 0.22
+	var rkt_glow := StandardMaterial3D.new()
+	rkt_glow.albedo_color = Color(1.0, 0.22, 0.08); rkt_glow.emission_enabled = true; rkt_glow.emission = Color(1.0, 0.28, 0.06); rkt_glow.emission_energy_multiplier = 3.2
+	var mount := MeshInstance3D.new(); var mm := BoxMesh.new(); mm.size = Vector3(1.15, 0.16, 0.65); mount.mesh = mm; mount.material_override = rkt_mat
+	roof_rkt.add_child(mount)
+	for sx in [-0.46, 0.46]:
+		var pod := MeshInstance3D.new(); var pm := CylinderMesh.new(); pm.top_radius = 0.17; pm.bottom_radius = 0.19; pm.height = 1.35; pm.radial_segments = 12
+		pod.mesh = pm; pod.material_override = rkt_mat; pod.rotation_degrees = Vector3(90, 0, 0); pod.position = Vector3(sx, 0.14, -0.08)
+		roof_rkt.add_child(pod)
+		var tip := MeshInstance3D.new(); var tm := SphereMesh.new(); tm.radius = 0.15; tm.height = 0.30
+		tip.mesh = tm; tip.material_override = rkt_glow; tip.position = Vector3(sx, 0.14, -0.76)
+		roof_rkt.add_child(tip)
+
+	# --- Glowing 3D Utility/Power Energy Aura (Auto-Align / Speed Drain / Net Trap / Jump) ---
+	var energy_aura := Node3D.new()
+	energy_aura.name = "EnergyAura"
+	energy_aura.visible = false
+	visual.add_child(energy_aura)
+	var aura_mat := StandardMaterial3D.new()
+	aura_mat.albedo_color = Color(0.2, 0.9, 1.0, 0.72)
+	aura_mat.emission_enabled = true; aura_mat.emission = Color(0.2, 0.9, 1.0); aura_mat.emission_energy_multiplier = 2.8
+	aura_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	for sx in [-1.22, 1.22]:
+		var rail := MeshInstance3D.new(); var rm := BoxMesh.new(); rm.size = Vector3(0.14, 0.18, 4.3)
+		rail.mesh = rm; rail.material_override = aura_mat; rail.position = Vector3(sx, 0.45, 0.0)
+		energy_aura.add_child(rail)
+	var halo := MeshInstance3D.new(); var hm := TorusMesh.new(); hm.inner_radius = 1.15; hm.outer_radius = 1.32
+	halo.mesh = hm; halo.material_override = aura_mat; halo.position = Vector3(0, 1.35, 0.0)
+	energy_aura.add_child(halo)
 
 	# --- Deployable Sky Wings (visible when Wings weapon active) ---
 	var sky_wings := Node3D.new()
@@ -292,7 +312,7 @@ static func build_supercar(primary_color: Color, accent_color: Color, is_police:
 	for side in [-1.0, 1.0]:
 		var w := MeshInstance3D.new()
 		var wm := BoxMesh.new()
-		wm.size = Vector3(2.4, 0.08, 1.15)
+		wm.size = Vector3(2.9, 0.12, 1.35)
 		w.mesh = wm
 		w.material_override = wing_glow
 		w.position = Vector3(side * 2.1, 0.12, 0.1)
@@ -752,6 +772,16 @@ static func build_fast_ai_car(primary_color: Color, accent_color: Color, is_poli
 		visual.add_child(net_cage)
 
 	root.scale = Vector3.ONE * scale_factor
+	# Twin Metallic Exhaust Pipes with idle orange glow for Starting Grid & Race realism!
+	var ex_mat := StandardMaterial3D.new(); ex_mat.albedo_color = Color(0.18, 0.20, 0.24); ex_mat.metallic = 0.92; ex_mat.roughness = 0.18
+	var ex_glow := StandardMaterial3D.new(); ex_glow.albedo_color = Color(1.0, 0.48, 0.12); ex_glow.emission_enabled = true; ex_glow.emission = Color(1.0, 0.45, 0.08); ex_glow.emission_energy_multiplier = 2.6
+	for sx in [-0.46, 0.46]:
+		var ex := MeshInstance3D.new(); var em := CylinderMesh.new(); em.top_radius = 0.13; em.bottom_radius = 0.13; em.height = 0.36; em.radial_segments = 10
+		ex.mesh = em; ex.material_override = ex_mat; ex.rotation_degrees = Vector3(90, 0, 0); ex.position = Vector3(sx, 0.34, 2.22)
+		visual.add_child(ex)
+		var eg := MeshInstance3D.new(); var egm := SphereMesh.new(); egm.radius = 0.10; egm.height = 0.20
+		eg.mesh = egm; eg.material_override = ex_glow; eg.position = Vector3(sx, 0.34, 2.38)
+		visual.add_child(eg)
 	return root
 
 static func _add_contact_shadow(parent: Node3D) -> void:
@@ -803,3 +833,15 @@ static func _build_sculpted_supercar_body_mesh() -> ArrayMesh:
 	st.add_vertex(Vector3(sr[2], sr[4], sr[0])); st.add_vertex(Vector3(sr[1], sr[3], sr[0])); st.add_vertex(Vector3(-sr[1], sr[3], sr[0]))
 	st.generate_normals()
 	return st.commit()
+
+static func set_energy_aura(car_root: Node3D, visible_on: bool, col: Color = Color(0.2, 0.9, 1.0)) -> void:
+	var aura := car_root.get_node_or_null("Visual/EnergyAura")
+	if aura == null:
+		return
+	aura.visible = visible_on
+	if visible_on:
+		for c in aura.get_children():
+			if c is MeshInstance3D and c.material_override is StandardMaterial3D:
+				var m: StandardMaterial3D = c.material_override
+				m.albedo_color = Color(col.r, col.g, col.b, 0.72)
+				m.emission = col

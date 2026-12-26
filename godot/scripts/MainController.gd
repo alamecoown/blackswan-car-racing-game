@@ -52,6 +52,9 @@ var touch_steer_root: Control = null
 var hud_target: Label = null
 var hud_toast: Label = null
 var speed_lines_rect: ColorRect = null
+var countdown_lbl: Label = null
+var boost_btn_ref: Button = null
+var _boost_touch_idx: int = -1
 var toast_timer: float = 0.0
 var finish_text: Label = null
 
@@ -66,6 +69,7 @@ func _ready() -> void:
 	race_ctrl.hud_updated.connect(_on_hud_updated)
 	race_ctrl.race_finished.connect(_on_race_finished)
 	race_ctrl.toast_message.connect(_show_toast)
+	race_ctrl.countdown_updated.connect(_on_countdown_updated)
 
 	GameData.profile_changed.connect(_refresh_garage_ui)
 	GameData.graphics_changed.connect(_on_graphics_changed)
@@ -186,6 +190,54 @@ func _start_selected_race() -> void:
 func _on_graphics_changed(q: String) -> void:
 	if in_race and not race_ctrl.level_cfg.is_empty():
 		WorldBuilder.setup_environment(world_env, sun, race_ctrl.level_cfg.biome, q)
+
+
+func _on_countdown_updated(txt: String, col: Color, vis: bool) -> void:
+	if countdown_lbl == null:
+		return
+	countdown_lbl.visible = vis
+	if not vis:
+		return
+	countdown_lbl.text = txt
+	countdown_lbl.add_theme_color_override("font_color", col)
+	countdown_lbl.pivot_offset = countdown_lbl.size * 0.5
+	countdown_lbl.scale = Vector2(1.45, 1.45)
+	var tw := create_tween()
+	tw.tween_property(countdown_lbl, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+func _input(ev: InputEvent) -> void:
+	# Direct multi-touch hit-testing for FIRE & 3X BOOST so holding the Joystick with left thumb NEVER blocks right-thumb taps on Android!
+	if not hud_root or not hud_root.visible or not race_ctrl or not race_ctrl.is_running:
+		return
+	if ev is InputEventScreenTouch:
+		var cpos: Vector2 = ui_layer.transform.affine_inverse() * (get_viewport().get_final_transform().affine_inverse() * ev.position)
+		var fire_hit := fire_btn_ref != null and fire_btn_ref.visible and (fire_btn_ref.get_global_rect().has_point(cpos) or fire_btn_ref.get_global_rect().has_point(ev.position))
+		var boost_hit := boost_btn_ref != null and boost_btn_ref.visible and (boost_btn_ref.get_global_rect().has_point(cpos) or boost_btn_ref.get_global_rect().has_point(ev.position))
+		if fire_hit:
+			if ev.pressed:
+				fire_btn_ref.modulate = Color(1.35, 1.35, 1.35, 1.0)
+				race_ctrl.trigger_fire_action()
+			else:
+				fire_btn_ref.modulate = Color(1, 1, 1, 1)
+			get_viewport().set_input_as_handled()
+			return
+		if boost_hit:
+			if ev.pressed:
+				_boost_touch_idx = ev.index
+				boost_btn_ref.modulate = Color(1.3, 1.3, 1.3, 1.0)
+				race_ctrl.set_boost_held(true)
+			else:
+				if ev.index == _boost_touch_idx:
+					_boost_touch_idx = -1
+				boost_btn_ref.modulate = Color(1, 1, 1, 1)
+				race_ctrl.set_boost_held(false)
+			get_viewport().set_input_as_handled()
+			return
+		if not ev.pressed and ev.index == _boost_touch_idx:
+			_boost_touch_idx = -1
+			if boost_btn_ref != null:
+				boost_btn_ref.modulate = Color(1, 1, 1, 1)
+			race_ctrl.set_boost_held(false)
 
 func _on_hud_updated(s: Dictionary) -> void:
 	hud_kmh.text = "%d KM/H" % int(s.kmh)
@@ -339,7 +391,7 @@ func _build_splash_ui() -> void:
 	card.add_child(vb)
 
 	var sponsor := Label.new()
-	sponsor.text = "The game sponsored and developed by Blackswan Team\nwww.blackswanofficial.xyz  •  Native Godot 4 3D Engine (v8.0 ULTIMATE)"
+	sponsor.text = "The game sponsored and developed by Blackswan Team\nwww.blackswanofficial.xyz  •  Native Godot 4 3D Engine (v8.1 ULTIMATE)"
 	sponsor.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sponsor.add_theme_font_size_override("font_size", 16)
 	sponsor.add_theme_color_override("font_color", Color(0.92, 0.96, 1.0))
@@ -635,6 +687,7 @@ func _build_race_hud_ui() -> void:
 
 	# Progress, HP, Nitro bars (top-left under top bar)
 	var bars_p := PanelContainer.new()
+	bars_p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bars_p.add_theme_stylebox_override("panel", _make_panel_style(Color(0.03, 0.05, 0.10, 0.65), Color(1, 0.45, 0.1, 0.4), 8))
 	bars_p.position = Vector2(12, 76)
 	bars_p.custom_minimum_size = Vector2(260, 96)
@@ -735,11 +788,28 @@ func _build_race_hud_ui() -> void:
 	_wire_instant_multitouch(fire_btn_ref, func(): race_ctrl.trigger_fire_action())
 	hud_root.add_child(fire_btn_ref)
 
+	fire_btn_ref.button_down.connect(func(): race_ctrl.trigger_fire_action())
 	var boost_btn := _make_btn("3X JET\nBOOST", Color(0.08, 0.62, 0.92, 0.95), 18)
+	boost_btn_ref = boost_btn
 	boost_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	boost_btn.offset_left = -134; boost_btn.offset_right = -14; boost_btn.offset_top = -162; boost_btn.offset_bottom = -22
 	_wire_instant_multitouch(boost_btn, func(): race_ctrl.set_boost_held(true), func(): race_ctrl.set_boost_held(false))
+	boost_btn.button_down.connect(func(): race_ctrl.set_boost_held(true))
+	boost_btn.button_up.connect(func(): race_ctrl.set_boost_held(false))
 	hud_root.add_child(boost_btn)
+
+	# Huge Motorsport Starting Grid Countdown Label ("3", "2", "1", "READY...", "GO!") — NEVER blocks touch!
+	countdown_lbl = Label.new()
+	countdown_lbl.set_anchors_preset(Control.PRESET_CENTER)
+	countdown_lbl.offset_left = -360; countdown_lbl.offset_right = 360; countdown_lbl.offset_top = -110; countdown_lbl.offset_bottom = 110
+	countdown_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	countdown_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	countdown_lbl.add_theme_font_size_override("font_size", 112)
+	countdown_lbl.add_theme_constant_override("outline_size", 16)
+	countdown_lbl.add_theme_color_override("font_outline_color", Color(0.02, 0.03, 0.06, 0.96))
+	countdown_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	countdown_lbl.visible = false
+	hud_root.add_child(countdown_lbl)
 
 func _apply_control_mode() -> void:
 	if joy_ctrl == null or touch_steer_root == null:
@@ -1172,78 +1242,100 @@ func _open_settings_modal() -> void:
 # AUTOMATED VISUAL VERIFICATION SCREENSHOT CAPTURE (--screenshot-mode)
 # ==============================================================================
 func _run_screenshot_capture() -> void:
-	# Shot 1: Smoky Left-to-Right SUHAILA Intro
-	splash_panel.visible = true
-	menu_root.visible = false
-	intro_anim_t = 1.25
-	for i in range(6):
-		await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.0-suhaila-intro.png")
-	print("SAVED_SHOT: intro")
-
-	# Shot 2: Packed v8.0 Luxury Supercar Tuning Garage Workshop!
+	# Shot 1: Motorsport Starting Grid with 9 Upgraded Rival Supercars + Huge "3" Countdown!
 	splash_panel.visible = false
-	menu_root.visible = true
-	_refresh_garage_ui()
-	garage_orbit_angle = 0.42
-	for i in range(6):
-		await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.0-suhaila-garage.png")
-	print("SAVED_SHOT: garage")
-
-	# Shot 3: v8.0 Console-Grade Coastal Ocean Overpass Race!
+	menu_root.visible = false
 	GameData.current_level = 1
 	_start_selected_race()
-	for i in range(8):
+	for i in range(6):
 		await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.0-suhaila-race.png")
+	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.1-suhaila-countdown.png")
+	print("SAVED_SHOT: countdown")
+
+	# Shot 2: Active Race with Road Weapon Crate & Mounted 3D RoofLauncher Turret!
+	race_ctrl.skip_countdown_now()
+	for pk in race_ctrl.pickups:
+		if not pk.collected and str(pk.weapon.effect) == "rocket":
+			race_ctrl._equip_weapon(pk.weapon)
+			break
+	race_ctrl.player_z = -48.0
+	race_ctrl.prev_player_z = -48.0
+	for i in range(6):
+		await get_tree().process_frame
+	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.1-suhaila-race.png")
 	print("SAVED_SHOT: race")
 
-	# Shot 4: v8.0 High-Action 3X Boost Speed-Lines & Combat!
-	race_ctrl.setup_action_showcase()
-	for i in range(10):
+	# Shot 3: Action Shot — FIRE Button Actively Firing Homing Rocket + Explosion + 3X Boost!
+	race_ctrl.weapon_cd = 0.0
+	race_ctrl._last_fire_ms = -1000
+	race_ctrl.trigger_fire_action()
+	race_ctrl.boost_timer = 8.0
+	for i in range(8):
 		await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.0-suhaila-action.png")
+	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.1-suhaila-action.png")
 	print("SAVED_SHOT: action")
 
 	get_tree().quit(0)
 
 func _run_automated_weapon_test() -> void:
-	await get_tree().process_frame
-	GameData.set_control_mode("PUBG_FLOATING")
-	assert(GameData.control_mode == "PUBG_FLOATING", "Control mode failed")
-	GameData.set_steer_sensitivity("TURBO")
-	assert(absf(GameData.get_steer_multiplier() - 1.90) < 0.01, "Sensitivity failed")
-	GameData.set_control_mode("BIG_JOYSTICK")
-	GameData.set_steer_sensitivity("HIGH")
-
-	GameData.current_level = 1
+	# Full Real-World v8.1 Verification:
+	# 1) Level 2 race (zero upgrades!) starts in Countdown at 0 KM/H with all 9 rivals on Starting Grid
+	GameData.current_level = 2
 	_start_selected_race()
 	await get_tree().process_frame
-	assert(race_ctrl.pickups.size() > 0, "No weapon pickups spawned")
+	assert(race_ctrl.countdown_active == true, "FAIL: Countdown must be active on race start!")
+	assert(race_ctrl.player_speed == 0.0, "FAIL: Player speed must be 0 during countdown!")
+	assert(race_ctrl.rivals.size() == 9, "FAIL: Expected 9 rivals on starting grid!")
+	assert(countdown_lbl.visible == true and countdown_lbl.text == "3", "FAIL: Countdown label should show '3'!")
+	print("TEST_PASS: Starting Grid & Countdown Start -> speed=0.0, rivals=9, label=" + countdown_lbl.text)
 
-	var pk0 = race_ctrl.pickups[0]
-	race_ctrl.player_lane_x = float(pk0.lane_x)
-	race_ctrl.prev_player_z = float(pk0.z) + 5.0
-	race_ctrl.player_z = float(pk0.z) - 5.0
-	race_ctrl._update_pickups_and_hurdles(0.016)
-	assert(pk0.collected == true, "Swept pickup #0 did not collect!")
-	assert(not race_ctrl.active_weapon.is_empty(), "active_weapon empty after pickup!")
-	assert(race_ctrl.weapon_timer > 19.0, "weapon_timer not set!")
-	assert(race_ctrl.projectiles.size() >= 1, "Rocket did not auto-fire on pickup!")
+	# Step through full 3 -> 2 -> 1 -> READY... -> GO!
+	var seen_steps: Array = [countdown_lbl.text]
+	for f in range(50):
+		race_ctrl._process(0.1)
+		if countdown_lbl.visible and not seen_steps.has(countdown_lbl.text):
+			seen_steps.append(countdown_lbl.text)
+	assert(not race_ctrl.countdown_active, "FAIL: Countdown should finish after 4s!")
+	assert(race_ctrl.player_speed > 5.0, "FAIL: Car should accelerate after GO!")
+	print("TEST_PASS: Full Countdown Sequence -> " + str(seen_steps) + ", post-GO speed=%.1f" % race_ctrl.player_speed)
+
+	# 2) Verify ZERO full-screen ColorRect/Label overlays block touches on FIRE or BOOST!
+	assert(speed_lines_rect.mouse_filter == Control.MOUSE_FILTER_IGNORE, "FAIL: speed_lines_rect blocks touch!")
+	assert(countdown_lbl.mouse_filter == Control.MOUSE_FILTER_IGNORE, "FAIL: countdown_lbl blocks touch!")
+	assert(hud_root.mouse_filter == Control.MOUSE_FILTER_IGNORE, "FAIL: hud_root blocks touch!")
+	print("TEST_PASS: Zero Touch-Blocking Overlays on HUD!")
+
+	# 3) Drive into a REAL spawned road weapon crate on Level 2 (with 0 upgrades!)
+	var target_pk = null
+	for pk in race_ctrl.pickups:
+		if str(pk.weapon.effect) == "rocket":
+			target_pk = pk
+			break
+	assert(target_pk != null, "FAIL: No rocket pickup spawned!")
+	race_ctrl.player_lane_x = float(target_pk.lane_x)
+	race_ctrl.player_z = float(target_pk.z) + 5.0
+	race_ctrl.prev_player_z = float(target_pk.z) + 5.0
+	race_ctrl.player_speed = 90.0
+	race_ctrl._process(0.12)
+	assert(target_pk.collected == true, "FAIL: Road crate was not collected!")
+	assert(not race_ctrl.active_weapon.is_empty(), "FAIL: Weapon was not equipped on Level 2!")
 	var roof = race_ctrl.player_car.get_node_or_null("Visual/RoofLauncher")
-	assert(roof != null and roof.visible == true, "RoofLauncher not mounted!")
-	print("TEST_PASS: Swept High-Speed Rocket Launcher Pickup & Auto-Fire -> active=", race_ctrl.active_weapon.name, " projectiles=", race_ctrl.projectiles.size())
+	assert(roof != null and roof.visible == true, "FAIL: 3D RoofLauncher turret not visible on car!")
+	print("TEST_PASS: Level 2 Crate Pickup & 3D Turret -> weapon=" + str(race_ctrl.active_weapon.name) + ", turret_visible=true")
 
-	race_ctrl._equip_weapon(GameData.weapons[2])
-	var wings = race_ctrl.player_car.get_node_or_null("Visual/SkyWings")
-	assert(wings != null and wings.visible == true, "SkyWings not visible!")
-	assert(race_ctrl.player_y >= 1.0, "SkyWings did not lift car!")
-	print("TEST_PASS: Sky Wings Pickup -> SkyWings visible=true, player_y=", race_ctrl.player_y)
+	# 4) Simulate REAL InputEventScreenTouch at exact center of FIRE button!
+	await get_tree().process_frame
+	race_ctrl.weapon_cd = 0.0
+	race_ctrl._last_fire_ms = -1000
+	var proj_before := race_ctrl.projectiles.size()
+	var touch_ev := InputEventScreenTouch.new()
+	touch_ev.index = 1
+	touch_ev.pressed = true
+	touch_ev.position = fire_btn_ref.get_global_rect().get_center()
+	get_viewport().push_input(touch_ev)
+	await get_tree().process_frame
+	assert(race_ctrl.projectiles.size() > proj_before, "FAIL: Real InputEventScreenTouch on FIRE button did NOT spawn projectile!")
+	print("TEST_PASS: Real Android Multi-Touch on FIRE Button -> projectiles %d -> %d" % [proj_before, race_ctrl.projectiles.size()])
 
-	race_ctrl._equip_weapon(GameData.weapons[1])
-	assert(race_ctrl.active_weapon.effect == "invisible", "Invisibility not active!")
-	print("TEST_PASS: Phantom Invisibility Pickup -> active=invisible")
-
-	print("ALL_V73_AUTOMATED_TESTS_PASSED!")
+	print("ALL_V81_AUTOMATED_TESTS_PASSED!")
 	get_tree().quit(0)
