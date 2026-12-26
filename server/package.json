@@ -1,0 +1,12 @@
+{
+  "name": "blackswan-racing-multiplayer-server",
+  "version": "1.0.0",
+  "description": "10-Player WebSocket Multiplayer Server for Blackswan Car Racing",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

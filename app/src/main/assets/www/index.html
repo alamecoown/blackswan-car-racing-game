@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Blackswan Car Racing</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <!-- 1. SPLASH SCREEN -->
+  <section id="screen-splash" class="screen active splash-screen">
+    <div class="splash-card">
+      <div class="brand-crest">🏎️</div>
+      <h1 class="neon-title">BLACKSWAN<br/><span>CAR RACING</span></h1>
+      <p class="sponsor-line">The game sponsored and developed by Blackswan Team</p>
+      <a class="website-pill" href="https://www.blackswanofficial.xyz" target="_blank">www.blackswanofficial.xyz</a>
+      <div class="splash-badges">
+        <span>100 LEVELS</span>
+        <span>55 WEAPONS</span>
+        <span>10P MULTIPLAYER</span>
+        <span>POLICE &amp; HELI</span>
+      </div>
+      <button id="btn-splash-enter" class="btn-primary pulse">START ENGINES</button>
+    </div>
+  </section>
+
+  <!-- 2. GMAIL SIGN-UP SCREEN -->
+  <section id="screen-signup" class="screen">
+    <div class="panel auth-panel">
+      <h2 class="neon-sub">CREATE RACER PROFILE</h2>
+      <p class="muted">Sign up with your Gmail to receive <strong>$20,000</strong> starter virtual money!</p>
+      <label>Gmail Address</label>
+      <input id="inp-gmail" type="email" placeholder="yourname@gmail.com" autocomplete="email" />
+      <label>Racer Display Name</label>
+      <input id="inp-name" type="text" placeholder="e.g. Mohsin_Apex" maxlength="20" />
+      <label>Unique Profile ID</label>
+      <input id="inp-profile-id" type="text" placeholder="e.g. BSWAN_777" maxlength="18" />
+      <label>Referral Code (Optional — +$2,000 Bonus)</label>
+      <input id="inp-ref-code" type="text" placeholder="Friend's Profile ID" maxlength="20" />
+      <div id="signup-err" class="error-text"></div>
+      <button id="btn-signup-submit" class="btn-primary">SIGN UP &amp; CLAIM $20,000</button>
+      <p class="tiny-brand">Sponsored &amp; Developed by Blackswan Team • www.blackswanofficial.xyz</p>
+    </div>
+  </section>
+
+  <!-- 3. MAIN HUB -->
+  <section id="screen-hub" class="screen">
+    <header class="top-bar">
+      <div class="profile-chip" id="btn-open-profile">
+        <div class="avatar">🏎️</div>
+        <div>
+          <div id="hub-profile-id" class="chip-id">BSWAN_01</div>
+          <div id="hub-rank-stars" class="chip-sub">Street Rookie • ⭐ 0/10</div>
+        </div>
+      </div>
+      <div class="top-right">
+        <div id="hub-balance" class="money-pill">$20,000</div>
+        <button id="btn-hub-sound" class="icon-btn" title="Toggle Sound">🔊</button>
+      </div>
+    </header>
+
+    <div class="hub-content">
+      <div class="hero-race-card">
+        <div class="hero-tag" id="hub-level-tag">LEVEL 1 / 100</div>
+        <h2 id="hub-level-name">Karachi Coastal Expressway</h2>
+        <div class="hero-meta">
+          <span id="hub-level-reward">Win: $500</span>
+          <span id="hub-level-req">Req Mod Tier: 1</span>
+          <span id="hub-level-threat">Street Race</span>
+        </div>
+        <div id="hub-mod-warning" class="warn-strip hidden"></div>
+        <button id="btn-race-now" class="btn-primary btn-big">🏁 RACE NOW (3–4 MIN)</button>
+      </div>
+
+      <div class="nav-grid">
+        <button class="nav-tile" data-nav="levels"><span>🗺️</span><strong>100 Levels</strong><small>World Tracks</small></button>
+        <button class="nav-tile" data-nav="garage"><span>🔧</span><strong>Car Garage</strong><small>10 Cars &amp; Mods</small></button>
+        <button class="nav-tile" data-nav="weapons"><span>🚀</span><strong>55 Weapons</strong><small>Road Armory</small></button>
+        <button class="nav-tile" data-nav="multiplayer"><span>🌐</span><strong>Multiplayer</strong><small>10 Players Live</small></button>
+        <button class="nav-tile" data-nav="friends"><span>🤝</span><strong>Friends &amp; Ref</strong><small>+$2,000 / Invite</small></button>
+        <button class="nav-tile" data-nav="store"><span>💎</span><strong>Crypto Store</strong><small id="hub-store-badge">Unlock Lv.10</small></button>
+      </div>
+
+      <div class="footer-brand">
+        Sponsored &amp; developed by <strong>Blackswan Team</strong> • <a href="https://www.blackswanofficial.xyz" target="_blank">www.blackswanofficial.xyz</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. 100 LEVELS MAP -->
+  <section id="screen-levels" class="screen">
+    <header class="sub-bar">
+      <button class="back-btn" data-back="hub">← Back</button>
+      <h3>100 WORLD LEVELS</h3>
+      <span id="levels-stars-count" class="gold-text">⭐ 0/10</span>
+    </header>
+    <div id="levels-grid" class="scroll-list levels-grid"></div>
+  </section>
+
+  <!-- 5. CAR GARAGE -->
+  <section id="screen-garage" class="screen">
+    <header class="sub-bar">
+      <button class="back-btn" data-back="hub">← Back</button>
+      <h3>CAR GARAGE &amp; MODS</h3>
+      <span id="garage-balance" class="money-pill">$20,000</span>
+    </header>
+    <div class="scroll-list garage-wrap">
+      <div class="garage-preview-card">
+        <div class="car-header-row">
+          <div>
+            <h3 id="garage-car-name">Blackswan Street GT</h3>
+            <span id="garage-car-class" class="badge">Street</span>
+          </div>
+          <div class="mod-tier-badge">Mod Tier: <strong id="garage-mod-tier">1</strong>/100</div>
+        </div>
+
+        <div class="stat-bars">
+          <div class="stat-row"><span>Torque</span><div class="bar"><div id="bar-torque"></div></div><strong id="val-torque">42%</strong></div>
+          <div class="stat-row"><span>Top Speed</span><div class="bar"><div id="bar-topSpeed"></div></div><strong id="val-topSpeed">44%</strong></div>
+          <div class="stat-row"><span>Avg Speed</span><div class="bar"><div id="bar-avgSpeed"></div></div><strong id="val-avgSpeed">46%</strong></div>
+          <div class="stat-row"><span>Booster</span><div class="bar"><div id="bar-booster"></div></div><strong id="val-booster">40%</strong></div>
+        </div>
+        <p class="tiny-note">* Realistic tuning physics: No car can max all 4 stats to 100% simultaneously.</p>
+
+        <div class="color-picker-row" id="garage-colors"></div>
+      </div>
+
+      <h4 class="section-label">Upgrade Parts (Budget carefully after Level 10!)</h4>
+      <div id="garage-upgrades" class="upgrade-list"></div>
+
+      <h4 class="section-label">Car Showroom (10 Models)</h4>
+      <div id="garage-cars-list" class="cars-list"></div>
+    </div>
+  </section>
+
+  <!-- 6. 55 WEAPONS ARMORY -->
+  <section id="screen-weapons" class="screen">
+    <header class="sub-bar">
+      <button class="back-btn" data-back="hub">← Back</button>
+      <h3>55 ROAD WEAPONS</h3>
+      <span class="badge">20s Duration</span>
+    </header>
+    <div id="weapons-list" class="scroll-list weapons-grid"></div>
+  </section>
+
+  <!-- 7. 10-PLAYER MULTIPLAYER -->
+  <section id="screen-multiplayer" class="screen">
+    <header class="sub-bar">
+      <button class="back-btn" data-back="hub">← Back</button>
+      <h3>10-PLAYER MULTIPLAYER</h3>
+      <span id="mp-status" class="badge">Ready</span>
+    </header>
+    <div class="scroll-list panel-stack">
+      <div class="panel">
+        <p class="muted">Race up to <strong>10 global players</strong> in one room! Empty slots auto-fill with AI racers so you can start anytime.</p>
+        <label>Multiplayer WebSocket Server URL (Optional)</label>
+        <input id="inp-mp-url" type="text" placeholder="wss://your-server.com (leave blank for instant lobby)" />
+        <div class="row-gap">
+          <button id="btn-mp-create" class="btn-primary">Create Room</button>
+          <input id="inp-mp-code" type="text" placeholder="Room Code" maxlength="10" style="flex:1" />
+          <button id="btn-mp-join" class="btn-secondary">Join</button>
+        </div>
+        <div id="mp-room-banner" class="room-code-box hidden"></div>
+      </div>
+      <div class="panel">
+        <h4>Room Roster (10 Slots)</h4>
+        <div id="mp-roster" class="roster-grid"></div>
+        <button id="btn-mp-start" class="btn-primary" style="margin-top:12px;">🏁 LAUNCH 10-PLAYER RACE</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 8. FRIENDS & REFERRALS -->
+  <section id="screen-friends" class="screen">
+    <header class="sub-bar">
+      <button class="back-btn" data-back="hub">← Back</button>
+      <h3>FRIENDS &amp; REFERRALS</h3>
+      <span class="gold-text">+$2,000 / Join</span>
+    </header>
+    <div class="scroll-list panel-stack">
+      <div class="panel">
+        <h4>Share Your Referral Link</h4>
+        <p class="muted">Earn <strong>$2,000</strong> virtual dollars automatically every time a new racer joins with your link!</p>
+        <div id="ref-link-box" class="code-box">https://www.blackswanofficial.xyz/?ref=BSWAN</div>
+        <div class="row-gap">
+          <button id="btn-copy-ref" class="btn-secondary">📋 Copy Link</button>
+          <button id="btn-share-ref" class="btn-primary">📤 Share Link</button>
+        </div>
+      </div>
+      <div class="panel">
+        <h4>Friend List</h4>
+        <div class="row-gap">
+          <input id="inp-friend-id" type="text" placeholder="Enter Friend Profile ID" style="flex:1" />
+          <button id="btn-add-friend" class="btn-primary">Add Friend</button>
+        </div>
+        <div id="friends-list" class="simple-list"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 9. WEB3 CRYPTO VIRTUAL COIN STORE -->
+  <section id="screen-store" class="screen">
+    <header class="sub-bar">
+      <button class="back-btn" data-back="hub">← Back</button>
+      <h3>WEB3 COIN STORE</h3>
+      <span id="store-balance" class="money-pill">$20,000</span>
+    </header>
+    <div class="scroll-list panel-stack">
+      <div id="store-locked-panel" class="panel hidden">
+        <h3>🔒 Unlocks After Level 10</h3>
+        <p class="muted">Complete <strong>Level 10</strong> to unlock Web3 Crypto Virtual Dollar purchases! Current progress: <strong id="store-progress-txt">0 / 10</strong> levels.</p>
+      </div>
+
+      <div id="store-unlocked-panel" class="panel-stack">
+        <div class="panel">
+          <h4>1. Connect Web3 Wallet</h4>
+          <div class="wallet-row">
+            <button class="btn-wallet" data-wallet="trust">🛡️ Trust Wallet</button>
+            <button class="btn-wallet" data-wallet="metamask">🦊 MetaMask</button>
+            <button class="btn-wallet" data-wallet="phantom">👻 Phantom</button>
+          </div>
+          <div id="wallet-status" class="muted" style="margin-top:8px;">No wallet connected yet.</div>
+        </div>
+
+        <div class="panel">
+          <h4>2. Select Blockchain &amp; Deposit Address</h4>
+          <select id="sel-chain">
+            <option value="bnb">BNB Smart Chain (BEP-20)</option>
+            <option value="solana">Solana Network</option>
+            <option value="tron">Tron Network (TRC-20)</option>
+            <option value="ethereum">Ethereum Mainnet (ERC-20)</option>
+          </select>
+          <div class="code-box" id="store-deposit-addr">0x900d261C2b95b61Af94f891E173fb47bf606Fd77</div>
+          <button id="btn-copy-addr" class="btn-secondary">📋 Copy Deposit Address</button>
+        </div>
+
+        <div class="panel">
+          <h4>3. Buy Virtual Dollars ($2 = 4,000 Virtual $)</h4>
+          <label>Custom Deposit Amount (USD)</label>
+          <input id="inp-usd-amount" type="number" min="2" step="1" value="2" />
+          <div class="conversion-preview">You receive: <strong id="store-virtual-preview">4,000 Virtual Dollars</strong></div>
+          <label>On-Chain Transaction Hash / Signature</label>
+          <input id="inp-tx-hash" type="text" placeholder="Paste confirmed TX hash after deposit" />
+          <div id="store-msg" class="info-text"></div>
+          <button id="btn-verify-tx" class="btn-primary">✅ VERIFY ON-CHAIN &amp; CREDIT COINS</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 10. PROFILE & SETTINGS -->
+  <section id="screen-profile" class="screen">
+    <header class="sub-bar">
+      <button class="back-btn" data-back="hub">← Back</button>
+      <h3>PROFILE &amp; SETTINGS</h3>
+      <span>⚙️</span>
+    </header>
+    <div class="scroll-list panel-stack">
+      <div class="panel">
+        <h4 id="prof-gmail">player@gmail.com</h4>
+        <div id="prof-rank" class="gold-text">Rank: Street Rookie • ⭐ 0 / 10 Stars</div>
+        <label>Edit Unique Profile ID</label>
+        <div class="row-gap">
+          <input id="inp-edit-id" type="text" maxlength="18" style="flex:1" />
+          <button id="btn-save-id" class="btn-primary">Save ID</button>
+        </div>
+        <div id="prof-id-msg" class="info-text"></div>
+      </div>
+
+      <div class="panel">
+        <h4>Audio Options</h4>
+        <div class="row-between">
+          <span>Racing Sound &amp; VFX Audio</span>
+          <button id="btn-toggle-sound" class="btn-secondary">🔊 SOUND: ON</button>
+        </div>
+      </div>
+
+      <div id="champion-reward-panel" class="panel hidden">
+        <h3>🏆 10-STAR GRAND CHAMPION REWARD!</h3>
+        <p class="muted">You completed all 100 levels and earned 10 Stars! Claim your official Blackswan Congratulations Reward Email.</p>
+        <div id="champion-code" class="code-box">BSWAN-10STAR-CHAMPION</div>
+        <button id="btn-claim-email" class="btn-primary">📧 SEND CONGRATULATIONS REWARD EMAIL</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 11. RACING SCREEN -->
+  <section id="screen-race" class="screen race-screen">
+    <canvas id="race-canvas"></canvas>
+
+    <!-- HUD TOP -->
+    <div class="race-hud-top">
+      <div class="hud-pill"><strong id="hud-pos">1st</strong><span>/10</span></div>
+      <div class="hud-center">
+        <div id="hud-track-name" class="hud-title">Level 1</div>
+        <div class="progress-track"><div id="hud-progress-fill"></div></div>
+        <div class="hud-sub-row">
+          <span id="hud-timer">00:00</span>
+          <span id="hud-speed">0 KM/H</span>
+          <span id="hud-hp">HP 100%</span>
+        </div>
+      </div>
+      <button id="btn-pause" class="icon-btn">⏸️</button>
+    </div>
+
+    <!-- ACTIVE WEAPON BAR -->
+    <div id="hud-weapon-pill" class="hud-weapon-pill hidden">
+      <span id="hud-weapon-icon">🚀</span>
+      <div>
+        <div id="hud-weapon-name">Rocket Launcher</div>
+        <div class="weapon-bar"><div id="hud-weapon-fill"></div></div>
+      </div>
+      <strong id="hud-weapon-sec">20s</strong>
+    </div>
+
+    <!-- COUNTDOWN & ALERT BANNER -->
+    <div id="hud-countdown" class="hud-countdown hidden">3</div>
+    <div id="hud-banner" class="hud-banner hidden"></div>
+
+    <!-- ON-SCREEN TOUCH CONTROLS -->
+    <div class="race-controls">
+      <div class="steer-group">
+        <button id="btn-steer-left" class="ctrl-btn steer-btn">◀</button>
+        <button id="btn-steer-right" class="ctrl-btn steer-btn">▶</button>
+      </div>
+      <div class="action-group">
+        <button id="btn-boost" class="ctrl-btn boost-btn">
+          <span>🔥 3X BOOST</span>
+          <div class="boost-mini-bar"><div id="hud-boost-fill"></div></div>
+        </button>
+        <button id="btn-action" class="ctrl-btn action-btn">🎯 ACTION</button>
+      </div>
+    </div>
+
+    <!-- PAUSE MODAL -->
+    <div id="modal-pause" class="modal-overlay hidden">
+      <div class="panel modal-card">
+        <h3>RACE PAUSED</h3>
+        <button id="btn-resume" class="btn-primary">▶ Resume Race</button>
+        <button id="btn-pause-sound" class="btn-secondary">🔊 Sound: ON</button>
+        <button id="btn-quit-race" class="btn-danger">🚪 Exit to Hub</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 12. POST-RACE & WINNER PHOTO SCREEN -->
+  <section id="screen-result" class="screen">
+    <div class="scroll-list result-wrap">
+      <div class="panel result-card">
+        <h2 id="res-title" class="neon-sub">🏆 VICTORY!</h2>
+        <p id="res-subtitle" class="muted">Finished 1st • Earned $500</p>
+        <canvas id="winner-photo-canvas" class="winner-photo"></canvas>
+
+        <div id="res-next-prep" class="next-prep-box">
+          <h4>🧠 NEXT RACE MENTAL PREP</h4>
+          <div id="res-prep-details" class="muted"></div>
+        </div>
+
+        <div class="row-gap" style="margin-top:12px;">
+          <button id="btn-res-garage" class="btn-secondary">🔧 Upgrade Garage</button>
+          <button id="btn-res-next" class="btn-primary">🏁 Next Race</button>
+        </div>
+        <button id="btn-res-hub" class="btn-ghost" style="margin-top:8px;">Return to Main Hub</button>
+      </div>
+    </div>
+  </section>
+
+  <script src="js/data-weapons.js"></script>
+  <script src="js/data-levels.js"></script>
+  <script src="js/data-cars.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/web3-store.js"></script>
+  <script src="js/multiplayer.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

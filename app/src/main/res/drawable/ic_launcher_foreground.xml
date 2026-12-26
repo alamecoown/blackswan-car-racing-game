@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Sleek neon racing car silhouette & Blackswan wing -->
+    <path
+        android:fillColor="#FF007F"
+        android:pathData="M24,62 L34,42 L74,42 L84,62 L82,70 L26,70 Z" />
+    <path
+        android:fillColor="#00F5FF"
+        android:pathData="M38,46 L70,46 L75,56 L33,56 Z" />
+    <path
+        android:fillColor="#FFD700"
+        android:pathData="M28,62 L36,62 L36,66 L28,66 Z" />
+    <path
+        android:fillColor="#FFD700"
+        android:pathData="M72,62 L80,62 L80,66 L72,66 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,24 L62,36 L54,33 L46,36 Z" />
+</vector>
