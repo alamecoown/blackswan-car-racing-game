@@ -16,11 +16,13 @@ import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
+import androidx.webkit.WebViewAssetLoader
 
 class MainActivity : AppCompatActivity() {
 
@@ -43,10 +45,6 @@ class MainActivity : AppCompatActivity() {
         settings.databaseEnabled = true
         settings.allowFileAccess = true
         settings.allowContentAccess = true
-        @Suppress("DEPRECATION")
-        settings.allowFileAccessFromFileURLs = true
-        @Suppress("DEPRECATION")
-        settings.allowUniversalAccessFromFileURLs = true
         settings.mediaPlaybackRequiresUserGesture = false
         settings.useWideViewPort = true
         settings.loadWithOverviewMode = true
@@ -57,14 +55,27 @@ class MainActivity : AppCompatActivity() {
 
         webView.addJavascriptInterface(AndroidBridge(this), "AndroidBridge")
 
+        // Serve app/src/main/assets/ over HTTPS origin so .glb, .hdr, .wasm & 2K PBR textures load without CORS errors
+        val assetLoader = WebViewAssetLoader.Builder()
+            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .build()
+
         webView.webChromeClient = WebChromeClient()
         webView.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(
+                view: WebView?,
+                request: WebResourceRequest?
+            ): WebResourceResponse? {
+                val uri = request?.url ?: return null
+                return assetLoader.shouldInterceptRequest(uri)
+            }
+
             override fun shouldOverrideUrlLoading(
                 view: WebView?,
                 request: WebResourceRequest?
             ): Boolean {
                 val url = request?.url?.toString() ?: return false
-                if (url.startsWith("file:///android_asset/")) {
+                if (url.startsWith("https://appassets.androidplatform.net/") || url.startsWith("file:///android_asset/")) {
                     return false
                 }
                 openExternal(url)
@@ -73,10 +84,11 @@ class MainActivity : AppCompatActivity() {
         }
 
         val refCode = intent?.data?.getQueryParameter("ref")
+        val baseUrl = "https://appassets.androidplatform.net/assets/www/index.html"
         val entryUrl = if (!refCode.isNullOrBlank()) {
-            "file:///android_asset/www/index.html?ref=${Uri.encode(refCode)}"
+            "$baseUrl?ref=${Uri.encode(refCode)}"
         } else {
-            "file:///android_asset/www/index.html"
+            baseUrl
         }
         webView.loadUrl(entryUrl)
 

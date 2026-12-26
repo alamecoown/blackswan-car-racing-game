@@ -163,6 +163,9 @@
       this.scene = null;
       this.camera = null;
       this.asphaltMaps = null;
+      this.quality = 'high';
+      this.pipeline = null;
+      this.sunLight = null;
 
       this.resetState();
     }
@@ -224,9 +227,14 @@
           antialias: true,
           powerPreference: 'high-performance'
         });
-        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+        const qCfg = global.BS_HdriPBR3D ? global.BS_HdriPBR3D.getQualityConfig(this.quality) : { maxDpr: 1.5, shadows: true };
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, qCfg.maxDpr));
         this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        this.renderer.toneMappingExposure = 1.18;
+        this.renderer.toneMappingExposure = 0.88;
+        if (THREE.sRGBEncoding) this.renderer.outputEncoding = THREE.sRGBEncoding;
+        this.renderer.physicallyCorrectLights = true;
+        this.renderer.shadowMap.enabled = qCfg.shadows;
+        this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       }
       if (!this.asphaltMaps) {
         this.asphaltMaps = createPBRAsphaltMaps();
@@ -237,11 +245,13 @@
       const THREE = global.THREE;
       const pal = this.level.palette;
 
+      this.pipeline = null;
       this.scene = new THREE.Scene();
       this.scene.background = new THREE.Color(pal.fog);
       this.scene.fog = new THREE.FogExp2(new THREE.Color(pal.fog), pal.fogDensity);
 
-      // Apply Real-Time HDR Environment Reflection Map to Scene
+      const qCfg = global.BS_HdriPBR3D ? global.BS_HdriPBR3D.getQualityConfig(this.quality) : { maxDpr: 1.5, shadows: true, shadowSize: 1024 };
+      // Instant procedural HDR fallback -> immediately upgraded to real Poly Haven .hdr skybox!
       if (global.BS_CarMesh3D && global.BS_CarMesh3D.createHDREnvMap) {
         const env = global.BS_CarMesh3D.createHDREnvMap(this.renderer, pal.skyTop, pal.skyHorizon, pal.ground);
         if (env) this.scene.environment = env;
@@ -260,9 +270,29 @@
       this.skyDome = new THREE.Mesh(skyGeo, skyMat);
       this.scene.add(this.skyDome);
 
-      this.scene.add(new THREE.HemisphereLight(new THREE.Color(pal.ambient), new THREE.Color(pal.ground), pal.night ? 0.8 : 1.1));
-      const sun = new THREE.DirectionalLight(new THREE.Color(pal.sunColor), pal.sunIntensity * 1.15);
-      sun.position.set(35, 65, 25);
+      // Apply Real Photographic Poly Haven .hdr Skybox & Reflection Map for this biome
+      if (global.BS_HdriPBR3D) {
+        const biomeKey = global.BS_HdriPBR3D.pickBiomeHdri(pal);
+        global.BS_HdriPBR3D.applyHdriToScene(this.renderer, this.scene, biomeKey, {
+          setBackground: true,
+          hideSkyDome: this.skyDome
+        });
+      }
+
+      this.scene.add(new THREE.HemisphereLight(new THREE.Color(pal.ambient), new THREE.Color(pal.ground), pal.night ? 0.55 : 0.72));
+      const sun = new THREE.DirectionalLight(new THREE.Color(pal.sunColor), (pal.sunIntensity || 1.2) * 1.35);
+      sun.position.set(22, 42, 18);
+      sun.castShadow = qCfg.shadows;
+      sun.shadow.mapSize.set(qCfg.shadowSize || 1024, qCfg.shadowSize || 1024);
+      sun.shadow.camera.near = 2;
+      sun.shadow.camera.far = 110;
+      const sd = 26;
+      sun.shadow.camera.left = -sd;
+      sun.shadow.camera.right = sd;
+      sun.shadow.camera.top = sd;
+      sun.shadow.camera.bottom = -sd;
+      sun.shadow.bias = -0.0006;
+      this.sunLight = sun;
       this.scene.add(sun);
 
       this.policeLight = new THREE.PointLight(0xff1e27, 0, 32);
@@ -273,10 +303,11 @@
       this.scene.add(this.fireLight);
 
       this.groundTex = createTerrainTexture(pal.ground);
-      const groundMat = new THREE.MeshStandardMaterial({ map: this.groundTex, roughness: 0.94, metalness: 0.04 });
+      const groundMat = new THREE.MeshStandardMaterial({ map: this.groundTex, roughness: 0.96, metalness: 0.02, envMapIntensity: 0.22 });
       this.groundMesh = new THREE.Mesh(new THREE.PlaneGeometry(520, 520), groundMat);
       this.groundMesh.rotation.x = -Math.PI / 2;
       this.groundMesh.position.set(0, -1.6, -120);
+      this.groundMesh.receiveShadow = true;
       this.scene.add(this.groundMesh);
 
       // Continuous Curved 3D Wet-Reflective PBR Road Ribbon
@@ -301,7 +332,26 @@
       });
       this.roadMesh = new THREE.Mesh(this.roadGeo, roadMat);
       this.roadMesh.frustumCulled = false;
+      this.roadMesh.receiveShadow = true;
       this.scene.add(this.roadMesh);
+
+      // Upgrade road material to real Poly Haven 2K Photographic PBR Wet Asphalt (Albedo + Normal + Roughness)
+      if (global.BS_HdriPBR3D) {
+        global.BS_HdriPBR3D.loadPBRAsphalt(this.renderer).then((pbr) => {
+          if (!pbr || !this.roadMesh || !this.roadMesh.material) return;
+          const m = this.roadMesh.material;
+          m.map = pbr.map;
+          m.normalMap = pbr.normalMap;
+          m.normalScale = new THREE.Vector2(0.85, 0.85);
+          m.roughnessMap = pbr.roughnessMap;
+          m.bumpMap = null;
+          m.roughness = pal.weather === 'rain' ? 0.34 : 0.58;
+          m.envMapIntensity = pal.weather === 'rain' ? 1.15 : 0.72;
+          m.metalness = pal.weather === 'rain' ? 0.42 : 0.22;
+          m.needsUpdate = true;
+          this.asphaltMaps = pbr;
+        });
+      }
 
       // Guardrails
       this.railMat = new THREE.MeshStandardMaterial({ color: 0x9ca3af, metalness: 0.78, roughness: 0.32 });
@@ -630,6 +680,23 @@
       }
     }
 
+    rebuildPipeline() {
+      if (!this.renderer || !this.scene || !this.camera) return;
+      const qCfg = global.BS_HdriPBR3D ? global.BS_HdriPBR3D.getQualityConfig(this.quality) : { maxDpr: 1.5, shadows: true };
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, qCfg.maxDpr));
+      this.renderer.shadowMap.enabled = qCfg.shadows;
+      if (this.sunLight) this.sunLight.castShadow = qCfg.shadows;
+      this.pipeline = global.BS_HdriPBR3D
+        ? global.BS_HdriPBR3D.createBloomPipeline(this.renderer, this.scene, this.camera, this.viewW || 640, this.viewH || 360, this.quality)
+        : null;
+    }
+
+    setQuality(quality) {
+      this.quality = quality || 'high';
+      this.rebuildPipeline();
+      this.resize();
+    }
+
     resize() {
       if (!this.renderer || !this.camera) return;
       const rect = this.canvas.getBoundingClientRect();
@@ -640,6 +707,11 @@
       this.camera.updateProjectionMatrix();
       this.viewW = w;
       this.viewH = h;
+      if (!this.pipeline && this.scene) {
+        this.rebuildPipeline();
+      } else if (this.pipeline && this.pipeline.composer) {
+        this.pipeline.composer.setSize(w, h);
+      }
     }
 
     setPaused(val) {
@@ -846,7 +918,7 @@
       if (!this.paused) {
         this.update(dt);
         this.sync3D(dt);
-        this.renderer.render(this.scene, this.camera);
+        if (this.pipeline && this.pipeline.composer) { this.pipeline.composer.render(); } else { this.renderer.render(this.scene, this.camera); }
         this.emitHud();
       }
       this.rafId = requestAnimationFrame((t) => this.loop(t));

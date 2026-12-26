@@ -287,10 +287,14 @@
       </div>
 
       <div class="panel">
-        <h4>Audio Options</h4>
+        <h4>Audio &amp; Graphics Options</h4>
         <div class="row-between">
           <span>V12 Engine, Crash, Fire, Siren &amp; Heli Audio</span>
           <button id="btn-toggle-sound" class="btn-secondary">🔊 SOUND: ON</button>
+        </div>
+        <div class="row-between" style="margin-top:10px;">
+          <span>3D Engine (HDRI + PBR + UnrealBloom)</span>
+          <button id="btn-toggle-graphics" class="btn-secondary">✨ GRAPHICS: HIGH</button>
         </div>
       </div>
 
@@ -367,6 +371,7 @@
         <h3>RACE PAUSED</h3>
         <button id="btn-resume" class="btn-primary">▶ Resume Race</button>
         <button id="btn-pause-sound" class="btn-secondary">🔊 Sound: ON</button>
+        <button id="btn-pause-graphics" class="btn-secondary">✨ Graphics: HIGH</button>
         <button id="btn-restart-race" class="btn-secondary">🔄 Restart Stage</button>
         <button id="btn-pause-garage" class="btn-secondary">🔧 Exit to 3D Garage</button>
         <button id="btn-quit-race" class="btn-danger">🚪 Exit to Main Menu</button>
@@ -398,6 +403,16 @@
   </section>
 
   <script src="js/three.min.js"></script>
+  <script src="js/loaders/DRACOLoader.js"></script>
+  <script src="js/loaders/GLTFLoader.js"></script>
+  <script src="js/loaders/RGBELoader.js"></script>
+  <script src="js/post/CopyShader.js"></script>
+  <script src="js/post/LuminosityHighPassShader.js"></script>
+  <script src="js/post/Pass.js"></script>
+  <script src="js/post/ShaderPass.js"></script>
+  <script src="js/post/RenderPass.js"></script>
+  <script src="js/post/UnrealBloomPass.js"></script>
+  <script src="js/post/EffectComposer.js"></script>
   <script src="js/audio-assets.js"></script>
   <script src="js/data-weapons.js"></script>
   <script src="js/weapon-icons.js"></script>
@@ -406,7 +421,9 @@
   <script src="js/audio.js"></script>
   <script src="js/web3-store.js"></script>
   <script src="js/multiplayer.js"></script>
+  <script src="js/hdri-pbr3d.js"></script>
   <script src="js/car-mesh3d.js"></script>
+  <script src="js/model-loader3d.js"></script>
   <script src="js/garage3d.js"></script>
   <script src="js/engine3d.js"></script>
   <script src="js/app.js"></script>

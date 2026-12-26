@@ -28,7 +28,8 @@
       friends: [],
       referralsCount: 0,
       claimedTx: [],
-      soundEnabled: true
+      soundEnabled: true,
+    graphicsQuality: 'high'
     };
   }
 
@@ -105,6 +106,12 @@
     if ($('btn-hub-sound')) $('btn-hub-sound').textContent = icon;
     if ($('btn-toggle-sound')) $('btn-toggle-sound').textContent = label;
     if ($('btn-pause-sound')) $('btn-pause-sound').textContent = label;
+    const gq = (state.graphicsQuality || 'high').toUpperCase();
+    const gLabel = '✨ GRAPHICS: ' + gq;
+    if ($('btn-toggle-graphics')) $('btn-toggle-graphics').textContent = gLabel;
+    if ($('btn-pause-graphics')) $('btn-pause-graphics').textContent = gLabel;
+    if (garage3d && garage3d.setQuality) garage3d.setQuality(state.graphicsQuality || 'high');
+    if (engine && engine.setQuality) engine.setQuality(state.graphicsQuality || 'high');
   }
 
   // --- HUB ---
@@ -664,6 +671,17 @@
     $('btn-hub-sound').onclick = toggleSound;
     $('btn-toggle-sound').onclick = toggleSound;
     $('btn-pause-sound').onclick = toggleSound;
+  function cycleGraphics() {
+    const order = ['high', 'ultra', 'balanced'];
+    const cur = (state.graphicsQuality || 'high').toLowerCase();
+    state.graphicsQuality = order[(order.indexOf(cur) + 1) % order.length];
+    saveState();
+    syncSoundButtons();
+  }
+  if ($('btn-toggle-graphics')) $('btn-toggle-graphics').onclick = cycleGraphics;
+  if ($('btn-pause-graphics')) $('btn-pause-graphics').onclick = cycleGraphics;
+  if (global.BS_HdriPBR3D) global.BS_HdriPBR3D.preloadCoreAssets();
+  if (global.BS_ModelLoader3D) global.BS_ModelLoader3D.preloadModels();
 
     $('btn-save-id').onclick = () => {
       const newId = $('inp-edit-id').value.trim().replace(/[^a-zA-Z0-9_-]/g, '');
