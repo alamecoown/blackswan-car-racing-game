@@ -1149,8 +1149,7 @@ func _spawn_civilian_traffic() -> void:
 	var cur_z := -350.0
 	var style: int = int(level_cfg.get("curve_style", 0))
 	for i in range(10):
-		var is_suv := (i % 3 == 0)
-		var c := CarBuilder.build_civilian_traffic_car(civ_colors[i % civ_colors.size()], is_suv)
+		var c := CarBuilder.build_civilian_traffic_car(civ_colors[i % civ_colors.size()], i)
 		var lane: float = lanes[(i * 3 + 1) % lanes.size()]
 		var rx := WorldBuilder.get_road_x(cur_z, float(level_cfg.curve_seed), float(level_cfg.curve_amp), style)
 		var yaw := WorldBuilder.get_road_heading(cur_z, float(level_cfg.curve_seed), float(level_cfg.curve_amp), style)

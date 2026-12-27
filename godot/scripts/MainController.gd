@@ -403,7 +403,7 @@ func _build_splash_ui() -> void:
 	card.add_child(vb)
 
 	var sponsor := Label.new()
-	sponsor.text = "The game sponsored and developed by Blackswan Team\nwww.blackswanofficial.xyz  •  Native Godot 4 3D Engine (v8.5 ULTIMATE)"
+	sponsor.text = "The game sponsored and developed by Blackswan Team\nwww.blackswanofficial.xyz  •  Native Godot 4 3D Engine (v8.6 ULTIMATE)"
 	sponsor.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sponsor.add_theme_font_size_override("font_size", 16)
 	sponsor.add_theme_color_override("font_color", Color(0.92, 0.96, 1.0))
@@ -1274,39 +1274,29 @@ func _open_settings_modal() -> void:
 # AUTOMATED VISUAL VERIFICATION SCREENSHOT CAPTURE (--screenshot-mode)
 # ==============================================================================
 func _run_screenshot_capture() -> void:
-	# Shot 1: Garage showing Level 11 STRICTLY LOCKED ("LOCKED — Win Level 10 to Unlock!")
+	# Shot 1: CLOSE-UP mid-race shot showing Player Supercar overtaking 3 DIFFERENT real 3D GLB civilian traffic cars (Sedan, SUV, Hatchback)!
 	splash_panel.visible = false
-	menu_root.visible = true
-	GameData.highest_won_level = 0
-	GameData.unlocked_level = 10
-	GameData.current_level = 11
-	_refresh_garage_ui()
-	garage_orbit_angle = 0.42
-	for i in range(6):
-		await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.5-suhaila-locked-level.png")
-	print("SAVED_SHOT: locked-level")
-
-	# Shot 2: Level 1 Coastal Highway Overtaking Slow Civilian Traffic Cars (Red Taillights!) + Scrolling GPS Radar
+	menu_root.visible = false
 	GameData.current_level = 1
 	_start_selected_race()
 	race_ctrl.skip_countdown_now()
 	race_ctrl.player_z = -620.0
 	race_ctrl.prev_player_z = -620.0
-	race_ctrl.player_lane_x = -2.2
-	# Position 3 civilian traffic cars clearly visible right ahead in staggered lanes!
-	if race_ctrl.traffic_cars.size() >= 3:
-		race_ctrl.traffic_cars[0].z = -648.0; race_ctrl.traffic_cars[0].lane_x = 2.5
-		race_ctrl.traffic_cars[1].z = -682.0; race_ctrl.traffic_cars[1].lane_x = -7.0
-		race_ctrl.traffic_cars[2].z = -720.0; race_ctrl.traffic_cars[2].lane_x = 7.0
+	race_ctrl.player_lane_x = -2.0
+	if race_ctrl.traffic_cars.size() >= 4:
+		race_ctrl.player_speed = 36.0
+		race_ctrl.traffic_cars[0].z = -636.0; race_ctrl.traffic_cars[0].lane_x = 3.2   # White Sedan right ahead!
+		race_ctrl.traffic_cars[1].z = -644.0; race_ctrl.traffic_cars[1].lane_x = -5.4  # Silver SUV in left lane!
+		race_ctrl.traffic_cars[2].z = -656.0; race_ctrl.traffic_cars[2].lane_x = 6.2   # Blue Hatchback in right lane!
+		race_ctrl.traffic_cars[3].z = -668.0; race_ctrl.traffic_cars[3].lane_x = -1.0  # Yellow Coupe ahead!
 	for i in range(race_ctrl.rivals.size()):
-		race_ctrl.rivals[i].z = -660.0 - float(i) * 24.0
+		race_ctrl.rivals[i].z = -730.0 - float(i) * 26.0
 	for i in range(8):
 		await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.5-suhaila-traffic-dodge.png")
-	print("SAVED_SHOT: traffic-dodge")
+	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.6-suhaila-traffic-closeup.png")
+	print("SAVED_SHOT: traffic-closeup")
 
-	# Shot 3: Level 2 Sunset Canyon Highway with Slow Civilian Traffic + Mounted 3D Turret + Scrolling GPS Radar!
+	# Shot 2: Level 2 Sunset Canyon Highway with Real 3D Traffic Cars + Mounted Roof Rocket Turret + Scrolling GPS Radar!
 	GameData.current_level = 2
 	_start_selected_race()
 	race_ctrl.skip_countdown_now()
@@ -1317,15 +1307,25 @@ func _run_screenshot_capture() -> void:
 	race_ctrl.player_z = -700.0
 	race_ctrl.prev_player_z = -700.0
 	race_ctrl.player_lane_x = 0.0
-	if race_ctrl.traffic_cars.size() >= 2:
-		race_ctrl.traffic_cars[0].z = -728.0; race_ctrl.traffic_cars[0].lane_x = -4.0
-		race_ctrl.traffic_cars[1].z = -765.0; race_ctrl.traffic_cars[1].lane_x = 4.5
+	if race_ctrl.traffic_cars.size() >= 3:
+		race_ctrl.player_speed = 38.0
+		race_ctrl.traffic_cars[0].z = -720.0; race_ctrl.traffic_cars[0].lane_x = -4.0
+		race_ctrl.traffic_cars[1].z = -736.0; race_ctrl.traffic_cars[1].lane_x = 4.4
+		race_ctrl.traffic_cars[2].z = -760.0; race_ctrl.traffic_cars[2].lane_x = -1.2
 	for i in range(race_ctrl.rivals.size()):
-		race_ctrl.rivals[i].z = -740.0 - float(i) * 22.0
+		race_ctrl.rivals[i].z = -785.0 - float(i) * 22.0
 	for i in range(8):
 		await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.5-suhaila-canyon-traffic.png")
+	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.6-suhaila-canyon-traffic.png")
 	print("SAVED_SHOT: canyon-traffic")
+
+	# Shot 3: Clean 2x5 Starting Grid showing ALL 10 Real GLB Supercars + 5-Lamp Gantry + Scrolling GPS Radar!
+	GameData.current_level = 1
+	_start_selected_race()
+	for i in range(8):
+		await get_tree().process_frame
+	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.6-suhaila-grid-start.png")
+	print("SAVED_SHOT: grid-start")
 
 	get_tree().quit(0)
 
@@ -1447,5 +1447,5 @@ func _run_automated_weapon_test() -> void:
 	var orphans := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
 	var objs_after := int(Performance.get_monitor(Performance.OBJECT_COUNT))
 	print("TEST_PASS: Android Stability Stress Test -> objects %d -> %d, orphans=%d, max_proj=%d, max_exp=%d" % [objs_before, objs_after, orphans, race_ctrl.projectiles.size(), race_ctrl.explosions.size()])
-	print("ALL_V85_AUTOMATED_TESTS_PASSED!")
+	print("ALL_V86_AUTOMATED_TESTS_PASSED!")
 	get_tree().quit(0)

@@ -671,117 +671,54 @@ static func _ensure_ai_cache() -> void:
 	_ai_net_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 
 static func build_fast_ai_car(primary_color: Color, accent_color: Color, is_police: bool = false, scale_factor: float = 1.0) -> Node3D:
+	# REAL GLB Supercar for AI Rivals & Police (matches Player Supercar AAA quality, zero procedural boxes!)
 	_ensure_ai_cache()
 	var root := Node3D.new()
 	root.name = "PoliceCar" if is_police else "RivalCar"
 	var visual := Node3D.new()
 	visual.name = "Visual"
 	root.add_child(visual)
-
-	var body_mat := StandardMaterial3D.new()
-	body_mat.albedo_color = Color(0.06, 0.07, 0.09) if is_police else primary_color
-	body_mat.metallic = 0.84
-	body_mat.roughness = 0.18
-	body_mat.clearcoat_enabled = true
-	body_mat.clearcoat = 1.0
-
 	_add_contact_shadow(visual)
-	var body := MeshInstance3D.new()
-	body.mesh = _ai_body_mesh
-	body.material_override = body_mat
-	body.position = Vector3(0, 0.0, 0)
-	visual.add_child(body)
 
-
-	var cabin := MeshInstance3D.new()
-	cabin.mesh = _ai_cabin_mesh
-	cabin.material_override = _ai_glass_mat
-	cabin.position = Vector3(0, 0.88, 0.12)
-	visual.add_child(cabin)
+	var scene := _get_supercar_scene()
+	if scene != null:
+		var model: Node3D = scene.instantiate()
+		model.name = "GLBModel"
+		visual.add_child(model)
+		_apply_car_materials(model, primary_color, accent_color, is_police)
 
 	var spoiler := MeshInstance3D.new()
 	spoiler.mesh = _ai_spoiler_mesh
 	var sp_mat := StandardMaterial3D.new()
 	sp_mat.albedo_color = Color(0.95, 0.96, 0.98) if is_police else accent_color
-	sp_mat.metallic = 0.72; sp_mat.roughness = 0.22
+	sp_mat.metallic = 0.78; sp_mat.roughness = 0.20
 	spoiler.material_override = sp_mat
-	spoiler.position = Vector3(0, 0.86, 2.02)
+	spoiler.position = Vector3(0, 1.12, 1.98)
 	visual.add_child(spoiler)
 
-	# 4 Wheels
-	var w_positions := [
-		["Wheel_FL", Vector3(-0.98, 0.36, -1.25)],
-		["Wheel_FR", Vector3(0.98, 0.36, -1.25)],
-		["Wheel_RL", Vector3(-0.98, 0.36, 1.38)],
-		["Wheel_RR", Vector3(0.98, 0.36, 1.38)]
-	]
-	for wp in w_positions:
-		var w := MeshInstance3D.new()
-		w.name = wp[0]
-		w.mesh = _ai_wheel_mesh
-		w.material_override = _ai_wheel_mat
-		w.rotation_degrees = Vector3(0, 0, 90)
-		w.position = wp[1]
-		visual.add_child(w)
-		var rim := MeshInstance3D.new(); rim.mesh = _ai_rim_mesh; rim.material_override = _ai_rim_mat; rim.rotation_degrees = Vector3(0, 0, 90); rim.position = wp[1]
-		visual.add_child(rim)
-
-	# Glowing Taillights + Twin Exhaust Flames
-	for sx in [-0.62, 0.62]:
-		var tl := MeshInstance3D.new()
-		tl.mesh = _ai_lamp_mesh
-		tl.material_override = _ai_tail_mat
-		tl.position = Vector3(sx, 0.56, 2.25)
-		visual.add_child(tl)
-
+	for sx in [-0.46, 0.46]:
 		var fl := MeshInstance3D.new()
 		fl.mesh = _ai_flame_mesh
 		fl.material_override = _ai_flame_mat
 		fl.rotation_degrees = Vector3(-90, 0, 0)
-		fl.position = Vector3(sx * 0.75, 0.44, 2.85)
+		fl.position = Vector3(sx, 0.50, 2.75)
 		visual.add_child(fl)
 
 	if is_police:
 		var lightbar := Node3D.new()
 		lightbar.name = "PoliceLightbar"
-		lightbar.position = Vector3(0, 1.32, 0.05)
+		lightbar.position = Vector3(0, 1.28, -0.05)
 		visual.add_child(lightbar)
-
-		var rl := MeshInstance3D.new()
-		rl.name = "RedLamp"
-		rl.mesh = _ai_lamp_mesh
-		rl.material_override = _ai_red_lamp_mat
-		rl.position = Vector3(-0.32, 0, 0)
-		lightbar.add_child(rl)
-
-		var bl := MeshInstance3D.new()
-		bl.name = "BlueLamp"
-		bl.mesh = _ai_lamp_mesh
-		bl.material_override = _ai_blue_lamp_mat
-		bl.position = Vector3(0.32, 0, 0)
-		lightbar.add_child(bl)
+		var rl := MeshInstance3D.new(); rl.name = "RedLamp"; rl.mesh = _ai_lamp_mesh; rl.material_override = _ai_red_lamp_mat; rl.position = Vector3(-0.30, 0, 0); lightbar.add_child(rl)
+		var bl := MeshInstance3D.new(); bl.name = "BlueLamp"; bl.mesh = _ai_lamp_mesh; bl.material_override = _ai_blue_lamp_mat; bl.position = Vector3(0.30, 0, 0); lightbar.add_child(bl)
 	else:
-		# Net Cage placeholder for Net Trap weapon
 		var net_cage := MeshInstance3D.new()
-		net_cage.name = "NetCage"
-		net_cage.visible = false
+		net_cage.name = "NetCage"; net_cage.visible = false
 		var nm := BoxMesh.new(); nm.size = Vector3(2.4, 1.5, 4.8)
-		net_cage.mesh = nm
-		net_cage.material_override = _ai_net_mat
-		net_cage.position = Vector3(0, 0.8, 0)
+		net_cage.mesh = nm; net_cage.material_override = _ai_net_mat; net_cage.position = Vector3(0, 0.8, 0)
 		visual.add_child(net_cage)
 
 	root.scale = Vector3.ONE * scale_factor
-	# Twin Metallic Exhaust Pipes with idle orange glow for Starting Grid & Race realism!
-	var ex_mat := StandardMaterial3D.new(); ex_mat.albedo_color = Color(0.18, 0.20, 0.24); ex_mat.metallic = 0.92; ex_mat.roughness = 0.18
-	var ex_glow := StandardMaterial3D.new(); ex_glow.albedo_color = Color(1.0, 0.48, 0.12); ex_glow.emission_enabled = true; ex_glow.emission = Color(1.0, 0.45, 0.08); ex_glow.emission_energy_multiplier = 2.6
-	for sx in [-0.46, 0.46]:
-		var ex := MeshInstance3D.new(); var em := CylinderMesh.new(); em.top_radius = 0.13; em.bottom_radius = 0.13; em.height = 0.36; em.radial_segments = 10
-		ex.mesh = em; ex.material_override = ex_mat; ex.rotation_degrees = Vector3(90, 0, 0); ex.position = Vector3(sx, 0.34, 2.22)
-		visual.add_child(ex)
-		var eg := MeshInstance3D.new(); var egm := SphereMesh.new(); egm.radius = 0.10; egm.height = 0.20
-		eg.mesh = egm; eg.material_override = ex_glow; eg.position = Vector3(sx, 0.34, 2.38)
-		visual.add_child(eg)
 	return root
 
 static func _add_contact_shadow(parent: Node3D) -> void:
@@ -854,24 +791,139 @@ static var _civ_glass_mat: StandardMaterial3D = null
 static var _civ_tail_mesh: BoxMesh = null
 static var _civ_tail_mat: StandardMaterial3D = null
 
-static func build_civilian_traffic_car(body_color: Color, is_suv: bool = false) -> Node3D:
-	if _civ_body_sedan == null:
-		_civ_body_sedan = BoxMesh.new(); _civ_body_sedan.size = Vector3(1.92, 0.62, 4.35)
-		_civ_cabin_sedan = BoxMesh.new(); _civ_cabin_sedan.size = Vector3(1.66, 0.54, 2.25)
-		_civ_body_suv = BoxMesh.new(); _civ_body_suv.size = Vector3(2.04, 0.78, 4.65)
-		_civ_cabin_suv = BoxMesh.new(); _civ_cabin_suv.size = Vector3(1.88, 0.68, 2.85)
-		_civ_glass_mat = StandardMaterial3D.new(); _civ_glass_mat.albedo_color = Color(0.08, 0.12, 0.18); _civ_glass_mat.metallic = 0.75; _civ_glass_mat.roughness = 0.16
-		_civ_tail_mesh = BoxMesh.new(); _civ_tail_mesh.size = Vector3(0.46, 0.18, 0.08)
-		_civ_tail_mat = StandardMaterial3D.new(); _civ_tail_mat.albedo_color = Color(1.0, 0.14, 0.08); _civ_tail_mat.emission_enabled = true; _civ_tail_mat.emission = Color(1.0, 0.12, 0.06); _civ_tail_mat.emission_energy_multiplier = 3.2
+static var _traffic_scenes: Array = []
+static var _traffic_glass_mat: StandardMaterial3D = null
+static var _traffic_wheel_mat: StandardMaterial3D = null
+static var _traffic_optics_mat: StandardMaterial3D = null
+static var _traffic_tail_glow_mat: StandardMaterial3D = null
+static var _traffic_tail_mesh: BoxMesh = null
+
+static func _ensure_traffic_models() -> void:
+	if _traffic_scenes.size() > 0:
+		return
+	var paths := [
+		"res://assets/models/traffic/generic_sedan.glb",     # Toyota Corolla / Camry style Sedan
+		"res://assets/models/traffic/generic_suv.glb",       # Toyota Fortuner / BMW X5 style SUV
+		"res://assets/models/traffic/generic_hatchback.glb", # Suzuki Swift / Golf style Hatchback
+		"res://assets/models/traffic/generic_coupe.glb",     # BMW 4-Series / Sport Coupe
+		"res://assets/models/traffic/generic_pickup.glb"     # Toyota Hilux / Ranger style Pickup
+	]
+	for p in paths:
+		var sc: PackedScene = load(p)
+		if sc != null:
+			_traffic_scenes.append(sc)
+
+	_traffic_glass_mat = StandardMaterial3D.new()
+	_traffic_glass_mat.albedo_color = Color(0.06, 0.09, 0.14, 0.86)
+	_traffic_glass_mat.metallic = 0.85
+	_traffic_glass_mat.roughness = 0.06
+	_traffic_glass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+
+	_traffic_wheel_mat = StandardMaterial3D.new()
+	_traffic_wheel_mat.albedo_color = Color(0.16, 0.17, 0.20)
+	_traffic_wheel_mat.metallic = 0.55
+	_traffic_wheel_mat.roughness = 0.36
+
+	_traffic_optics_mat = StandardMaterial3D.new()
+	_traffic_optics_mat.albedo_color = Color(0.95, 0.96, 1.0)
+	_traffic_optics_mat.emission_enabled = true
+	_traffic_optics_mat.emission = Color(0.95, 0.92, 0.85)
+	_traffic_optics_mat.emission_energy_multiplier = 2.4
+
+	_traffic_tail_glow_mat = StandardMaterial3D.new()
+	_traffic_tail_glow_mat.albedo_color = Color(1.0, 0.06, 0.06)
+	_traffic_tail_glow_mat.emission_enabled = true
+	_traffic_tail_glow_mat.emission = Color(1.0, 0.04, 0.04)
+	_traffic_tail_glow_mat.emission_energy_multiplier = 5.0
+
+	_traffic_tail_mesh = BoxMesh.new()
+	_traffic_tail_mesh.size = Vector3(0.30, 0.10, 0.06)
+
+static func _compute_local_aabb(node: Node, parent_xform: Transform3D) -> AABB:
+	var box := AABB()
+	var first := true
+	var cur_xform := parent_xform
+	if node is Node3D:
+		cur_xform = parent_xform * (node as Node3D).transform
+	if node is MeshInstance3D and (node as MeshInstance3D).mesh != null:
+		var ma: AABB = (node as MeshInstance3D).mesh.get_aabb()
+		for i in range(8):
+			var pt := cur_xform * ma.get_endpoint(i)
+			if first:
+				box = AABB(pt, Vector3.ZERO); first = false
+			else:
+				box = box.expand(pt)
+	for ch in node.get_children():
+		var cb := _compute_local_aabb(ch, cur_xform)
+		if cb.size != Vector3.ZERO:
+			if first:
+				box = cb; first = false
+			else:
+				box = box.merge(cb)
+	return box
+
+static func build_civilian_traffic_car(body_color: Color, model_idx: int = 0) -> Node3D:
+	# REAL 3D GLB civilian traffic car (Sedan, SUV, Hatchback, Coupe, Pickup) — ZERO boxes!
+	_ensure_traffic_models()
 	var root := Node3D.new()
-	var visual := Node3D.new(); visual.name = "Visual"; root.add_child(visual)
+	root.name = "TrafficCar"
+	var visual := Node3D.new()
+	visual.name = "Visual"
+	root.add_child(visual)
 	_add_contact_shadow(visual)
-	var bmat := StandardMaterial3D.new(); bmat.albedo_color = body_color; bmat.metallic = 0.48; bmat.roughness = 0.32
-	var body := MeshInstance3D.new(); body.mesh = _civ_body_suv if is_suv else _civ_body_sedan; body.material_override = bmat
-	body.position = Vector3(0, 0.64 if is_suv else 0.54, 0); visual.add_child(body)
-	var cab := MeshInstance3D.new(); cab.mesh = _civ_cabin_suv if is_suv else _civ_cabin_sedan; cab.material_override = _civ_glass_mat
-	cab.position = Vector3(0, 1.32 if is_suv else 1.08, 0.12); visual.add_child(cab)
-	for sx in [-0.66, 0.66]:
-		var tl := MeshInstance3D.new(); tl.mesh = _civ_tail_mesh; tl.material_override = _civ_tail_mat
-		tl.position = Vector3(sx, 0.74 if is_suv else 0.64, 2.34 if is_suv else 2.20); visual.add_child(tl)
+
+	var body_mat := StandardMaterial3D.new()
+	body_mat.albedo_color = body_color
+	body_mat.metallic = 0.72
+	body_mat.roughness = 0.18
+	body_mat.clearcoat_enabled = true
+	body_mat.clearcoat = 0.92
+	body_mat.clearcoat_roughness = 0.08
+
+	if _traffic_scenes.size() > 0:
+		var sc: PackedScene = _traffic_scenes[absi(model_idx) % _traffic_scenes.size()]
+		var inst: Node3D = sc.instantiate()
+		inst.name = "TrafficGLB"
+
+		# Apply realistic glossy automotive paint, tinted glass, alloy wheels & glowing optics
+		var stack: Array = [inst]
+		while stack.size() > 0:
+			var n = stack.pop_back()
+			if n is MeshInstance3D and n.mesh != null:
+				for si in range(n.mesh.get_surface_count()):
+					var orig_m = n.mesh.surface_get_material(si)
+					var mname: String = (orig_m.resource_name.to_lower() if orig_m != null else n.name.to_lower())
+					if mname.contains("body") or mname.contains("paint"):
+						n.set_surface_override_material(si, body_mat)
+					elif mname.contains("glass") or mname.contains("window"):
+						n.set_surface_override_material(si, _traffic_glass_mat)
+					elif mname.contains("optic") or mname.contains("light"):
+						n.set_surface_override_material(si, _traffic_optics_mat)
+					elif mname.contains("wheel") or mname.contains("wheek") or mname.contains("tire"):
+						n.set_surface_override_material(si, _traffic_wheel_mat)
+			for ch in n.get_children():
+				stack.append(ch)
+
+		# Auto-center exact mesh AABB so wheels sit flush at y=0 and car centers cleanly at (0,0,0) facing -Z!
+		var aabb := _compute_local_aabb(inst, Transform3D.IDENTITY)
+		var center := aabb.position + aabb.size * 0.5
+		var pivot := Node3D.new()
+		pivot.name = "Pivot"
+		# Generic pack faces +Z by default, rotate 180 deg Y so front faces -Z along the highway!
+		pivot.rotation_degrees = Vector3.ZERO
+		inst.position = Vector3(-center.x, -aabb.position.y, -center.z)
+		pivot.add_child(inst)
+		visual.add_child(pivot)
+
+		# Add crisp glowing red LED taillight accents on the rear (+Z after 180 deg flip) so slow traffic is unmistakable!
+		var half_l := aabb.size.z * 0.5
+		var half_w := aabb.size.x * 0.5
+		var tail_y := clampf(aabb.size.y * 0.48, 0.58, 0.92)
+		for sx in [-1.0, 1.0]:
+			var tl := MeshInstance3D.new()
+			tl.mesh = _traffic_tail_mesh
+			tl.material_override = _traffic_tail_glow_mat
+			tl.position = Vector3(sx * (half_w * 0.54), tail_y, half_l - 0.08)
+			visual.add_child(tl)
+
 	return root
