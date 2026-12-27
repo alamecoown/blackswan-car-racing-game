@@ -9,7 +9,7 @@ var _bgm_target_db: float = -1.5
 var _bgm_tween: Tween = null
 
 const SFX_FILES := [
-	"engine_v12", "nitro_roar", "rocket_launch", "explosion", "crash_metal",
+	"engine_v12", "engine_start", "nitro_roar", "rocket_launch", "explosion", "crash_metal",
 	"fire_burn", "police_siren", "heli_rotor", "crowd_cheer", "garage_wrench",
 	"paint_spray", "ui_click", "weapon_pickup", "jet_ignition", "launch_burnout",
 	"gear_shift", "tire_screech", "brake_squeal", "bomb_whistle", "wind_rush",

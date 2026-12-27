@@ -8,10 +8,10 @@ script = ExtResource("1_main")
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 
 [node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
-shadow_enabled = true
+shadow_enabled = false
 
 [node name="Camera3D" type="Camera3D" parent="."]
 fov = 66.0
-far = 1600.0
+far = 380.0
 
 [node name="UILayer" type="CanvasLayer" parent="."]

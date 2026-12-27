@@ -85,7 +85,7 @@ static func setup_environment(world_env: WorldEnvironment, sun: DirectionalLight
 	sun.light_color = biome.get("sun_color", Color(1.0, 0.96, 0.88))
 	sun.light_energy = minf(1.08, float(biome.get("sun_energy", 1.8)) * 0.56)
 	sun.rotation_degrees = Vector3(float(biome.get("sun_pitch", -32.0)), float(biome.get("sun_yaw", 38.0)), 0.0)
-	sun.shadow_enabled = (quality != "BALANCED")
+	sun.shadow_enabled = (quality == "ULTRA")
 	sun.directional_shadow_max_distance = 110.0 if quality == "ULTRA" else 55.0
 
 static func build_race_track(parent: Node3D, level_cfg: Dictionary) -> void:
@@ -572,9 +572,9 @@ static func build_female_race_model() -> Node3D:
 		leg.mesh = lm; leg.material_override = skin_mat; leg.position = Vector3(sx, 0.46, 0); girl.add_child(leg)
 	var torso := MeshInstance3D.new(); var tm := CapsuleMesh.new(); tm.radius = 0.18; tm.height = 0.72
 	torso.mesh = tm; torso.material_override = suit_mat; torso.position = Vector3(0, 1.15, 0); girl.add_child(torso)
-	var head := MeshInstance3D.new(); var hm := SphereMesh.new(); hm.radius = 0.15; hm.height = 0.30
+	var head := MeshInstance3D.new(); var hm := SphereMesh.new(); hm.radius = 0.15; hm.height = 0.30; hm.radial_segments = 10; hm.rings = 6
 	head.mesh = hm; head.material_override = skin_mat; head.position = Vector3(0, 1.66, 0); girl.add_child(head)
-	var hair := MeshInstance3D.new(); var hrm := SphereMesh.new(); hrm.radius = 0.17; hrm.height = 0.38
+	var hair := MeshInstance3D.new(); var hrm := SphereMesh.new(); hrm.radius = 0.17; hrm.height = 0.38; hrm.radial_segments = 10; hrm.rings = 6
 	hair.mesh = hrm; hair.material_override = hair_mat; hair.position = Vector3(0, 1.68, 0.05); girl.add_child(hair)
 	var arm := MeshInstance3D.new(); var am := CapsuleMesh.new(); am.radius = 0.055; am.height = 0.62
 	arm.mesh = am; arm.material_override = skin_mat; arm.position = Vector3(-0.28, 1.48, 0); arm.rotation_degrees = Vector3(0, 0, 35); girl.add_child(arm)
@@ -826,7 +826,7 @@ static func _build_starting_grid_markings(parent: Node3D) -> void:
 	var beam := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(26.2, 1.35, 1.0)
 	beam.mesh = bm; beam.material_override = dark; beam.position = Vector3(0, 8.4, 0); gantry.add_child(beam)
 	for li in range(5):
-		var lamp := MeshInstance3D.new(); var lm := SphereMesh.new(); lm.radius = 0.42; lm.height = 0.84
+		var lamp := MeshInstance3D.new(); var lm := SphereMesh.new(); lm.radius = 0.42; lm.height = 0.84; lm.radial_segments = 12; lm.rings = 6
 		var lmat := StandardMaterial3D.new()
 		lmat.albedo_color = Color(1.0, 0.18, 0.12); lmat.emission_enabled = true; lmat.emission = Color(1.0, 0.20, 0.10); lmat.emission_energy_multiplier = 3.2
 		lamp.mesh = lm; lamp.material_override = lmat; lamp.position = Vector3(-4.0 + float(li) * 2.0, 7.6, 0.55)

@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dgj21r0ijg42"
-path="res://.godot/imported/mercedes_c63_amg_8.jpg-7875b2ed71b00d15071f6954e0791d4f.ctex"
+uid="uid://djt0jsk3ak6nt"
+path="res://.godot/imported/generic_sport_1.png-12b48603514167f4ee9ec7a997d206c5.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "cc93fe63c8243bdcc3b3fa50d009d3bc"
+"md5": "bfed671bfc8fb9a2ce967acea3886b1e"
 }
 
 [deps]
 
-source_file="res://assets/models/traffic/mercedes_c63_amg_8.jpg"
-dest_files=["res://.godot/imported/mercedes_c63_amg_8.jpg-7875b2ed71b00d15071f6954e0791d4f.ctex"]
+source_file="res://assets/models/traffic/generic_sport_1.png"
+dest_files=["res://.godot/imported/generic_sport_1.png-12b48603514167f4ee9ec7a997d206c5.ctex"]
 
 [params]
 

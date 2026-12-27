@@ -94,7 +94,7 @@ func start_race(lvl: int, env_node: WorldEnvironment, sun_node: DirectionalLight
 	var st := GameData.get_car_state(car_id)
 	var stats := GameData.get_car_stats(car_id)
 	var paint: Dictionary = GameData.PAINT_PALETTE[int(st.color_idx) % GameData.PAINT_PALETTE.size()]
-	player_car = CarBuilder.build_supercar(paint.primary, paint.accent, false, 1.0, int(st.body_kit))
+	player_car = CarBuilder.build_supercar(paint.primary, paint.accent, false, 1.0, int(st.body_kit), true)
 	track_root.add_child(player_car)
 
 	max_base_speed = 64.0 + float(stats.top_speed) * 0.42
@@ -311,6 +311,8 @@ func _spawn_weapon_pickups() -> void:
 			mat_cache[eff_key] = mat
 
 		var crate := MeshInstance3D.new()
+		crate.visibility_range_end = 240.0
+		crate.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		crate.mesh = crate_mesh
 		crate.material_override = mat_cache[eff_key]
 		p.add_child(crate)

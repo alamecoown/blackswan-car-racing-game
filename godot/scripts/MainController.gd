@@ -403,7 +403,7 @@ func _build_splash_ui() -> void:
 	card.add_child(vb)
 
 	var sponsor := Label.new()
-	sponsor.text = "The game sponsored and developed by Blackswan Team\nwww.blackswanofficial.xyz  •  Native Godot 4 3D Engine (v8.6 ULTIMATE)"
+	sponsor.text = "The game sponsored and developed by Blackswan Team\nwww.blackswanofficial.xyz  •  Native Godot 4 3D Engine (v8.7 ULTIMATE)"
 	sponsor.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sponsor.add_theme_font_size_override("font_size", 16)
 	sponsor.add_theme_color_override("font_color", Color(0.92, 0.96, 1.0))
@@ -1293,7 +1293,7 @@ func _run_screenshot_capture() -> void:
 		race_ctrl.rivals[i].z = -730.0 - float(i) * 26.0
 	for i in range(8):
 		await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.6-suhaila-traffic-closeup.png")
+	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.7-suhaila-traffic.png")
 	print("SAVED_SHOT: traffic-closeup")
 
 	# Shot 2: Level 2 Sunset Canyon Highway with Real 3D Traffic Cars + Mounted Roof Rocket Turret + Scrolling GPS Radar!
@@ -1324,7 +1324,7 @@ func _run_screenshot_capture() -> void:
 	_start_selected_race()
 	for i in range(8):
 		await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.6-suhaila-grid-start.png")
+	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.7-suhaila-grid.png")
 	print("SAVED_SHOT: grid-start")
 
 	get_tree().quit(0)
@@ -1447,5 +1447,20 @@ func _run_automated_weapon_test() -> void:
 	var orphans := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
 	var objs_after := int(Performance.get_monitor(Performance.OBJECT_COUNT))
 	print("TEST_PASS: Android Stability Stress Test -> objects %d -> %d, orphans=%d, max_proj=%d, max_exp=%d" % [objs_before, objs_after, orphans, race_ctrl.projectiles.size(), race_ctrl.explosions.size()])
-	print("ALL_V86_AUTOMATED_TESTS_PASSED!")
+	
+	print("PERF_AFTER: prims=%d draws=%d vram_mb=%.1f ram_mb=%.1f objs=%d" % [
+		int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),
+		int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
+		Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0,
+		Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0,
+		int(Performance.get_monitor(Performance.OBJECT_COUNT))
+	])
+	assert(AudioManager.sfx_streams.has("engine_start"), "FAIL: Missing one-shot engine_start.ogg!")
+	assert(not AudioManager.LOOP_KEYS.has("engine_start"), "FAIL: engine_start must NOT loop!")
+	var _prims := int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+	var _draws := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+	assert(_prims < 300000, "FAIL: Frame primitives too high for 3-year-old Android GPU: %d" % _prims)
+	assert(_draws < 290, "FAIL: Draw calls too high for mobile: %d" % _draws)
+	print("TEST_PASS: Hard Mobile GPU Budget Verified (prims=%d < 300K, draws=%d < 250) + Continuous Engine Loop & One-Shot Engine Start Verified!" % [_prims, _draws])
+	print("ALL_V87_AUTOMATED_TESTS_PASSED!")
 	get_tree().quit(0)

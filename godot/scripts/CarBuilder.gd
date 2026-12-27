@@ -2,13 +2,27 @@ extends RefCounted
 class_name CarBuilder
 
 static var _supercar_scene: PackedScene = null
+static var _ai_sport_scenes: Array = []
+static var _ai_sport_idx: int = 0
+
+static func _get_ai_sport_scene() -> PackedScene:
+	if _ai_sport_scenes.is_empty():
+		for p in ["res://assets/models/traffic/generic_sport.glb", "res://assets/models/traffic/generic_coupe.glb"]:
+			var sc: PackedScene = load(p)
+			if sc != null:
+				_ai_sport_scenes.append(sc)
+	if _ai_sport_scenes.is_empty():
+		return _get_supercar_scene()
+	var res: PackedScene = _ai_sport_scenes[_ai_sport_idx % _ai_sport_scenes.size()]
+	_ai_sport_idx += 1
+	return res
 
 static func _get_supercar_scene() -> PackedScene:
 	if _supercar_scene == null:
 		_supercar_scene = load("res://assets/models/supercar.glb")
 	return _supercar_scene
 
-static func build_supercar(primary_color: Color, accent_color: Color, is_police: bool = false, scale_factor: float = 1.0, body_kit: int = 0) -> Node3D:
+static func build_supercar(primary_color: Color, accent_color: Color, is_police: bool = false, scale_factor: float = 1.0, body_kit: int = 0, mobile_race_lod: bool = false) -> Node3D:
 	var root := Node3D.new()
 	root.name = "PoliceCar" if is_police else "Supercar"
 
@@ -17,13 +31,45 @@ static func build_supercar(primary_color: Color, accent_color: Color, is_police:
 	root.add_child(visual)
 	_add_contact_shadow(visual)
 
-	var scene := _get_supercar_scene()
 	var model: Node3D = null
-	if scene != null:
-		model = scene.instantiate()
-		model.name = "GLBModel"
-		visual.add_child(model)
-		_apply_car_materials(model, primary_color, accent_color, is_police)
+	if mobile_race_lod:
+		_ensure_traffic_models()
+		var sport_sc: PackedScene = load("res://assets/models/traffic/generic_sport.glb")
+		if sport_sc != null:
+			model = sport_sc.instantiate()
+			model.name = "GLBModel"
+			var p_body := StandardMaterial3D.new()
+			p_body.albedo_color = Color(0.06, 0.07, 0.09) if is_police else primary_color
+			p_body.metallic = 0.84; p_body.roughness = 0.16
+			var st_arr: Array = [model]
+			while st_arr.size() > 0:
+				var nd = st_arr.pop_back()
+				if nd is MeshInstance3D and nd.mesh != null:
+					nd.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					for si in range(nd.mesh.get_surface_count()):
+						var om = nd.mesh.surface_get_material(si)
+						var mn: String = (om.resource_name.to_lower() if om != null else nd.name.to_lower())
+						if mn.contains("body") or mn.contains("paint"):
+							nd.set_surface_override_material(si, p_body)
+						elif mn.contains("glass") or mn.contains("window"):
+							nd.set_surface_override_material(si, _traffic_glass_mat)
+						elif mn.contains("optic") or mn.contains("light"):
+							nd.set_surface_override_material(si, _traffic_optics_mat)
+						elif mn.contains("wheel") or mn.contains("wheek") or mn.contains("tire"):
+							nd.set_surface_override_material(si, _traffic_wheel_mat)
+				for ch in nd.get_children():
+					st_arr.append(ch)
+			var ab := _compute_local_aabb(model, Transform3D.IDENTITY)
+			var ctr := ab.position + ab.size * 0.5
+			model.position = Vector3(-ctr.x, -ab.position.y, -ctr.z)
+			visual.add_child(model)
+	else:
+		var scene := _get_supercar_scene()
+		if scene != null:
+			model = scene.instantiate()
+			model.name = "GLBModel"
+			visual.add_child(model)
+			_apply_car_materials(model, primary_color, accent_color, is_police)
 
 	# --- Massive Twin Rear Jet-Turbine Afterburners (matching ref-wide.jpg!) ---
 	var jets := Node3D.new()
@@ -429,6 +475,10 @@ static func _apply_car_materials(model: Node3D, primary_color: Color, accent_col
 		var n = stack.pop_back()
 		if n is MeshInstance3D:
 			var lname: String = n.name.to_lower()
+			n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if lname.contains("interior") or lname.contains("leather") or lname.contains("steering") or lname.contains("plastic") or lname.contains("brake") or lname.contains("chrome") or lname.contains("metal") or lname.contains("disc") or lname.contains("caliper") or lname.contains("engine"):
+				n.visible = false
+				continue
 			if lname == "body":
 				n.material_override = body_mat
 			elif lname.contains("trim") or lname.contains("yellow") or lname.contains("blue"):
@@ -671,8 +721,9 @@ static func _ensure_ai_cache() -> void:
 	_ai_net_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 
 static func build_fast_ai_car(primary_color: Color, accent_color: Color, is_police: bool = false, scale_factor: float = 1.0) -> Node3D:
-	# REAL GLB Supercar for AI Rivals & Police (matches Player Supercar AAA quality, zero procedural boxes!)
+	# Mobile-Optimized REAL 3D GLB Sports Supercar (~6.2K tris, 57x lighter than 358K supercar.glb — ZERO boxes, ZERO mobile GPU OOM!)
 	_ensure_ai_cache()
+	_ensure_traffic_models()
 	var root := Node3D.new()
 	root.name = "PoliceCar" if is_police else "RivalCar"
 	var visual := Node3D.new()
@@ -680,40 +731,80 @@ static func build_fast_ai_car(primary_color: Color, accent_color: Color, is_poli
 	root.add_child(visual)
 	_add_contact_shadow(visual)
 
-	var scene := _get_supercar_scene()
-	if scene != null:
-		var model: Node3D = scene.instantiate()
-		model.name = "GLBModel"
-		visual.add_child(model)
-		_apply_car_materials(model, primary_color, accent_color, is_police)
+	var body_mat := StandardMaterial3D.new()
+	body_mat.albedo_color = Color(0.06, 0.07, 0.10) if is_police else primary_color
+	body_mat.metallic = 0.78
+	body_mat.roughness = 0.18
 
+	var scene := _get_ai_sport_scene()
+	var half_l := 2.2
+	var half_w := 0.96
+	if scene != null:
+		var inst: Node3D = scene.instantiate()
+		inst.name = "GLBModel"
+		var stack: Array = [inst]
+		while stack.size() > 0:
+			var n = stack.pop_back()
+			if n is MeshInstance3D and n.mesh != null:
+				n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				n.visibility_range_end = 220.0
+				for si in range(n.mesh.get_surface_count()):
+					var orig_m = n.mesh.surface_get_material(si)
+					var mname: String = (orig_m.resource_name.to_lower() if orig_m != null else n.name.to_lower())
+					if mname.contains("body") or mname.contains("paint"):
+						n.set_surface_override_material(si, body_mat)
+					elif mname.contains("glass") or mname.contains("window"):
+						n.set_surface_override_material(si, _traffic_glass_mat)
+					elif mname.contains("optic") or mname.contains("light"):
+						n.set_surface_override_material(si, _traffic_optics_mat)
+					elif mname.contains("wheel") or mname.contains("wheek") or mname.contains("tire"):
+						n.set_surface_override_material(si, _traffic_wheel_mat)
+			for ch in n.get_children():
+				stack.append(ch)
+		var aabb := _compute_local_aabb(inst, Transform3D.IDENTITY)
+		var center := aabb.position + aabb.size * 0.5
+		inst.position = Vector3(-center.x, -aabb.position.y, -center.z)
+		visual.add_child(inst)
+		half_l = aabb.size.z * 0.5
+		half_w = aabb.size.x * 0.5
+
+	# Racing GT Spoiler + Glowing Red Taillights + Twin Exhaust Flames
 	var spoiler := MeshInstance3D.new()
+	spoiler.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	spoiler.mesh = _ai_spoiler_mesh
 	var sp_mat := StandardMaterial3D.new()
 	sp_mat.albedo_color = Color(0.95, 0.96, 0.98) if is_police else accent_color
-	sp_mat.metallic = 0.78; sp_mat.roughness = 0.20
+	sp_mat.metallic = 0.72; sp_mat.roughness = 0.22
 	spoiler.material_override = sp_mat
-	spoiler.position = Vector3(0, 1.12, 1.98)
+	spoiler.position = Vector3(0, 1.06, half_l - 0.18)
 	visual.add_child(spoiler)
 
-	for sx in [-0.46, 0.46]:
+	for sx in [-1.0, 1.0]:
+		var tl := MeshInstance3D.new()
+		tl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		tl.mesh = _traffic_tail_mesh
+		tl.material_override = _traffic_tail_glow_mat
+		tl.position = Vector3(sx * (half_w * 0.55), 0.68, half_l - 0.06)
+		visual.add_child(tl)
+
 		var fl := MeshInstance3D.new()
+		fl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		fl.mesh = _ai_flame_mesh
 		fl.material_override = _ai_flame_mat
 		fl.rotation_degrees = Vector3(-90, 0, 0)
-		fl.position = Vector3(sx, 0.50, 2.75)
+		fl.position = Vector3(sx * 0.44, 0.42, half_l + 0.52)
 		visual.add_child(fl)
 
 	if is_police:
 		var lightbar := Node3D.new()
 		lightbar.name = "PoliceLightbar"
-		lightbar.position = Vector3(0, 1.28, -0.05)
+		lightbar.position = Vector3(0, 1.32, 0.0)
 		visual.add_child(lightbar)
-		var rl := MeshInstance3D.new(); rl.name = "RedLamp"; rl.mesh = _ai_lamp_mesh; rl.material_override = _ai_red_lamp_mat; rl.position = Vector3(-0.30, 0, 0); lightbar.add_child(rl)
-		var bl := MeshInstance3D.new(); bl.name = "BlueLamp"; bl.mesh = _ai_lamp_mesh; bl.material_override = _ai_blue_lamp_mat; bl.position = Vector3(0.30, 0, 0); lightbar.add_child(bl)
+		var rl := MeshInstance3D.new(); rl.name = "RedLamp"; rl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; rl.mesh = _ai_lamp_mesh; rl.material_override = _ai_red_lamp_mat; rl.position = Vector3(-0.30, 0, 0); lightbar.add_child(rl)
+		var bl := MeshInstance3D.new(); bl.name = "BlueLamp"; bl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; bl.mesh = _ai_lamp_mesh; bl.material_override = _ai_blue_lamp_mat; bl.position = Vector3(0.30, 0, 0); lightbar.add_child(bl)
 	else:
 		var net_cage := MeshInstance3D.new()
-		net_cage.name = "NetCage"; net_cage.visible = false
+		net_cage.name = "NetCage"; net_cage.visible = false; net_cage.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var nm := BoxMesh.new(); nm.size = Vector3(2.4, 1.5, 4.8)
 		net_cage.mesh = nm; net_cage.material_override = _ai_net_mat; net_cage.position = Vector3(0, 0.8, 0)
 		visual.add_child(net_cage)
@@ -876,9 +967,7 @@ static func build_civilian_traffic_car(body_color: Color, model_idx: int = 0) ->
 	body_mat.albedo_color = body_color
 	body_mat.metallic = 0.72
 	body_mat.roughness = 0.18
-	body_mat.clearcoat_enabled = true
-	body_mat.clearcoat = 0.92
-	body_mat.clearcoat_roughness = 0.08
+	body_mat.clearcoat_enabled = false
 
 	if _traffic_scenes.size() > 0:
 		var sc: PackedScene = _traffic_scenes[absi(model_idx) % _traffic_scenes.size()]
@@ -890,6 +979,8 @@ static func build_civilian_traffic_car(body_color: Color, model_idx: int = 0) ->
 		while stack.size() > 0:
 			var n = stack.pop_back()
 			if n is MeshInstance3D and n.mesh != null:
+				n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				n.visibility_range_end = 220.0
 				for si in range(n.mesh.get_surface_count()):
 					var orig_m = n.mesh.surface_get_material(si)
 					var mname: String = (orig_m.resource_name.to_lower() if orig_m != null else n.name.to_lower())

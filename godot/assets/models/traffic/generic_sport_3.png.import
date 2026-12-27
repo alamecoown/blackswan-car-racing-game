@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dxbcibydo84qc"
-path="res://.godot/imported/bmw_i8_0.jpg-905876c240465ce5bf252efd23c67e00.ctex"
+uid="uid://dfjk7hqxfmlgf"
+path="res://.godot/imported/generic_sport_3.png-e000b0af8e89dfac1306eb17b7052c90.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "5f7f1890d4f09fbfeaa5b2a3298b33a3"
+"md5": "583a142f3ac95ced08b7d61a4204b0f2"
 }
 
 [deps]
 
-source_file="res://assets/models/traffic/bmw_i8_0.jpg"
-dest_files=["res://.godot/imported/bmw_i8_0.jpg-905876c240465ce5bf252efd23c67e00.ctex"]
+source_file="res://assets/models/traffic/generic_sport_3.png"
+dest_files=["res://.godot/imported/generic_sport_3.png-e000b0af8e89dfac1306eb17b7052c90.ctex"]
 
 [params]
 
