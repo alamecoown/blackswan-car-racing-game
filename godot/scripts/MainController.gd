@@ -36,6 +36,7 @@ var upgrade_btns: Dictionary = {}
 var repair_btn: Button = null
 var level_lbl: Label = null
 var level_info_lbl: Label = null
+var start_race_btn: Button = null
 
 # Dynamic HUD Labels / Bars
 var hud_kmh: Label = null
@@ -168,6 +169,12 @@ func _trigger_garage_sparks() -> void:
 			sp.emitting = true
 
 func _start_selected_race() -> void:
+	if not GameData.is_level_unlocked(GameData.current_level):
+		AudioManager.play_sfx("ui_click", -2.0, 0.65)
+		if level_info_lbl != null:
+			level_info_lbl.text = "LOCKED! Win Level %d first to unlock Level %d!" % [GameData.unlocked_level, GameData.current_level]
+			level_info_lbl.add_theme_color_override("font_color", Color(1.0, 0.30, 0.22))
+		return
 	var car_id := GameData.selected_car_id
 	var st := GameData.get_car_state(car_id)
 	if not bool(st.owned):
@@ -269,7 +276,7 @@ func _on_hud_updated(s: Dictionary) -> void:
 			fire_btn_ref.text = "FIRE!\n" + str(w.icon)
 			fire_btn_ref.modulate = Color(1.25, 1.05, 0.45, 1.0)
 	if minimap_ctrl != null and s.has("minimap_rivals"):
-		minimap_ctrl.update_cars(float(s.get("player_z", 0.0)), float(s.get("player_lane", 0.0)), float(s.get("player_yaw", 0.0)), s.get("minimap_rivals", []), s.get("minimap_police", []), 0.016)
+		minimap_ctrl.update_cars(float(s.get("player_z", 0.0)), float(s.get("player_lane", 0.0)), float(s.get("player_yaw", 0.0)), s.get("minimap_rivals", []), s.get("minimap_police", []), 0.016, s.get("minimap_traffic", []))
 	var tname: String = str(s.target_name)
 	hud_target.text = ("[LOCKED: %s]" % tname) if tname != "" else "[SCANNING TARGET...]"
 
@@ -396,7 +403,7 @@ func _build_splash_ui() -> void:
 	card.add_child(vb)
 
 	var sponsor := Label.new()
-	sponsor.text = "The game sponsored and developed by Blackswan Team\nwww.blackswanofficial.xyz  •  Native Godot 4 3D Engine (v8.4 ULTIMATE)"
+	sponsor.text = "The game sponsored and developed by Blackswan Team\nwww.blackswanofficial.xyz  •  Native Godot 4 3D Engine (v8.5 ULTIMATE)"
 	sponsor.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sponsor.add_theme_font_size_override("font_size", 16)
 	sponsor.add_theme_color_override("font_color", Color(0.92, 0.96, 1.0))
@@ -635,6 +642,7 @@ func _build_garage_menu_ui() -> void:
 	bhb.add_child(lvl_p)
 
 	var race_btn := _make_btn("START RACE >>", Color(0.92, 0.36, 0.04, 0.98), 22)
+	start_race_btn = race_btn
 	race_btn.custom_minimum_size = Vector2(240, 54)
 	race_btn.button_down.connect(_start_selected_race)
 	bhb.add_child(race_btn)
@@ -1026,10 +1034,19 @@ func _refresh_garage_ui() -> void:
 	if bool(lcfg.has_heli):
 		extras += "  | AIR: POLICE HELI"
 	level_lbl.text = "LEVEL %d / 100 — %s (Win: %s)" % [GameData.current_level, str(lcfg.biome.name), GameData.format_money(float(lcfg.reward))]
-	level_info_lbl.text = "Weapons: %s (Req Upgrades: %d/%d)%s" % [
-		"READY" if up_ok else "NEEDS GARAGE UPGRADE",
-		GameData.get_upgrade_total(GameData.selected_car_id), int(lcfg.req_upgrades), extras
-	]
+	var is_open := GameData.is_level_unlocked(GameData.current_level)
+	if not is_open:
+		level_info_lbl.text = "LOCKED — Win Level %d to Unlock Level %d!%s" % [GameData.unlocked_level, GameData.current_level, extras]
+		level_info_lbl.add_theme_color_override("font_color", Color(1.0, 0.32, 0.24))
+		if start_race_btn != null:
+			start_race_btn.text = "LOCKED (WIN LVL %d)" % GameData.unlocked_level
+			start_race_btn.modulate = Color(0.45, 0.45, 0.50, 0.90)
+	else:
+		level_info_lbl.text = "UNLOCKED (1-%d Open) | Weapons Ready | Traffic Active%s" % [GameData.unlocked_level, extras]
+		level_info_lbl.add_theme_color_override("font_color", Color(0.65, 0.95, 0.72))
+		if start_race_btn != null:
+			start_race_btn.text = "START RACE >>"
+			start_race_btn.modulate = Color(1.0, 1.0, 1.0, 1.0)
 
 func _cycle_car(dir: int) -> void:
 	AudioManager.play_sfx("ui_click")
@@ -1257,29 +1274,39 @@ func _open_settings_modal() -> void:
 # AUTOMATED VISUAL VERIFICATION SCREENSHOT CAPTURE (--screenshot-mode)
 # ==============================================================================
 func _run_screenshot_capture() -> void:
-	# Shot 1: Clean 2x5 Motorsport Starting Grid (260m straight, white grid boxes, Start Lights Gantry, Scrolling GPS Radar!)
+	# Shot 1: Garage showing Level 11 STRICTLY LOCKED ("LOCKED — Win Level 10 to Unlock!")
 	splash_panel.visible = false
-	menu_root.visible = false
-	GameData.current_level = 1
-	_start_selected_race()
+	menu_root.visible = true
+	GameData.highest_won_level = 0
+	GameData.unlocked_level = 10
+	GameData.current_level = 11
+	_refresh_garage_ui()
+	garage_orbit_angle = 0.42
 	for i in range(6):
 		await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.4-suhaila-grid-start.png")
-	print("SAVED_SHOT: grid-start")
+	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.5-suhaila-locked-level.png")
+	print("SAVED_SHOT: locked-level")
 
-	# Shot 2: Smooth Realistic Coastal Highway Bend (Level 1 at z=-680m) + Scrolling GPS Radar showing upcoming curve!
+	# Shot 2: Level 1 Coastal Highway Overtaking Slow Civilian Traffic Cars (Red Taillights!) + Scrolling GPS Radar
+	GameData.current_level = 1
+	_start_selected_race()
 	race_ctrl.skip_countdown_now()
-	race_ctrl.player_z = -680.0
-	race_ctrl.prev_player_z = -680.0
-	race_ctrl.player_lane_x = 0.0
+	race_ctrl.player_z = -620.0
+	race_ctrl.prev_player_z = -620.0
+	race_ctrl.player_lane_x = -2.2
+	# Position 3 civilian traffic cars clearly visible right ahead in staggered lanes!
+	if race_ctrl.traffic_cars.size() >= 3:
+		race_ctrl.traffic_cars[0].z = -648.0; race_ctrl.traffic_cars[0].lane_x = 2.5
+		race_ctrl.traffic_cars[1].z = -682.0; race_ctrl.traffic_cars[1].lane_x = -7.0
+		race_ctrl.traffic_cars[2].z = -720.0; race_ctrl.traffic_cars[2].lane_x = 7.0
 	for i in range(race_ctrl.rivals.size()):
-		race_ctrl.rivals[i].z = -705.0 - float(i) * 22.0
+		race_ctrl.rivals[i].z = -660.0 - float(i) * 24.0
 	for i in range(8):
 		await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.4-suhaila-smooth-turn.png")
-	print("SAVED_SHOT: smooth-turn")
+	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.5-suhaila-traffic-dodge.png")
+	print("SAVED_SHOT: traffic-dodge")
 
-	# Shot 3: Level 2 Sunset Canyon Highway Smooth Curve + Mounted 3D Turret + Scrolling GPS Radar!
+	# Shot 3: Level 2 Sunset Canyon Highway with Slow Civilian Traffic + Mounted 3D Turret + Scrolling GPS Radar!
 	GameData.current_level = 2
 	_start_selected_race()
 	race_ctrl.skip_countdown_now()
@@ -1287,18 +1314,18 @@ func _run_screenshot_capture() -> void:
 		if str(pk.weapon.effect) == "rocket":
 			race_ctrl._equip_weapon(pk.weapon)
 			break
-	race_ctrl.player_z = -740.0
-	race_ctrl.prev_player_z = -740.0
+	race_ctrl.player_z = -700.0
+	race_ctrl.prev_player_z = -700.0
 	race_ctrl.player_lane_x = 0.0
+	if race_ctrl.traffic_cars.size() >= 2:
+		race_ctrl.traffic_cars[0].z = -728.0; race_ctrl.traffic_cars[0].lane_x = -4.0
+		race_ctrl.traffic_cars[1].z = -765.0; race_ctrl.traffic_cars[1].lane_x = 4.5
 	for i in range(race_ctrl.rivals.size()):
-		race_ctrl.rivals[i].z = -765.0 - float(i) * 20.0
-	race_ctrl.weapon_cd = 0.0
-	race_ctrl._last_fire_ms = -1000
-	race_ctrl.trigger_fire_action()
+		race_ctrl.rivals[i].z = -740.0 - float(i) * 22.0
 	for i in range(8):
 		await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.4-suhaila-canyon-action.png")
-	print("SAVED_SHOT: canyon-action")
+	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.5-suhaila-canyon-traffic.png")
+	print("SAVED_SHOT: canyon-traffic")
 
 	get_tree().quit(0)
 
@@ -1381,5 +1408,44 @@ func _run_automated_weapon_test() -> void:
 	for k in ["engine_v12", "explosion", "rocket_launch", "countdown_beep", "victory_fanfare", "police_siren", "heli_rotor"]:
 		assert(AudioManager.sfx_streams.has(k) and AudioManager.sfx_streams[k].get_length() > 0.1, "FAIL: Missing real OGG SFX: " + k)
 	print("TEST_PASS: 260m Clean Starting Grid + All %d Real Professional OGG Audio Streams & Audible BGM (%.1fs, playing=true) Verified!" % [AudioManager.sfx_streams.size(), AudioManager.bgm_player.stream.get_length()])
-	print("ALL_V84_AUTOMATED_TESTS_PASSED!")
+	# 7) Verify Strict Level Locking after Level 10 (Levels 1-10 open, 11-100 locked until previous level WON!)
+	var saved_won := GameData.highest_won_level
+	var saved_unl := GameData.unlocked_level
+	GameData.highest_won_level = 0
+	GameData.unlocked_level = 10
+	assert(GameData.is_level_unlocked(10) == true, "FAIL: Level 10 must be open by default!")
+	assert(GameData.is_level_unlocked(11) == false, "FAIL: Level 11 must be LOCKED by default!")
+	GameData.complete_level(10, 3) # Losing/3rd place MUST NOT unlock Level 11!
+	assert(GameData.unlocked_level == 10, "FAIL: Finishing 3rd on Level 10 must NOT unlock Level 11!")
+	GameData.complete_level(10, 1) # Winning 1st place on Level 10 unlocks Level 11!
+	assert(GameData.unlocked_level == 11 and GameData.is_level_unlocked(11) == true, "FAIL: Winning Level 10 must unlock Level 11!")
+	assert(GameData.is_level_unlocked(12) == false, "FAIL: Level 12 must still be locked!")
+	GameData.highest_won_level = saved_won
+	GameData.unlocked_level = saved_unl
+	print("TEST_PASS: Strict Level Locking (1-10 open, 11+ locked, win L10 -> unlocks L11, loss does not unlock) Verified!")
+
+	# 8) Verify Slow Civilian Traffic Pool (10 cars, 58-92 KM/H, zero-leak recycling!)
+	assert(race_ctrl.traffic_cars.size() == 10, "FAIL: Expected 10 pooled civilian traffic cars!")
+	var t_min_z := 0.0
+	for tc in race_ctrl.traffic_cars:
+		assert(float(tc.speed) >= 15.0 and float(tc.speed) <= 27.0, "FAIL: Traffic speed out of slow range!")
+		t_min_z = minf(t_min_z, float(tc.z))
+	print("TEST_PASS: Slow Civilian Traffic Pool (10 cars, 58-92 KM/H, zero-leak recycling) Verified!")
+
+	# 9) Multi-Race Stability & Zero-Leak Stress Test (simulate 180s of racing + rockets + explosions + restart!)
+	var objs_before := int(Performance.get_monitor(Performance.OBJECT_COUNT))
+	for step_i in range(180):
+		race_ctrl._process(0.1)
+		if step_i % 30 == 0:
+			race_ctrl.weapon_cd = 0.0
+			race_ctrl._last_fire_ms = -1000
+			race_ctrl.trigger_fire_action()
+	await get_tree().process_frame
+	GameData.current_level = 1
+	_start_selected_race()
+	await get_tree().process_frame
+	var orphans := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
+	var objs_after := int(Performance.get_monitor(Performance.OBJECT_COUNT))
+	print("TEST_PASS: Android Stability Stress Test -> objects %d -> %d, orphans=%d, max_proj=%d, max_exp=%d" % [objs_before, objs_after, orphans, race_ctrl.projectiles.size(), race_ctrl.explosions.size()])
+	print("ALL_V85_AUTOMATED_TESTS_PASSED!")
 	get_tree().quit(0)

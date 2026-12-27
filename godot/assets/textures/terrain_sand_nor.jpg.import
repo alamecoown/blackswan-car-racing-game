@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b2h8b87c5jkf7"
-path="res://.godot/imported/terrain_sand_nor.jpg-fde190e60d9198e3800e08b40ce8959b.ctex"
+path.s3tc="res://.godot/imported/terrain_sand_nor.jpg-fde190e60d9198e3800e08b40ce8959b.s3tc.ctex"
+path.etc2="res://.godot/imported/terrain_sand_nor.jpg-fde190e60d9198e3800e08b40ce8959b.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/terrain_sand_nor.jpg"
-dest_files=["res://.godot/imported/terrain_sand_nor.jpg-fde190e60d9198e3800e08b40ce8959b.ctex"]
+dest_files=["res://.godot/imported/terrain_sand_nor.jpg-fde190e60d9198e3800e08b40ce8959b.s3tc.ctex", "res://.godot/imported/terrain_sand_nor.jpg-fde190e60d9198e3800e08b40ce8959b.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

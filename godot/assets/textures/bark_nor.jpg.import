@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://fjqx2n35ueb8"
-path="res://.godot/imported/bark_nor.jpg-a336cc6502fe68135fba8efca7986df1.ctex"
+path.s3tc="res://.godot/imported/bark_nor.jpg-a336cc6502fe68135fba8efca7986df1.s3tc.ctex"
+path.etc2="res://.godot/imported/bark_nor.jpg-a336cc6502fe68135fba8efca7986df1.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/bark_nor.jpg"
-dest_files=["res://.godot/imported/bark_nor.jpg-a336cc6502fe68135fba8efca7986df1.ctex"]
+dest_files=["res://.godot/imported/bark_nor.jpg-a336cc6502fe68135fba8efca7986df1.s3tc.ctex", "res://.godot/imported/bark_nor.jpg-a336cc6502fe68135fba8efca7986df1.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

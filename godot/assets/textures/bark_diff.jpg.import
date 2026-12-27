@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dmcnsnmb6h7kh"
-path="res://.godot/imported/bark_diff.jpg-78e6d132614e40b86731ec57c02ac6f6.ctex"
+path.s3tc="res://.godot/imported/bark_diff.jpg-78e6d132614e40b86731ec57c02ac6f6.s3tc.ctex"
+path.etc2="res://.godot/imported/bark_diff.jpg-78e6d132614e40b86731ec57c02ac6f6.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/bark_diff.jpg"
-dest_files=["res://.godot/imported/bark_diff.jpg-78e6d132614e40b86731ec57c02ac6f6.ctex"]
+dest_files=["res://.godot/imported/bark_diff.jpg-78e6d132614e40b86731ec57c02ac6f6.s3tc.ctex", "res://.godot/imported/bark_diff.jpg-78e6d132614e40b86731ec57c02ac6f6.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

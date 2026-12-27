@@ -12,6 +12,7 @@ var _player_lane: float = -3.8
 var _player_yaw: float = 0.0
 var _rivals_data: Array = []   # [{z, lane, color}]
 var _police_data: Array = []   # [{z, lane}]
+var _traffic_data: Array = []  # [{z, lane}]
 var _blink_t: float = 0.0
 
 func _ready() -> void:
@@ -25,12 +26,13 @@ func configure_track(level_cfg: Dictionary) -> void:
 	_configured = true
 	queue_redraw()
 
-func update_cars(p_z: float, p_lane: float, p_yaw: float, rivals_arr: Array, police_arr: Array, dt: float) -> void:
+func update_cars(p_z: float, p_lane: float, p_yaw: float, rivals_arr: Array, police_arr: Array, dt: float, traffic_arr: Array = []) -> void:
 	_player_z = p_z
 	_player_lane = p_lane
 	_player_yaw = p_yaw
 	_rivals_data = rivals_arr
 	_police_data = police_arr
+	_traffic_data = traffic_arr
 	_blink_t += dt
 	queue_redraw()
 
@@ -95,6 +97,18 @@ func _draw() -> void:
 		var fp := _world_to_radar(frx, -_track_len, center_rx)
 		if clip_r.has_point(fp):
 			draw_line(fp + Vector2(-14, 0), fp + Vector2(14, 0), Color(1.0, 0.85, 0.12), 4.5)
+
+	# Nearby Slow Civilian Traffic (subtle crisp light-grey dots)
+	for td in _traffic_data:
+		var tz: float = float(td.z)
+		var tdz := _player_z - tz
+		if tdz < -110.0 or tdz > 510.0:
+			continue
+		var tx := WorldBuilder.get_road_x(tz, _curve_seed, _curve_amp, _curve_style) + float(td.lane)
+		var tmp := _world_to_radar(tx, tz, center_rx)
+		tmp.x = clampf(tmp.x, clip_r.position.x + 6.0, clip_r.end.x - 6.0)
+		if clip_r.has_point(tmp):
+			draw_circle(tmp, 3.0, Color(0.84, 0.88, 0.92, 0.88))
 
 	# Nearby Opponents (only those within radar range!)
 	for rd in _rivals_data:

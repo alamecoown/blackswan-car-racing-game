@@ -845,3 +845,33 @@ static func set_energy_aura(car_root: Node3D, visible_on: bool, col: Color = Col
 				var m: StandardMaterial3D = c.material_override
 				m.albedo_color = Color(col.r, col.g, col.b, 0.72)
 				m.emission = col
+
+static var _civ_body_sedan: BoxMesh = null
+static var _civ_cabin_sedan: BoxMesh = null
+static var _civ_body_suv: BoxMesh = null
+static var _civ_cabin_suv: BoxMesh = null
+static var _civ_glass_mat: StandardMaterial3D = null
+static var _civ_tail_mesh: BoxMesh = null
+static var _civ_tail_mat: StandardMaterial3D = null
+
+static func build_civilian_traffic_car(body_color: Color, is_suv: bool = false) -> Node3D:
+	if _civ_body_sedan == null:
+		_civ_body_sedan = BoxMesh.new(); _civ_body_sedan.size = Vector3(1.92, 0.62, 4.35)
+		_civ_cabin_sedan = BoxMesh.new(); _civ_cabin_sedan.size = Vector3(1.66, 0.54, 2.25)
+		_civ_body_suv = BoxMesh.new(); _civ_body_suv.size = Vector3(2.04, 0.78, 4.65)
+		_civ_cabin_suv = BoxMesh.new(); _civ_cabin_suv.size = Vector3(1.88, 0.68, 2.85)
+		_civ_glass_mat = StandardMaterial3D.new(); _civ_glass_mat.albedo_color = Color(0.08, 0.12, 0.18); _civ_glass_mat.metallic = 0.75; _civ_glass_mat.roughness = 0.16
+		_civ_tail_mesh = BoxMesh.new(); _civ_tail_mesh.size = Vector3(0.46, 0.18, 0.08)
+		_civ_tail_mat = StandardMaterial3D.new(); _civ_tail_mat.albedo_color = Color(1.0, 0.14, 0.08); _civ_tail_mat.emission_enabled = true; _civ_tail_mat.emission = Color(1.0, 0.12, 0.06); _civ_tail_mat.emission_energy_multiplier = 3.2
+	var root := Node3D.new()
+	var visual := Node3D.new(); visual.name = "Visual"; root.add_child(visual)
+	_add_contact_shadow(visual)
+	var bmat := StandardMaterial3D.new(); bmat.albedo_color = body_color; bmat.metallic = 0.48; bmat.roughness = 0.32
+	var body := MeshInstance3D.new(); body.mesh = _civ_body_suv if is_suv else _civ_body_sedan; body.material_override = bmat
+	body.position = Vector3(0, 0.64 if is_suv else 0.54, 0); visual.add_child(body)
+	var cab := MeshInstance3D.new(); cab.mesh = _civ_cabin_suv if is_suv else _civ_cabin_sedan; cab.material_override = _civ_glass_mat
+	cab.position = Vector3(0, 1.32 if is_suv else 1.08, 0.12); visual.add_child(cab)
+	for sx in [-0.66, 0.66]:
+		var tl := MeshInstance3D.new(); tl.mesh = _civ_tail_mesh; tl.material_override = _civ_tail_mat
+		tl.position = Vector3(sx, 0.74 if is_suv else 0.64, 2.34 if is_suv else 2.20); visual.add_child(tl)
+	return root

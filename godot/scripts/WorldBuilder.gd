@@ -68,7 +68,7 @@ static func setup_environment(world_env: WorldEnvironment, sun: DirectionalLight
 	env.adjustment_contrast = 1.12
 	env.adjustment_saturation = 1.08
 
-	env.glow_enabled = (quality != "BALANCED")
+	env.glow_enabled = (quality == "ULTRA")
 	env.glow_intensity = 0.24
 	env.glow_strength = 0.72
 	env.glow_bloom = 0.08
@@ -86,7 +86,7 @@ static func setup_environment(world_env: WorldEnvironment, sun: DirectionalLight
 	sun.light_energy = minf(1.08, float(biome.get("sun_energy", 1.8)) * 0.56)
 	sun.rotation_degrees = Vector3(float(biome.get("sun_pitch", -32.0)), float(biome.get("sun_yaw", 38.0)), 0.0)
 	sun.shadow_enabled = (quality != "BALANCED")
-	sun.directional_shadow_max_distance = 125.0 if quality == "ULTRA" else 80.0
+	sun.directional_shadow_max_distance = 110.0 if quality == "ULTRA" else 55.0
 
 static func build_race_track(parent: Node3D, level_cfg: Dictionary) -> void:
 	var biome: Dictionary = level_cfg.biome

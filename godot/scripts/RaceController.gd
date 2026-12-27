@@ -50,6 +50,16 @@ var hurdles: Array = []      # {node, z, lane_x}
 var pickups: Array = []      # {node, z, lane_x, weapon, collected}
 var projectiles: Array = []  # {node, pos, vel, target, is_bomb, life}
 var explosions: Array = []   # {node, life}
+var traffic_cars: Array = [] # Fixed 10-car zero-leak civilian traffic pool!
+const MAX_PROJECTILES := 10
+const MAX_EXPLOSIONS := 6
+var _shared_rkt_mesh: CylinderMesh = null
+var _shared_rkt_mat: StandardMaterial3D = null
+var _shared_trail_mesh: SphereMesh = null
+var _shared_trail_mat: StandardMaterial3D = null
+var _shared_exp_sphere: SphereMesh = null
+var _shared_exp_ring: TorusMesh = null
+var _shared_exp_mat: StandardMaterial3D = null
 var police_heli: Node3D = null
 var heli_hp: float = 120.0
 var heli_bomb_cd: float = 3.5
@@ -62,7 +72,11 @@ var _go_banner_t: float = 0.0
 var _last_fire_ms: int = -1000
 
 func start_race(lvl: int, env_node: WorldEnvironment, sun_node: DirectionalLight3D, cam_node: Camera3D) -> void:
+	if not GameData.is_level_unlocked(lvl):
+		emit_signal("toast_message", "LOCKED! WIN LEVEL %d TO UNLOCK LEVEL %d!" % [GameData.unlocked_level, lvl], Color(1.0, 0.28, 0.22))
+		return
 	clear_race()
+	_ensure_shared_vfx()
 	world_env = env_node
 	sun = sun_node
 	camera = cam_node
@@ -106,6 +120,7 @@ func start_race(lvl: int, env_node: WorldEnvironment, sun_node: DirectionalLight
 	is_finished = false
 
 	_spawn_rivals()
+	_spawn_civilian_traffic()
 	_spawn_hurdles()
 	_spawn_weapon_pickups()
 	if bool(level_cfg.has_police):
@@ -129,6 +144,7 @@ func clear_race() -> void:
 	is_finished = false
 	AudioManager.stop_all_loops()
 	rivals.clear()
+	traffic_cars.clear()
 	police_cars.clear()
 	hurdles.clear()
 	pickups.clear()
@@ -137,6 +153,8 @@ func clear_race() -> void:
 	police_heli = null
 	player_car = null
 	if track_root != null and is_instance_valid(track_root):
+		if track_root.get_parent() == self:
+			remove_child(track_root)
 		track_root.queue_free()
 		track_root = null
 
@@ -391,6 +409,12 @@ func trigger_fire_action() -> void:
 			_fire_rocket()
 
 func _fire_rocket() -> void:
+	if player_car == null or not is_instance_valid(player_car) or track_root == null:
+		return
+	if projectiles.size() >= MAX_PROJECTILES:
+		var oldest = projectiles.pop_front()
+		if oldest != null and is_instance_valid(oldest.node):
+			oldest.node.queue_free()
 	AudioManager.play_sfx("rocket_launch", -2.0)
 	var start_pos := player_car.global_position + Vector3(0, 1.35, -2.5)
 	var target_node: Node3D = locked_target_node
@@ -401,38 +425,19 @@ func _fire_rocket() -> void:
 	var rkt := Node3D.new()
 	rkt.position = start_pos
 	var body := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.08
-	cm.bottom_radius = 0.14
-	cm.height = 1.45
-	body.mesh = cm
+	body.mesh = _shared_rkt_mesh
 	body.rotation_degrees = Vector3(90, 0, 0)
-	var rmat := StandardMaterial3D.new()
-	rmat.albedo_color = Color(1.0, 0.35, 0.1)
-	rmat.emission_enabled = true
-	rmat.emission = Color(1.0, 0.55, 0.1)
-	rmat.emission_energy_multiplier = 4.0
-	body.material_override = rmat
+	body.material_override = _shared_rkt_mat
 	rkt.add_child(body)
 
-	# Thick White Volumetric Smoke Trail (matching ref-wide.jpg!)
-	var smoke := CPUParticles3D.new()
-	smoke.amount = 32
-	smoke.lifetime = 0.7
-	smoke.direction = Vector3(0, 0.1, 1)
-	smoke.spread = 15.0
-	smoke.initial_velocity_min = 3.0
-	smoke.initial_velocity_max = 6.0
-	var sm := SphereMesh.new()
-	sm.radius = 0.32
-	sm.height = 0.64
-	var smat := StandardMaterial3D.new()
-	smat.albedo_color = Color(0.95, 0.96, 0.98, 0.78)
-	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	sm.material = smat
-	smoke.mesh = sm
-	smoke.position = Vector3(0, 0, 0.8)
-	rkt.add_child(smoke)
+	# Lightweight zero-leak glowing smoke plume (no mid-race CPUParticles3D driver stall!)
+	for ti in range(3):
+		var puff := MeshInstance3D.new()
+		puff.mesh = _shared_trail_mesh
+		puff.material_override = _shared_trail_mat
+		puff.position = Vector3(0, 0, 0.9 + float(ti) * 0.75)
+		puff.scale = Vector3.ONE * (0.75 + float(ti) * 0.35)
+		rkt.add_child(puff)
 
 	track_root.add_child(rkt)
 	projectiles.append({
@@ -441,7 +446,7 @@ func _fire_rocket() -> void:
 		"vel": dir * (player_speed + 115.0),
 		"target": target_node,
 		"is_bomb": false,
-		"life": 3.5
+		"life": 3.2
 	})
 
 func _do_hyper_jump_to_second() -> void:
@@ -487,47 +492,30 @@ func _do_net_trap() -> void:
 		emit_signal("toast_message", "NET TRAP LOCKED ON " + str(best.name) + "!", Color(0.95, 0.35, 0.9))
 
 func _spawn_explosion(pos: Vector3, scale_val: float = 1.0) -> void:
-	AudioManager.play_sfx("explosion", -1.5, randf_range(0.85, 1.15))
+	if track_root == null or not is_instance_valid(track_root):
+		return
+	if explosions.size() >= MAX_EXPLOSIONS:
+		var oldest = explosions.pop_front()
+		if oldest != null and is_instance_valid(oldest.node):
+			oldest.node.queue_free()
+	AudioManager.play_sfx("explosion", -1.5, randf_range(0.88, 1.12))
 	camera_shake = maxf(camera_shake, 0.65)
 	var exp_node := Node3D.new()
 	exp_node.position = pos
+	exp_node.scale = Vector3.ONE * scale_val
 
 	var core := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 2.6 * scale_val
-	sm.height = 5.2 * scale_val
-	core.mesh = sm
-	var emat := StandardMaterial3D.new()
-	emat.albedo_color = Color(1.0, 0.52, 0.08, 0.92)
-	emat.emission_enabled = true
-	emat.emission = Color(1.0, 0.45, 0.04)
-	emat.emission_energy_multiplier = 6.0
-	emat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	emat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	emat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	core.material_override = emat
+	core.mesh = _shared_exp_sphere
+	core.material_override = _shared_exp_mat
 	exp_node.add_child(core)
+
 	var ring := MeshInstance3D.new()
-	var rtm := TorusMesh.new(); rtm.inner_radius = 2.4 * scale_val; rtm.outer_radius = 3.2 * scale_val
-	ring.mesh = rtm; ring.material_override = emat
+	ring.mesh = _shared_exp_ring
+	ring.material_override = _shared_exp_mat
 	exp_node.add_child(ring)
 
-	var sparks := CPUParticles3D.new()
-	sparks.amount = 34
-	sparks.lifetime = 0.8
-	sparks.explosiveness = 0.92
-	sparks.spread = 180.0
-	sparks.initial_velocity_min = 8.0 * scale_val
-	sparks.initial_velocity_max = 20.0 * scale_val
-	var spm := SphereMesh.new()
-	spm.radius = 0.25 * scale_val
-	spm.height = 0.5 * scale_val
-	spm.material = emat
-	sparks.mesh = spm
-	exp_node.add_child(sparks)
-
 	track_root.add_child(exp_node)
-	explosions.append({"node": exp_node, "life": 0.85})
+	explosions.append({"node": exp_node, "life": 0.72, "base_scale": scale_val})
 
 func _process(delta: float) -> void:
 	if not is_running or is_paused:
@@ -551,7 +539,7 @@ func _process(delta: float) -> void:
 			"kmh": 0, "pos": _compute_player_position(), "total": rivals.size() + 1,
 			"level": int(level_cfg.level), "biome": str(level_cfg.biome.name),
 			"hp": player_hp, "nitro": nitro_fuel, "boosting": false,
-			"progress": 0.0, "weapon": active_weapon, "weapon_timer": 0.0, "target_name": "", "player_z": player_z, "player_lane": player_lane_x, "player_yaw": 0.0, "minimap_rivals": _get_minimap_rivals(), "minimap_police": _get_minimap_police()
+			"progress": 0.0, "weapon": active_weapon, "weapon_timer": 0.0, "target_name": "", "player_z": player_z, "player_lane": player_lane_x, "player_yaw": 0.0, "minimap_rivals": _get_minimap_rivals(), "minimap_police": _get_minimap_police(), "minimap_traffic": _get_minimap_traffic()
 		})
 		return
 
@@ -591,6 +579,11 @@ func _process(delta: float) -> void:
 			if dz > 0.0 and dz < 48.0 and absf(float(h.lane_x) - player_lane_x) < 3.6:
 				target_lane = -5.5 if float(h.lane_x) >= 0.0 else 5.5
 				break
+		for tc in traffic_cars:
+			var tdz := player_z - float(tc.z)
+			if tdz > 0.0 and tdz < 55.0 and absf(float(tc.lane_x) - player_lane_x) < 3.4:
+				target_lane = -6.0 if float(tc.lane_x) >= 0.0 else 6.0
+				break
 		steer = clampf((target_lane - player_lane_x) * 0.45, -1.0, 1.0)
 
 	# Speed & 3X Power Booster (fast gas drain over 10s)
@@ -628,6 +621,7 @@ func _process(delta: float) -> void:
 
 	_update_player_transform(delta)
 	_update_rivals(delta)
+	_update_civilian_traffic(delta)
 	_update_police(delta)
 	_update_helicopter(delta)
 	_update_pickups_and_hurdles(delta)
@@ -935,15 +929,23 @@ func _update_projectiles_and_explosions(delta: float) -> void:
 			# Check hit on rivals, police, or helicopter
 			var hit := false
 			for r in rivals:
-				if pr.pos.distance_to(r.node.global_position + Vector3(0, 1.0, 0)) < 4.5:
+				if is_instance_valid(r.node) and pr.pos.distance_to(r.node.global_position + Vector3(0, 1.0, 0)) < 4.5:
 					_spawn_explosion(r.node.global_position + Vector3(0, 1.2, 0), 1.4)
 					r.ko_t = 4.5
 					hit = true
 					emit_signal("toast_message", "DIRECT HIT! " + str(r.name) + " BLASTED!", Color(1.0, 0.45, 0.1))
 					break
 			if not hit:
+				for tc in traffic_cars:
+					if is_instance_valid(tc.node) and pr.pos.distance_to(tc.node.global_position + Vector3(0, 1.0, 0)) < 4.5:
+						_spawn_explosion(tc.node.global_position + Vector3(0, 1.1, 0), 1.2)
+						tc.z = player_z - randf_range(380.0, 560.0)
+						hit = true
+						emit_signal("toast_message", "TRAFFIC CLEARED!", Color(1.0, 0.65, 0.2))
+						break
+			if not hit:
 				for p in police_cars:
-					if pr.pos.distance_to(p.node.global_position + Vector3(0, 1.0, 0)) < 4.8:
+					if is_instance_valid(p.node) and pr.pos.distance_to(p.node.global_position + Vector3(0, 1.0, 0)) < 4.8:
 						_spawn_explosion(p.node.global_position + Vector3(0, 1.2, 0), 1.5)
 						p.ko_t = 6.0
 						hit = true
@@ -1119,4 +1121,90 @@ func _get_minimap_police() -> Array:
 	var arr: Array = []
 	for p in police_cars:
 		arr.append({"z": float(p.z), "lane": float(p.lane_x)})
+	return arr
+
+func _ensure_shared_vfx() -> void:
+	if _shared_rkt_mesh != null:
+		return
+	_shared_rkt_mesh = CylinderMesh.new(); _shared_rkt_mesh.top_radius = 0.08; _shared_rkt_mesh.bottom_radius = 0.14; _shared_rkt_mesh.height = 1.45; _shared_rkt_mesh.radial_segments = 8
+	_shared_rkt_mat = StandardMaterial3D.new()
+	_shared_rkt_mat.albedo_color = Color(1.0, 0.35, 0.1); _shared_rkt_mat.emission_enabled = true; _shared_rkt_mat.emission = Color(1.0, 0.55, 0.1); _shared_rkt_mat.emission_energy_multiplier = 3.5
+	_shared_trail_mesh = SphereMesh.new(); _shared_trail_mesh.radius = 0.34; _shared_trail_mesh.height = 0.68; _shared_trail_mesh.radial_segments = 8; _shared_trail_mesh.rings = 4
+	_shared_trail_mat = StandardMaterial3D.new()
+	_shared_trail_mat.albedo_color = Color(0.95, 0.96, 0.98, 0.68); _shared_trail_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; _shared_trail_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_shared_exp_sphere = SphereMesh.new(); _shared_exp_sphere.radius = 2.4; _shared_exp_sphere.height = 4.8; _shared_exp_sphere.radial_segments = 10; _shared_exp_sphere.rings = 6
+	_shared_exp_ring = TorusMesh.new(); _shared_exp_ring.inner_radius = 2.2; _shared_exp_ring.outer_radius = 3.0; _shared_exp_ring.rings = 12; _shared_exp_ring.ring_segments = 8
+	_shared_exp_mat = StandardMaterial3D.new()
+	_shared_exp_mat.albedo_color = Color(1.0, 0.52, 0.08, 0.90); _shared_exp_mat.emission_enabled = true; _shared_exp_mat.emission = Color(1.0, 0.45, 0.04); _shared_exp_mat.emission_energy_multiplier = 5.0
+	_shared_exp_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; _shared_exp_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; _shared_exp_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
+func _spawn_civilian_traffic() -> void:
+	# Fixed 10-car zero-leak slow civilian highway traffic pool (starts past -340m, staggered cleanly so overtaking is always fair!)
+	var civ_colors := [
+		Color(0.90, 0.92, 0.95), Color(0.68, 0.72, 0.78), Color(0.22, 0.34, 0.52),
+		Color(0.92, 0.76, 0.14), Color(0.54, 0.16, 0.20), Color(0.32, 0.36, 0.40),
+		Color(0.84, 0.86, 0.88), Color(0.18, 0.44, 0.38), Color(0.76, 0.48, 0.22), Color(0.45, 0.48, 0.54)
+	]
+	var lanes := [-7.4, -2.5, 2.5, 7.4]
+	var cur_z := -350.0
+	var style: int = int(level_cfg.get("curve_style", 0))
+	for i in range(10):
+		var is_suv := (i % 3 == 0)
+		var c := CarBuilder.build_civilian_traffic_car(civ_colors[i % civ_colors.size()], is_suv)
+		var lane: float = lanes[(i * 3 + 1) % lanes.size()]
+		var rx := WorldBuilder.get_road_x(cur_z, float(level_cfg.curve_seed), float(level_cfg.curve_amp), style)
+		var yaw := WorldBuilder.get_road_heading(cur_z, float(level_cfg.curve_seed), float(level_cfg.curve_amp), style)
+		c.position = Vector3(rx + lane, 0.0, cur_z)
+		c.rotation = Vector3(0.0, yaw, 0.0)
+		track_root.add_child(c)
+		traffic_cars.append({
+			"node": c,
+			"z": cur_z,
+			"lane_x": lane,
+			"speed": randf_range(16.0, 25.5), # 58-92 KM/H slow civilian highway cruise!
+			"hit_cd": 0.0
+		})
+		cur_z -= randf_range(95.0, 130.0)
+
+func _update_civilian_traffic(delta: float) -> void:
+	var is_ghost: bool = (not active_weapon.is_empty() and active_weapon.effect == "invisible")
+	var is_flying: bool = (not active_weapon.is_empty() and active_weapon.effect == "wings")
+	var style: int = int(level_cfg.get("curve_style", 0))
+	var track_len: float = float(level_cfg.track_length)
+	var lanes := [-7.4, -2.5, 2.5, 7.4]
+
+	for tc in traffic_cars:
+		if not is_instance_valid(tc.node):
+			continue
+		if float(tc.hit_cd) > 0.0:
+			tc.hit_cd = maxf(0.0, float(tc.hit_cd) - delta)
+		tc.z -= float(tc.speed) * delta
+
+		# Recycle smoothly 340m-560m ahead of player (ZERO dynamic allocation/freeing mid-race!)
+		if float(tc.z) > player_z + 45.0 and player_z > -track_len + 420.0:
+			var farthest_z := player_z - 340.0
+			for other in traffic_cars:
+				if float(other.z) < farthest_z:
+					farthest_z = float(other.z)
+			tc.z = minf(player_z - 340.0, farthest_z - randf_range(95.0, 130.0))
+			tc.lane_x = lanes[randi() % lanes.size()]
+
+		var rx := WorldBuilder.get_road_x(float(tc.z), float(level_cfg.curve_seed), float(level_cfg.curve_amp), style)
+		var yaw := WorldBuilder.get_road_heading(float(tc.z), float(level_cfg.curve_seed), float(level_cfg.curve_amp), style)
+		tc.node.position = Vector3(rx + float(tc.lane_x), 0.0, float(tc.z))
+		tc.node.rotation = Vector3(0.0, yaw, 0.0)
+
+		if not is_ghost and not is_flying and float(tc.hit_cd) <= 0.0:
+			if absf(float(tc.z) - player_z) < 4.2 and absf(float(tc.lane_x) - player_lane_x) < 2.1:
+				tc.hit_cd = 1.5
+				_apply_player_damage(10.0, false)
+				player_speed = maxf(24.0, player_speed * 0.72)
+				player_lane_x = clampf(player_lane_x + (2.5 if player_lane_x >= float(tc.lane_x) else -2.5), -9.2, 9.2)
+				tc.z -= 18.0
+				emit_signal("toast_message", "TRAFFIC COLLISION! WEAVE AROUND SLOW CARS!", Color(1.0, 0.55, 0.15))
+
+func _get_minimap_traffic() -> Array:
+	var arr: Array = []
+	for tc in traffic_cars:
+		arr.append({"z": float(tc.z), "lane": float(tc.lane_x)})
 	return arr

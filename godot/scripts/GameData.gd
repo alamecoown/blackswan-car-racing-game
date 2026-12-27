@@ -194,7 +194,8 @@ var email: String = ""
 var signed_up: bool = false
 var profile_id: String = "BSW-770100"
 var money: float = 20000.0
-var unlocked_level: int = 1
+var unlocked_level: int = 10 # Levels 1..10 open by default; Levels 11..100 unlock strictly by winning!
+var highest_won_level: int = 0
 var current_level: int = 1
 var stars: int = 0
 var wins: int = 0
@@ -456,8 +457,8 @@ func complete_level(level: int, position: int) -> float:
 		wins += 1
 		reward = get_level_reward(level)
 		money += reward
-		if level >= unlocked_level and unlocked_level < 100:
-			unlocked_level = level + 1
+		highest_won_level = maxi(highest_won_level, level)
+		unlocked_level = clampi(maxi(10, highest_won_level + 1), 10, 100)
 		stars = mini(10, int(unlocked_level / 10))
 		if level == 100:
 			stars = 10
@@ -492,6 +493,7 @@ func save_game() -> void:
 		"profile_id": profile_id,
 		"money": money,
 		"unlocked_level": unlocked_level,
+		"highest_won_level": highest_won_level,
 		"current_level": current_level,
 		"stars": stars,
 		"wins": wins,
@@ -524,7 +526,8 @@ func load_save() -> void:
 	signed_up = bool(parsed.get("signed_up", signed_up))
 	profile_id = str(parsed.get("profile_id", profile_id))
 	money = float(parsed.get("money", money))
-	unlocked_level = clampi(int(parsed.get("unlocked_level", unlocked_level)), 1, 100)
+	highest_won_level = clampi(int(parsed.get("highest_won_level", 0)), 0, 100)
+	unlocked_level = clampi(maxi(10, highest_won_level + 1), 10, 100)
 	current_level = clampi(int(parsed.get("current_level", current_level)), 1, 100)
 	stars = clampi(int(parsed.get("stars", stars)), 0, 10)
 	wins = int(parsed.get("wins", wins))
@@ -557,3 +560,6 @@ func set_steer_sensitivity(sens: String) -> void:
 	steer_sensitivity = sens
 	save_game()
 	emit_signal("controls_changed")
+
+func is_level_unlocked(level: int) -> bool:
+	return level <= unlocked_level
