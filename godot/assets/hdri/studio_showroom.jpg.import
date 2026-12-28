@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://brb12o547bwmd"
-path="res://.godot/imported/splash_wide.jpg-aae13280ff052f1629a964455370fba5.ctex"
+uid="uid://bv30jgivhg33r"
+path="res://.godot/imported/studio_showroom.jpg-93ef98a9859e459501febdd6af29b7f8.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/art/splash_wide.jpg"
-dest_files=["res://.godot/imported/splash_wide.jpg-aae13280ff052f1629a964455370fba5.ctex"]
+source_file="res://assets/hdri/studio_showroom.jpg"
+dest_files=["res://.godot/imported/studio_showroom.jpg-93ef98a9859e459501febdd6af29b7f8.ctex"]
 
 [params]
 

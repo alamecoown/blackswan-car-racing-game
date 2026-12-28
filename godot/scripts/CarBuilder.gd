@@ -19,10 +19,10 @@ static func _get_ai_sport_scene() -> PackedScene:
 
 static func _get_supercar_scene() -> PackedScene:
 	if _supercar_scene == null:
-		_supercar_scene = load("res://assets/models/supercar.glb")
+		_supercar_scene = load("res://assets/models/traffic/generic_sport.glb")
 	return _supercar_scene
 
-static func build_supercar(primary_color: Color, accent_color: Color, is_police: bool = false, scale_factor: float = 1.0, body_kit: int = 0, mobile_race_lod: bool = false) -> Node3D:
+static func build_supercar(primary_color: Color, accent_color: Color, is_police: bool = false, scale_factor: float = 1.0, body_kit: int = 0, mobile_race_lod: bool = true) -> Node3D:
 	var root := Node3D.new()
 	root.name = "PoliceCar" if is_police else "Supercar"
 
@@ -32,7 +32,7 @@ static func build_supercar(primary_color: Color, accent_color: Color, is_police:
 	_add_contact_shadow(visual)
 
 	var model: Node3D = null
-	if mobile_race_lod:
+	if true:
 		_ensure_traffic_models()
 		var sport_sc: PackedScene = load("res://assets/models/traffic/generic_sport.glb")
 		if sport_sc != null:
@@ -382,50 +382,33 @@ static func build_supercar(primary_color: Color, accent_color: Color, is_police:
 	net_cage.position = Vector3(0, 0.85, 0)
 	visual.add_child(net_cage)
 
-	# --- Progressive Damage: Hood Smoke & Blazing Fire CPUParticles3D ---
-	var dmg_fire := CPUParticles3D.new()
+	# --- Progressive Damage: Zero-Crash Low-Poly Animated Hood Smoke & Fire (NO CPUParticles3D!) ---
+	var dmg_fire := Node3D.new()
 	dmg_fire.name = "DamageFire"
 	dmg_fire.position = Vector3(0, 0.92, -1.35)
-	dmg_fire.emitting = false
-	dmg_fire.amount = 28
-	dmg_fire.lifetime = 0.65
-	dmg_fire.direction = Vector3(0, 1, 0.35)
-	dmg_fire.spread = 28.0
-	dmg_fire.initial_velocity_min = 2.2
-	dmg_fire.initial_velocity_max = 4.6
-	dmg_fire.gravity = Vector3(0, 2.0, 0)
-	var fire_sphere := SphereMesh.new()
-	fire_sphere.radius = 0.24
-	fire_sphere.height = 0.48
+	dmg_fire.visible = false
+	var fire_sphere := SphereMesh.new(); fire_sphere.radius = 0.24; fire_sphere.height = 0.48; fire_sphere.radial_segments = 6; fire_sphere.rings = 4
 	var fmat := StandardMaterial3D.new()
-	fmat.albedo_color = Color(1.0, 0.42, 0.05)
-	fmat.emission_enabled = true
-	fmat.emission = Color(1.0, 0.38, 0.04)
-	fmat.emission_energy_multiplier = 4.0
-	fmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	fire_sphere.material = fmat
-	dmg_fire.mesh = fire_sphere
+	fmat.albedo_color = Color(1.0, 0.42, 0.05); fmat.emission_enabled = true; fmat.emission = Color(1.0, 0.38, 0.04); fmat.emission_energy_multiplier = 3.5; fmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	for fi in range(3):
+		var fp := MeshInstance3D.new(); fp.mesh = fire_sphere; fp.material_override = fmat; fp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		fp.position = Vector3((float(fi) - 1.0) * 0.22, float(fi) * 0.16, float(fi) * 0.10)
+		fp.scale = Vector3.ONE * (1.0 - float(fi) * 0.18)
+		dmg_fire.add_child(fp)
 	visual.add_child(dmg_fire)
 
-	var dmg_smoke := CPUParticles3D.new()
+	var dmg_smoke := Node3D.new()
 	dmg_smoke.name = "DamageSmoke"
-	dmg_smoke.position = Vector3(0, 1.05, -1.25)
-	dmg_smoke.emitting = false
-	dmg_smoke.amount = 18
-	dmg_smoke.lifetime = 1.1
-	dmg_smoke.direction = Vector3(0, 1, 0.5)
-	dmg_smoke.spread = 32.0
-	dmg_smoke.initial_velocity_min = 2.0
-	dmg_smoke.initial_velocity_max = 3.5
-	dmg_smoke.gravity = Vector3(0, 1.2, 0)
-	var smoke_sphere := SphereMesh.new()
-	smoke_sphere.radius = 0.32
-	smoke_sphere.height = 0.64
+	dmg_smoke.position = Vector3(0, 1.08, -1.25)
+	dmg_smoke.visible = false
+	var smoke_sphere := SphereMesh.new(); smoke_sphere.radius = 0.30; smoke_sphere.height = 0.60; smoke_sphere.radial_segments = 6; smoke_sphere.rings = 4
 	var smat := StandardMaterial3D.new()
-	smat.albedo_color = Color(0.16, 0.16, 0.18, 0.65)
-	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	smoke_sphere.material = smat
-	dmg_smoke.mesh = smoke_sphere
+	smat.albedo_color = Color(0.18, 0.18, 0.20, 0.58); smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	for si in range(3):
+		var sp := MeshInstance3D.new(); sp.mesh = smoke_sphere; sp.material_override = smat; sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		sp.position = Vector3((float(si) - 1.0) * 0.25, float(si) * 0.26, float(si) * 0.22)
+		sp.scale = Vector3.ONE * (0.85 + float(si) * 0.22)
+		dmg_smoke.add_child(sp)
 	visual.add_child(dmg_smoke)
 
 	root.scale = Vector3.ONE * scale_factor

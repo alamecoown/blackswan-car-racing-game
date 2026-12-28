@@ -47,8 +47,9 @@ static func setup_environment(world_env: WorldEnvironment, sun: DirectionalLight
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
+	sky.radiance_size = Sky.RADIANCE_SIZE_64
 	var sky_mat := PanoramaSkyMaterial.new()
-	var hdr_path: String = biome.get("hdri", "res://assets/hdri/alpine_day.hdr")
+	var hdr_path: String = biome.get("hdri", "res://assets/hdri/alpine_day.jpg")
 	if ResourceLoader.exists(hdr_path):
 		sky_mat.panorama = load(hdr_path)
 	sky_mat.energy_multiplier = float(biome.get("sky_energy", 1.15)) * 0.72
@@ -63,7 +64,7 @@ static func setup_environment(world_env: WorldEnvironment, sun: DirectionalLight
 	env.tonemap_white = 4.5
 
 	# Console-grade vibrant color grading
-	env.adjustment_enabled = true
+	env.adjustment_enabled = (quality == "ULTRA")
 	env.adjustment_brightness = 0.95
 	env.adjustment_contrast = 1.12
 	env.adjustment_saturation = 1.08
@@ -787,16 +788,6 @@ static func build_garage_workshop(parent: Node3D) -> Node3D:
 	rim_spot.position = Vector3(-5.5, 4.2, -3.5); rim_spot.rotation_degrees = Vector3(-38.0, -52.0, 0.0)
 	rim_spot.light_color = Color(0.28, 0.78, 1.0); rim_spot.light_energy = 2.4; rim_spot.spot_range = 16.0; rim_spot.spot_angle = 48.0
 	garage.add_child(rim_spot)
-
-	# Wrench Sparks VFX (triggered on upgrade / repair)
-	var sparks := CPUParticles3D.new()
-	sparks.name = "WrenchSparks"; sparks.position = Vector3(0, 1.0, 0); sparks.emitting = false; sparks.one_shot = true
-	sparks.amount = 36; sparks.lifetime = 0.55; sparks.explosiveness = 0.85
-	sparks.direction = Vector3(0, 1, 0); sparks.spread = 80.0; sparks.initial_velocity_min = 3.5; sparks.initial_velocity_max = 7.5
-	var sp_mesh := SphereMesh.new(); sp_mesh.radius = 0.06; sp_mesh.height = 0.12
-	var sp_mat := StandardMaterial3D.new(); sp_mat.albedo_color = Color(1.0, 0.82, 0.25); sp_mat.emission_enabled = true; sp_mat.emission = Color(1.0, 0.72, 0.15); sp_mat.emission_energy_multiplier = 5.0
-	sp_mesh.material = sp_mat; sparks.mesh = sp_mesh
-	garage.add_child(sparks)
 
 	return garage
 

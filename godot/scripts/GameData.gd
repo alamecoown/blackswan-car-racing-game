@@ -99,7 +99,7 @@ const CAR_CATALOG := [
 const BIOMES := [
 	{
 		"name": "Coastal Ocean Overpass",
-		"hdri": "res://assets/hdri/alpine_day.hdr",
+		"hdri": "res://assets/hdri/alpine_day.jpg",
 		"sky_energy": 1.25,
 		"sun_color": Color(1.0, 0.97, 0.90),
 		"sun_energy": 1.85,
@@ -114,7 +114,7 @@ const BIOMES := [
 	},
 	{
 		"name": "Sunset Canyon Highway",
-		"hdri": "res://assets/hdri/sunset_highway.hdr",
+		"hdri": "res://assets/hdri/sunset_highway.jpg",
 		"sky_energy": 1.15,
 		"sun_color": Color(1.0, 0.66, 0.36),
 		"sun_energy": 1.75,
@@ -129,7 +129,7 @@ const BIOMES := [
 	},
 	{
 		"name": "Neon Night Metropolis",
-		"hdri": "res://assets/hdri/night_city.hdr",
+		"hdri": "res://assets/hdri/night_city.jpg",
 		"sky_energy": 0.95,
 		"sun_color": Color(0.55, 0.70, 1.0),
 		"sun_energy": 0.95,
@@ -144,7 +144,7 @@ const BIOMES := [
 	},
 	{
 		"name": "Alpine Mountain Pass",
-		"hdri": "res://assets/hdri/alpine_day.hdr",
+		"hdri": "res://assets/hdri/alpine_day.jpg",
 		"sky_energy": 1.2,
 		"sun_color": Color(0.98, 0.99, 1.0),
 		"sun_energy": 1.7,
@@ -159,7 +159,7 @@ const BIOMES := [
 	},
 	{
 		"name": "Desert Dusk Expressway",
-		"hdri": "res://assets/hdri/desert_dusk.hdr",
+		"hdri": "res://assets/hdri/desert_dusk.jpg",
 		"sky_energy": 1.1,
 		"sun_color": Color(1.0, 0.75, 0.48),
 		"sun_energy": 1.65,
@@ -563,3 +563,11 @@ func set_steer_sensitivity(sens: String) -> void:
 
 func is_level_unlocked(level: int) -> bool:
 	return level <= unlocked_level
+
+func log_session_breadcrumb(event_name: String) -> void:
+	var f := FileAccess.open("user://last_session.txt", FileAccess.WRITE)
+	if f != null:
+		var ram_mb := Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0
+		var adapter := RenderingServer.get_video_adapter_name()
+		f.store_line("SUHAILA v8.8.0 | %s | ram=%.1fMB | gpu=%s" % [event_name, ram_mb, adapter])
+		f.close()

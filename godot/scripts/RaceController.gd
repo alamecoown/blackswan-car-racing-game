@@ -60,6 +60,9 @@ var _shared_trail_mat: StandardMaterial3D = null
 var _shared_exp_sphere: SphereMesh = null
 var _shared_exp_ring: TorusMesh = null
 var _shared_exp_mat: StandardMaterial3D = null
+var _shared_bomb_mesh: SphereMesh = null
+var _shared_bomb_mat: StandardMaterial3D = null
+var _last_hb_sec: int = 0
 var police_heli: Node3D = null
 var heli_hp: float = 120.0
 var heli_bomb_cd: float = 3.5
@@ -77,6 +80,8 @@ func start_race(lvl: int, env_node: WorldEnvironment, sun_node: DirectionalLight
 		return
 	clear_race()
 	_ensure_shared_vfx()
+	_last_hb_sec = 0
+	GameData.log_session_breadcrumb("RACE_START_L%d" % lvl)
 	world_env = env_node
 	sun = sun_node
 	camera = cam_node
@@ -344,8 +349,8 @@ func _prewarm_vfx() -> void:
 	if player_car != null:
 		var f = player_car.get_node_or_null("Visual/DamageFire")
 		var s = player_car.get_node_or_null("Visual/DamageSmoke")
-		if f: f.emitting = false
-		if s: s.emitting = false
+		if f: f.visible = false
+		if s: s.visible = false
 
 func set_boost_held(held: bool) -> void:
 	boost_pressed = held
@@ -622,6 +627,10 @@ func _process(delta: float) -> void:
 		barrel_roll_timer = maxf(0.0, barrel_roll_timer - delta)
 
 	_update_player_transform(delta)
+	var _hb_s := int(race_time) / 30
+	if _hb_s > _last_hb_sec:
+		_last_hb_sec = _hb_s
+		GameData.log_session_breadcrumb("RACE_%dS" % (_hb_s * 30))
 	_update_rivals(delta)
 	_update_civilian_traffic(delta)
 	_update_police(delta)
@@ -676,12 +685,16 @@ func _update_player_transform(delta: float) -> void:
 		flames.scale = Vector3(1.0, 1.0, s)
 
 	# Progressive damage visuals (smoke at <65% HP, fire at <45% HP)
-	var smoke: CPUParticles3D = player_car.get_node_or_null("Visual/DamageSmoke")
-	var fire: CPUParticles3D = player_car.get_node_or_null("Visual/DamageFire")
+	var smoke: Node3D = player_car.get_node_or_null("Visual/DamageSmoke")
+	var fire: Node3D = player_car.get_node_or_null("Visual/DamageFire")
 	if smoke:
-		smoke.emitting = (not countdown_active and player_hp < 68.0)
+		smoke.visible = (not countdown_active and player_hp < 68.0)
+		if smoke.visible:
+			smoke.scale = Vector3.ONE * (0.9 + sin(_flash_t * 14.0) * 0.16)
 	if fire:
-		fire.emitting = (not countdown_active and player_hp < 45.0)
+		fire.visible = (not countdown_active and player_hp < 45.0)
+		if fire.visible:
+			fire.scale = Vector3.ONE * (0.85 + absf(sin(_flash_t * 26.0)) * 0.35)
 
 	# Smooth chase camera with FOV kick & shake
 	if camera != null:
@@ -793,16 +806,9 @@ func _update_helicopter(delta: float) -> void:
 		heli_bomb_cd = 3.8
 		AudioManager.play_sfx("bomb_whistle", -5.0)
 		var bomb := MeshInstance3D.new()
-		var bm := SphereMesh.new()
-		bm.radius = 0.55
-		bm.height = 1.1
-		bomb.mesh = bm
-		var bmat := StandardMaterial3D.new()
-		bmat.albedo_color = Color(1.0, 0.18, 0.05)
-		bmat.emission_enabled = true
-		bmat.emission = Color(1.0, 0.25, 0.05)
-		bmat.emission_energy_multiplier = 4.5
-		bomb.material_override = bmat
+		bomb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		bomb.mesh = _shared_bomb_mesh
+		bomb.material_override = _shared_bomb_mat
 		bomb.position = police_heli.position - Vector3(0, 1.5, 0)
 		track_root.add_child(bomb)
 		projectiles.append({
@@ -1139,6 +1145,8 @@ func _ensure_shared_vfx() -> void:
 	_shared_exp_mat = StandardMaterial3D.new()
 	_shared_exp_mat.albedo_color = Color(1.0, 0.52, 0.08, 0.90); _shared_exp_mat.emission_enabled = true; _shared_exp_mat.emission = Color(1.0, 0.45, 0.04); _shared_exp_mat.emission_energy_multiplier = 5.0
 	_shared_exp_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; _shared_exp_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; _shared_exp_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_shared_bomb_mesh = SphereMesh.new(); _shared_bomb_mesh.radius = 0.55; _shared_bomb_mesh.height = 1.1; _shared_bomb_mesh.radial_segments = 8; _shared_bomb_mesh.rings = 5
+	_shared_bomb_mat = StandardMaterial3D.new(); _shared_bomb_mat.albedo_color = Color(1.0, 0.18, 0.05); _shared_bomb_mat.emission_enabled = true; _shared_bomb_mat.emission = Color(1.0, 0.25, 0.05); _shared_bomb_mat.emission_energy_multiplier = 4.0
 
 func _spawn_civilian_traffic() -> void:
 	# Fixed 10-car zero-leak slow civilian highway traffic pool (starts past -340m, staggered cleanly so overtaking is always fair!)

@@ -2,23 +2,23 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://fht1kf3lj14g"
-path="res://.godot/imported/night_city.hdr-e5073ad15550d76bc0f4355a5707b1db.ctex"
+uid="uid://qh0quus412la"
+path="res://.godot/imported/night_city.jpg-0c90a05c2955f6b5e2be7ad3fe5c5869.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/hdri/night_city.hdr"
-dest_files=["res://.godot/imported/night_city.hdr-e5073ad15550d76bc0f4355a5707b1db.ctex"]
+source_file="res://assets/hdri/night_city.jpg"
+dest_files=["res://.godot/imported/night_city.jpg-0c90a05c2955f6b5e2be7ad3fe5c5869.ctex"]
 
 [params]
 
 compress/mode=0
 compress/high_quality=false
 compress/lossy_quality=0.7
-compress/hdr_compression=0
+compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
 mipmaps/generate=false
@@ -30,5 +30,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=1024
+process/size_limit=0
 detect_3d/compress_to=1

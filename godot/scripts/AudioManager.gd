@@ -28,7 +28,7 @@ func _ready() -> void:
 					st.loop = true
 				sfx_streams[name_key] = st
 
-	for i in range(12):
+	for i in range(8):
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		oneshot_pool.append(p)

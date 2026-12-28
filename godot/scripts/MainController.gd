@@ -121,7 +121,7 @@ func _enter_garage() -> void:
 		garage_root.queue_free()
 
 	var garage_biome := {
-		"hdri": "res://assets/hdri/studio_showroom.hdr",
+		"hdri": "res://assets/hdri/studio_showroom.jpg",
 		"sky_energy": 1.15,
 		"sun_color": Color(1.0, 0.96, 0.90),
 		"sun_energy": 1.55,
@@ -154,12 +154,12 @@ func _rebuild_garage_car() -> void:
 	var jf = garage_car.get_node_or_null("Visual/JetFlames")
 	if jf:
 		jf.visible = false
-	var fire: CPUParticles3D = garage_car.get_node_or_null("Visual/DamageFire")
-	var smoke: CPUParticles3D = garage_car.get_node_or_null("Visual/DamageSmoke")
+	var fire: Node3D = garage_car.get_node_or_null("Visual/DamageFire")
+	var smoke: Node3D = garage_car.get_node_or_null("Visual/DamageSmoke")
 	if smoke:
-		smoke.emitting = (float(st.damage) > 35.0)
+		smoke.visible = (float(st.damage) > 35.0)
 	if fire:
-		fire.emitting = (float(st.damage) > 60.0)
+		fire.visible = (float(st.damage) > 60.0)
 
 func _trigger_garage_sparks() -> void:
 	if garage_root != null:
@@ -403,7 +403,7 @@ func _build_splash_ui() -> void:
 	card.add_child(vb)
 
 	var sponsor := Label.new()
-	sponsor.text = "The game sponsored and developed by Blackswan Team\nwww.blackswanofficial.xyz  •  Native Godot 4 3D Engine (v8.7 ULTIMATE)"
+	sponsor.text = "The game sponsored and developed by Blackswan Team\nwww.blackswanofficial.xyz  •  Native Godot 4 3D Engine (v8.8 ULTIMATE)"
 	sponsor.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sponsor.add_theme_font_size_override("font_size", 16)
 	sponsor.add_theme_color_override("font_color", Color(0.92, 0.96, 1.0))
@@ -1293,7 +1293,7 @@ func _run_screenshot_capture() -> void:
 		race_ctrl.rivals[i].z = -730.0 - float(i) * 26.0
 	for i in range(8):
 		await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.7-suhaila-traffic.png")
+	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.8-suhaila-race.png")
 	print("SAVED_SHOT: traffic-closeup")
 
 	# Shot 2: Level 2 Sunset Canyon Highway with Real 3D Traffic Cars + Mounted Roof Rocket Turret + Scrolling GPS Radar!
@@ -1319,12 +1319,14 @@ func _run_screenshot_capture() -> void:
 	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.6-suhaila-canyon-traffic.png")
 	print("SAVED_SHOT: canyon-traffic")
 
-	# Shot 3: Clean 2x5 Starting Grid showing ALL 10 Real GLB Supercars + 5-Lamp Gantry + Scrolling GPS Radar!
+	# Shot 3: Lightweight Zero-Crash Garage Showroom with Real 3D GLB Diablo V12!
+	_enter_garage()
 	GameData.current_level = 1
-	_start_selected_race()
+	_refresh_garage_ui()
+	garage_orbit_angle = 0.42
 	for i in range(8):
 		await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.7-suhaila-grid.png")
+	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.8-suhaila-garage.png")
 	print("SAVED_SHOT: grid-start")
 
 	get_tree().quit(0)
@@ -1434,7 +1436,7 @@ func _run_automated_weapon_test() -> void:
 
 	# 9) Multi-Race Stability & Zero-Leak Stress Test (simulate 180s of racing + rockets + explosions + restart!)
 	var objs_before := int(Performance.get_monitor(Performance.OBJECT_COUNT))
-	for step_i in range(180):
+	for step_i in range(300): # Full 300-tick (5-minute equivalent) multi-race + damage + rocket stress test!
 		race_ctrl._process(0.1)
 		if step_i % 30 == 0:
 			race_ctrl.weapon_cd = 0.0
@@ -1462,5 +1464,5 @@ func _run_automated_weapon_test() -> void:
 	assert(_prims < 300000, "FAIL: Frame primitives too high for 3-year-old Android GPU: %d" % _prims)
 	assert(_draws < 290, "FAIL: Draw calls too high for mobile: %d" % _draws)
 	print("TEST_PASS: Hard Mobile GPU Budget Verified (prims=%d < 300K, draws=%d < 250) + Continuous Engine Loop & One-Shot Engine Start Verified!" % [_prims, _draws])
-	print("ALL_V87_AUTOMATED_TESTS_PASSED!")
+	print("ALL_V88_AUTOMATED_TESTS_PASSED!")
 	get_tree().quit(0)
