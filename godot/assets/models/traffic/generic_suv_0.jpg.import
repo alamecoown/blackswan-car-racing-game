@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cuyw41cqj4y4o"
-path="res://.godot/imported/generic_suv_0.jpg-1f7e6b6c454b375c6f2865145c5006ca.ctex"
+path.s3tc="res://.godot/imported/generic_suv_0.jpg-1f7e6b6c454b375c6f2865145c5006ca.s3tc.ctex"
+path.etc2="res://.godot/imported/generic_suv_0.jpg-1f7e6b6c454b375c6f2865145c5006ca.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "b0919189b050bc18e59be0f26c32f08e"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/traffic/generic_suv_0.jpg"
-dest_files=["res://.godot/imported/generic_suv_0.jpg-1f7e6b6c454b375c6f2865145c5006ca.ctex"]
+dest_files=["res://.godot/imported/generic_suv_0.jpg-1f7e6b6c454b375c6f2865145c5006ca.s3tc.ctex", "res://.godot/imported/generic_suv_0.jpg-1f7e6b6c454b375c6f2865145c5006ca.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1
@@ -33,5 +35,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=0
+process/size_limit=256
 detect_3d/compress_to=1

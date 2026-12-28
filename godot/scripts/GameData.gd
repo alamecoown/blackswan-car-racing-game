@@ -472,18 +472,12 @@ func complete_level(level: int, position: int) -> float:
 func apply_graphics_quality(quality: String) -> void:
 	graphics_quality = quality
 	Engine.max_fps = 60
+	# Mobile GLES3 stability (PowerVR GE8320 / Mali-G52, 2-3GB RAM):
+	# NEVER enable MSAA_2X or scaling_3d_scale != 1.0 (offscreen blit/MSAA FBOs crash budget mobile GPUs!).
 	var vp := get_viewport()
 	if vp:
-		match quality:
-			"ULTRA":
-				vp.scaling_3d_scale = 1.0
-				vp.msaa_3d = Viewport.MSAA_2X
-			"HIGH":
-				vp.scaling_3d_scale = 0.85
-				vp.msaa_3d = Viewport.MSAA_DISABLED
-			"BALANCED":
-				vp.scaling_3d_scale = 0.70
-				vp.msaa_3d = Viewport.MSAA_DISABLED
+		vp.scaling_3d_scale = 1.0
+		vp.msaa_3d = Viewport.MSAA_DISABLED
 	emit_signal("graphics_changed", quality)
 
 func save_game() -> void:
@@ -536,7 +530,10 @@ func load_save() -> void:
 	if parsed.has("friends") and typeof(parsed.friends) == TYPE_ARRAY:
 		friends = parsed.friends
 	selected_car_id = str(parsed.get("selected_car_id", selected_car_id))
-	graphics_quality = str(parsed.get("graphics_quality", graphics_quality))
+	graphics_quality = str(parsed.get("graphics_quality", "HIGH"))
+	# Auto-migrate legacy saved ULTRA -> HIGH on Android (prevents old saves from triggering heavy effects!)
+	if (OS.has_feature("android") or OS.get_name() == "Android") and graphics_quality == "ULTRA":
+		graphics_quality = "HIGH"
 	control_mode = str(parsed.get("control_mode", control_mode))
 	steer_sensitivity = str(parsed.get("steer_sensitivity", steer_sensitivity))
 	sound_enabled = bool(parsed.get("sound_enabled", sound_enabled))

@@ -1297,6 +1297,14 @@ func _open_settings_modal() -> void:
 # AUTOMATED VISUAL VERIFICATION SCREENSHOT CAPTURE (--screenshot-mode)
 # ==============================================================================
 func _run_screenshot_capture() -> void:
+	# Shot 0: v9.0 Garage Showroom (clean UI + real 3D supercar + GFX: HIGH)
+	splash_panel.visible = false
+	_enter_garage()
+	for i in range(6):
+		await get_tree().process_frame
+	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v9.0-suhaila-garage.png")
+	print("SAVED_SHOT: v9.0-garage")
+
 	# Shot 1: CLOSE-UP mid-race shot showing Player Supercar overtaking 3 DIFFERENT real 3D GLB civilian traffic cars (Sedan, SUV, Hatchback)!
 	splash_panel.visible = false
 	menu_root.visible = false
@@ -1317,7 +1325,7 @@ func _run_screenshot_capture() -> void:
 		race_ctrl.rivals[i].z = -730.0 - float(i) * 26.0
 	for i in range(8):
 		await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.9.1-level11-police.png")
+	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v9.0-suhaila-race.png")
 	print("SAVED_SHOT: traffic-closeup")
 
 	# Shot 2: Level 2 Sunset Canyon Highway with Real 3D Traffic Cars + Mounted Roof Rocket Turret + Scrolling GPS Radar!
@@ -1559,6 +1567,20 @@ func _run_automated_weapon_test() -> void:
 	GameData.unlocked_level = _saved_unl2
 	GameData.highest_won_level = _saved_won2
 	assert(_orph5 == 0, "FAIL: Orphan nodes leaked across 5 consecutive races: %d" % _orph5)
+	# 12) v9.0.0 INFINIX HOT 10i SAFETY: Even if GFX: ULTRA is forced, ZERO shadow maps, ZERO Glow/Adjustment FBOs, ZERO MSAA, scaling=1.0!
+	GameData.apply_graphics_quality("ULTRA")
+	GameData.current_level = 11
+	_start_selected_race()
+	await get_tree().process_frame
+	assert(sun.shadow_enabled == false, "FAIL: sun.shadow_enabled MUST be false even on ULTRA!")
+	assert(world_env.environment.glow_enabled == false, "FAIL: env.glow_enabled MUST be false even on ULTRA!")
+	assert(world_env.environment.adjustment_enabled == false, "FAIL: env.adjustment_enabled MUST be false even on ULTRA!")
+	assert(get_viewport().msaa_3d == Viewport.MSAA_DISABLED, "FAIL: msaa_3d MUST be DISABLED even on ULTRA!")
+	assert(absf(get_viewport().scaling_3d_scale - 1.0) < 0.01, "FAIL: scaling_3d_scale MUST be 1.0!")
+	var _vram_now := Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0
+	var _tex_now := Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576.0
+	var _buf_now := Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED) / 1048576.0
+	print("TEST_PASS: v9.0.0 ULTRA-Bypass & Infinix Hot 10i VRAM Budget -> shadow=false, glow=false, adj=false, msaa=0, scale=1.0, VRAM=%.1fMB (TEX=%.1fMB, BUF=%.1fMB)" % [_vram_now, _tex_now, _buf_now])
 	print("TEST_PASS: 5-Consecutive-Race Stress Test (L1->L2->L10->WIN->L11_Police->L81_Heli) -> RAM_MB=%s | VRAM_MB=%s | OBJS=%s | orphans=%d | lights=0!" % [str(_ram_seq), str(_vram_seq), str(_obj_seq), _orph5])
-	print("ALL_V891_AUTOMATED_TESTS_PASSED!")
+	print("ALL_V900_AUTOMATED_TESTS_PASSED!")
 	get_tree().quit(0)

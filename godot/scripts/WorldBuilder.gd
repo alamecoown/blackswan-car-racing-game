@@ -63,17 +63,9 @@ static func setup_environment(world_env: WorldEnvironment, sun: DirectionalLight
 	env.tonemap_exposure = 0.90
 	env.tonemap_white = 4.5
 
-	# Console-grade vibrant color grading
-	env.adjustment_enabled = (quality == "ULTRA")
-	env.adjustment_brightness = 0.95
-	env.adjustment_contrast = 1.12
-	env.adjustment_saturation = 1.08
-
-	env.glow_enabled = (quality == "ULTRA")
-	env.glow_intensity = 0.24
-	env.glow_strength = 0.72
-	env.glow_bloom = 0.08
-	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	# Zero multi-pass HDR Glow / Adjustment FBOs for 2-3GB RAM mobile GPUs (Infinix Hot 10i PowerVR/Mali)
+	env.adjustment_enabled = false
+	env.glow_enabled = false
 
 	# Atmospheric sunlit horizon haze (aerial perspective!)
 	env.fog_enabled = true
@@ -86,8 +78,9 @@ static func setup_environment(world_env: WorldEnvironment, sun: DirectionalLight
 	sun.light_color = biome.get("sun_color", Color(1.0, 0.96, 0.88))
 	sun.light_energy = minf(1.08, float(biome.get("sun_energy", 1.8)) * 0.56)
 	sun.rotation_degrees = Vector3(float(biome.get("sun_pitch", -32.0)), float(biome.get("sun_yaw", 38.0)), 0.0)
-	sun.shadow_enabled = (quality == "ULTRA")
-	sun.directional_shadow_max_distance = 110.0 if quality == "ULTRA" else 55.0
+	# Zero real-time directional shadow maps on mobile (eliminates 4-cascade shadow atlas VRAM & GPU stalls!)
+	sun.shadow_enabled = false
+	sun.directional_shadow_max_distance = 0.0
 
 static func build_race_track(parent: Node3D, level_cfg: Dictionary) -> void:
 	var biome: Dictionary = level_cfg.biome
@@ -796,11 +789,13 @@ static func build_garage_workshop(parent: Node3D) -> Node3D:
 
 	# 8. Dramatic 3-Point Studio Spotlights (Warm Key + Cool Electric-Cyan Rim!)
 	var key_spot := SpotLight3D.new()
+	key_spot.shadow_enabled = false
 	key_spot.position = Vector3(0.5, 6.0, 2.5); key_spot.rotation_degrees = Vector3(-68.0, 0.0, 0.0)
 	key_spot.light_color = Color(1.0, 0.96, 0.90); key_spot.light_energy = 3.2; key_spot.spot_range = 18.0; key_spot.spot_angle = 52.0
 	garage.add_child(key_spot)
 
 	var rim_spot := SpotLight3D.new()
+	rim_spot.shadow_enabled = false
 	rim_spot.position = Vector3(-5.5, 4.2, -3.5); rim_spot.rotation_degrees = Vector3(-38.0, -52.0, 0.0)
 	rim_spot.light_color = Color(0.28, 0.78, 1.0); rim_spot.light_energy = 2.4; rim_spot.spot_range = 16.0; rim_spot.spot_angle = 48.0
 	garage.add_child(rim_spot)
