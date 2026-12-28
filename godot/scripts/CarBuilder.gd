@@ -38,6 +38,10 @@ static func build_supercar(primary_color: Color, accent_color: Color, is_police:
 		if sport_sc != null:
 			model = sport_sc.instantiate()
 			model.name = "GLBModel"
+			# generic_coupe.glb faces 180 deg opposite to generic_sport.glb; flip it so the
+			# Twin Jet Afterburners & GT Wing sit on the REAR trunk (matching generic_sport.glb).
+			if model_style == "coupe":
+				model.rotation.y = PI
 			var p_body := StandardMaterial3D.new()
 			p_body.albedo_color = Color(0.06, 0.07, 0.09) if is_police else primary_color
 			p_body.metallic = 0.84; p_body.roughness = 0.16
