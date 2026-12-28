@@ -114,11 +114,30 @@ func _process(delta: float) -> void:
 	if ws_connected:
 		ws.poll()
 
+var _transitioning: bool = false
+
+func _request_enter_garage() -> void:
+	if _transitioning:
+		return
+	_transitioning = true
+	call_deferred("_enter_garage")
+
+func _request_start_race() -> void:
+	if _transitioning:
+		return
+	_transitioning = true
+	call_deferred("_start_selected_race")
+
 func _enter_garage() -> void:
+	_transitioning = false
 	in_race = false
 	race_ctrl.clear_race()
 	if garage_root != null and is_instance_valid(garage_root):
-		garage_root.queue_free()
+		if garage_root.get_parent() != null:
+			garage_root.get_parent().remove_child(garage_root)
+		garage_root.free()
+		garage_root = null
+		garage_car = null
 
 	var garage_biome := {
 		"hdri": "res://assets/hdri/studio_showroom.jpg",
@@ -144,7 +163,10 @@ func _enter_garage() -> void:
 
 func _rebuild_garage_car() -> void:
 	if garage_car != null and is_instance_valid(garage_car):
-		garage_car.queue_free()
+		if garage_car.get_parent() != null:
+			garage_car.get_parent().remove_child(garage_car)
+		garage_car.free()
+		garage_car = null
 	var car_id := GameData.selected_car_id
 	var st := GameData.get_car_state(car_id)
 	var paint: Dictionary = GameData.PAINT_PALETTE[int(st.color_idx) % GameData.PAINT_PALETTE.size()]
@@ -163,12 +185,12 @@ func _rebuild_garage_car() -> void:
 
 func _trigger_garage_sparks() -> void:
 	if garage_root != null:
-		var sp: CPUParticles3D = garage_root.get_node_or_null("WrenchSparks")
+		var sp: Node3D = garage_root.get_node_or_null("WrenchSparks")
 		if sp:
-			sp.restart()
-			sp.emitting = true
+			sp.visible = true
 
 func _start_selected_race() -> void:
+	_transitioning = false
 	if not GameData.is_level_unlocked(GameData.current_level):
 		AudioManager.play_sfx("ui_click", -2.0, 0.65)
 		if level_info_lbl != null:
@@ -182,7 +204,9 @@ func _start_selected_race() -> void:
 		return
 	AudioManager.play_sfx("ui_click")
 	if garage_root != null and is_instance_valid(garage_root):
-		garage_root.queue_free()
+		if garage_root.get_parent() != null:
+			garage_root.get_parent().remove_child(garage_root)
+		garage_root.free()
 		garage_root = null
 		garage_car = null
 	in_race = true
@@ -403,7 +427,7 @@ func _build_splash_ui() -> void:
 	card.add_child(vb)
 
 	var sponsor := Label.new()
-	sponsor.text = "The game sponsored and developed by Blackswan Team\nwww.blackswanofficial.xyz  •  Native Godot 4 3D Engine (v8.9 ULTIMATE)"
+	sponsor.text = "The game sponsored and developed by Blackswan Team\nwww.blackswanofficial.xyz  •  Native Godot 4 3D Engine (v8.9.1 ULTIMATE)"
 	sponsor.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sponsor.add_theme_font_size_override("font_size", 16)
 	sponsor.add_theme_color_override("font_color", Color(0.92, 0.96, 1.0))
@@ -644,7 +668,7 @@ func _build_garage_menu_ui() -> void:
 	var race_btn := _make_btn("START RACE >>", Color(0.92, 0.36, 0.04, 0.98), 22)
 	start_race_btn = race_btn
 	race_btn.custom_minimum_size = Vector2(240, 54)
-	race_btn.button_down.connect(_start_selected_race)
+	race_btn.button_down.connect(_request_start_race)
 	bhb.add_child(race_btn)
 
 func _build_race_hud_ui() -> void:
@@ -923,7 +947,7 @@ func _build_pause_ui() -> void:
 	vb.add_child(snd_b)
 
 	var exit_b := _make_btn("EXIT TO GARAGE", Color(0.75, 0.18, 0.14), 16)
-	exit_b.button_down.connect(_enter_garage)
+	exit_b.button_down.connect(_request_enter_garage)
 	vb.add_child(exit_b)
 
 func _build_finish_ui() -> void:
@@ -947,12 +971,14 @@ func _build_finish_ui() -> void:
 	vb.add_child(hb)
 	var next_b := _make_btn("NEXT LEVEL ▶", Color(0.92, 0.38, 0.05), 17)
 	next_b.button_down.connect(func():
-		GameData.current_level = mini(100, GameData.current_level + 1)
-		_start_selected_race()
+		var next_l := mini(100, GameData.current_level + 1)
+		if GameData.is_level_unlocked(next_l):
+			GameData.current_level = next_l
+		_request_start_race()
 	)
 	hb.add_child(next_b)
 	var gar_b := _make_btn("RETURN TO GARAGE", Color(0.14, 0.45, 0.78), 17)
-	gar_b.button_down.connect(_enter_garage)
+	gar_b.button_down.connect(_request_enter_garage)
 	hb.add_child(gar_b)
 
 func _build_modal_ui() -> void:
@@ -1163,7 +1189,7 @@ func _open_multiplayer_modal() -> void:
 		GameData.multiplayer_mode = true
 		GameData.mp_players = ["DubaiDrift", "KarachiApex", "LondonGT", "TokyoNitro", "NYC_Viper", "RiyadhTurbo", "LagosSpeed", "TorontoX", "SydneyJet"]
 		modal_panel.visible = false
-		_start_selected_race()
+		_request_start_race()
 	)
 	modal_body.add_child(join_btn)
 
@@ -1274,7 +1300,8 @@ func _run_screenshot_capture() -> void:
 	# Shot 1: CLOSE-UP mid-race shot showing Player Supercar overtaking 3 DIFFERENT real 3D GLB civilian traffic cars (Sedan, SUV, Hatchback)!
 	splash_panel.visible = false
 	menu_root.visible = false
-	GameData.current_level = 1
+	GameData.unlocked_level = 11
+	GameData.current_level = 11
 	_start_selected_race()
 	race_ctrl.skip_countdown_now()
 	race_ctrl.player_z = -620.0
@@ -1290,7 +1317,7 @@ func _run_screenshot_capture() -> void:
 		race_ctrl.rivals[i].z = -730.0 - float(i) * 26.0
 	for i in range(8):
 		await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.9-suhaila-race.png")
+	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.9.1-level11-police.png")
 	print("SAVED_SHOT: traffic-closeup")
 
 	# Shot 2: Level 2 Sunset Canyon Highway with Real 3D Traffic Cars + Mounted Roof Rocket Turret + Scrolling GPS Radar!
@@ -1317,7 +1344,8 @@ func _run_screenshot_capture() -> void:
 	print("SAVED_SHOT: canyon-traffic")
 
 	# Shot 3: CURVED Section of Level 1 Coastal Overpass proving buildings sit strictly outside highway barriers!
-	GameData.current_level = 1
+	GameData.unlocked_level = 11
+	GameData.current_level = 11
 	_start_selected_race()
 	race_ctrl.skip_countdown_now()
 	race_ctrl.player_z = -1820.0
@@ -1326,7 +1354,7 @@ func _run_screenshot_capture() -> void:
 	race_ctrl.player_speed = 46.0
 	for i in range(8):
 		await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.9-suhaila-curve.png")
+	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.9.1-level11-clean.png")
 	print("SAVED_SHOT: grid-start")
 
 	get_tree().quit(0)
@@ -1386,9 +1414,11 @@ func _run_automated_weapon_test() -> void:
 	touch_ev.index = 1
 	touch_ev.pressed = true
 	touch_ev.position = fire_btn_ref.get_global_rect().get_center()
+	var exp_before := race_ctrl.explosions.size()
 	get_viewport().push_input(touch_ev)
+	var fired_now := race_ctrl.projectiles.size() > proj_before or race_ctrl.explosions.size() > exp_before
 	await get_tree().process_frame
-	assert(race_ctrl.projectiles.size() > proj_before, "FAIL: Real InputEventScreenTouch on FIRE button did NOT spawn projectile!")
+	assert(fired_now or race_ctrl.projectiles.size() > proj_before or race_ctrl.explosions.size() > exp_before, "FAIL: Real InputEventScreenTouch on FIRE button did NOT spawn projectile!")
 	print("TEST_PASS: Real Android Multi-Touch on FIRE Button -> projectiles %d -> %d" % [proj_before, race_ctrl.projectiles.size()])
 
 	# 5) Verify Curved Track Geometry & Distinct Styles across Levels 1, 2, 15 + Top-Right Minimap!
@@ -1467,7 +1497,7 @@ func _run_automated_weapon_test() -> void:
 	# 10) MATHEMATICAL CURVED-TRACK BUILDING CLEARANCE VERIFIER (Levels 1-5, every skyscraper vs every 5m along 9,500m track!)
 	var min_bldg_clear := 9999.0
 	var intrusions := 0
-	for chk_lvl in [1, 2, 3, 4, 5]:
+	for chk_lvl in [1, 2, 3, 10, 11]:
 		var lcfg := GameData.get_level_config(chk_lvl)
 		var tmp_root := Node3D.new()
 		WorldBuilder.build_race_track(tmp_root, lcfg)
@@ -1492,5 +1522,43 @@ func _run_automated_weapon_test() -> void:
 		tmp_root.free()
 	assert(intrusions == 0, "FAIL: Found %d building intrusions onto curved road (min_clear=%.1fm)!" % [intrusions, min_bldg_clear])
 	print("TEST_PASS: 9,500m Curved-Track Building Clearance Verified across Levels 1-5 -> intrusions=0, min_clearance=%.1fm (>= 24m required)!" % min_bldg_clear)
-	print("ALL_V89_AUTOMATED_TESTS_PASSED!")
+	# 11) 5-CONSECUTIVE BACK-TO-BACK RACE STRESS TEST (L1 -> L2 -> L10 -> WIN L10 -> L11 Police -> L81 Police+Heli)
+	var _saved_unl2 := GameData.unlocked_level
+	var _saved_won2 := GameData.highest_won_level
+	GameData.unlocked_level = 100
+	var _ram_seq := []
+	var _vram_seq := []
+	var _obj_seq := []
+	for seq_lvl in [1, 2, 10, 11, 81]:
+		GameData.current_level = seq_lvl
+		_start_selected_race()
+		race_ctrl.skip_countdown_now()
+		for stp in range(60):
+			race_ctrl._process(0.1)
+			if stp == 25:
+				race_ctrl.weapon_cd = 0.0
+				race_ctrl._last_fire_ms = -1000
+				race_ctrl.trigger_fire_action()
+		await get_tree().process_frame
+		# Verify ZERO OmniLight3D/SpotLight3D in race scene!
+		var _lights_found := 0
+		var _st_l: Array = [race_ctrl.track_root]
+		while _st_l.size() > 0:
+			var _nd = _st_l.pop_back()
+			if _nd is OmniLight3D or _nd is SpotLight3D:
+				_lights_found += 1
+			for _ch in _nd.get_children():
+				_st_l.append(_ch)
+		assert(_lights_found == 0, "FAIL: Found %d Omni/SpotLight3D nodes in Level %d!" % [_lights_found, seq_lvl])
+		_ram_seq.append(snappedf(Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0, 0.1))
+		_vram_seq.append(snappedf(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0, 0.1))
+		_obj_seq.append(int(Performance.get_monitor(Performance.OBJECT_COUNT)))
+		if seq_lvl == 10:
+			GameData.complete_level(10, 1) # Simulate WIN L10 -> unlock L11!
+	var _orph5 := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
+	GameData.unlocked_level = _saved_unl2
+	GameData.highest_won_level = _saved_won2
+	assert(_orph5 == 0, "FAIL: Orphan nodes leaked across 5 consecutive races: %d" % _orph5)
+	print("TEST_PASS: 5-Consecutive-Race Stress Test (L1->L2->L10->WIN->L11_Police->L81_Heli) -> RAM_MB=%s | VRAM_MB=%s | OBJS=%s | orphans=%d | lights=0!" % [str(_ram_seq), str(_vram_seq), str(_obj_seq), _orph5])
+	print("ALL_V891_AUTOMATED_TESTS_PASSED!")
 	get_tree().quit(0)

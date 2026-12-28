@@ -160,8 +160,10 @@ func clear_race() -> void:
 	if track_root != null and is_instance_valid(track_root):
 		if track_root.get_parent() == self:
 			remove_child(track_root)
-		track_root.queue_free()
+		track_root.free() # Synchronous free BEFORE next race allocates -> ZERO 2x RAM/VRAM overlap on Android!
 		track_root = null
+	if world_env != null and is_instance_valid(world_env):
+		world_env.environment = null
 
 func _spawn_rivals() -> void:
 	var rival_colors := [
@@ -259,6 +261,8 @@ func _spawn_hurdles() -> void:
 		block.mesh = bm
 		block.material_override = bar_mat
 		block.position = Vector3(0, 0.58, 0)
+		block.visibility_range_end = 180.0
+		block.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		h.add_child(block)
 
 		var base := MeshInstance3D.new()
@@ -267,6 +271,8 @@ func _spawn_hurdles() -> void:
 		base.mesh = bsm
 		base.material_override = dark_mat
 		base.position = Vector3(0, 0.16, 0)
+		base.visibility_range_end = 180.0
+		base.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		h.add_child(base)
 
 		var warn := Label3D.new()
@@ -275,6 +281,7 @@ func _spawn_hurdles() -> void:
 		warn.modulate = Color(1.0, 0.25, 0.15)
 		warn.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		warn.position = Vector3(0, 1.75, 0)
+		warn.visibility_range_end = 140.0
 		h.add_child(warn)
 
 		track_root.add_child(h)
@@ -328,16 +335,18 @@ func _spawn_weapon_pickups() -> void:
 			sign_sp.texture = tex_cache[eff_key]
 			sign_sp.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 			sign_sp.shaded = false
-			sign_sp.pixel_size = 0.0112 # ~2.86m x 2.86m crisp floating icon sign!
+			sign_sp.pixel_size = 0.0112
+			sign_sp.visibility_range_end = 180.0
 			sign_sp.position = Vector3(0, 2.85, 0)
 			p.add_child(sign_sp)
 
 		var lbl := Label3D.new()
 		lbl.text = str(w.name).to_upper()
-		lbl.font_size = 92
+		lbl.font_size = 48
 		lbl.modulate = Color(1.0, 0.96, 0.72)
 		lbl.outline_modulate = Color(0.02, 0.03, 0.06)
-		lbl.outline_size = 26
+		lbl.outline_size = 12
+		lbl.visibility_range_end = 180.0
 		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		lbl.position = Vector3(0, 4.75, 0)
 		p.add_child(lbl)
