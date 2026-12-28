@@ -22,7 +22,7 @@ static func _get_supercar_scene() -> PackedScene:
 		_supercar_scene = load("res://assets/models/traffic/generic_sport.glb")
 	return _supercar_scene
 
-static func build_supercar(primary_color: Color, accent_color: Color, is_police: bool = false, scale_factor: float = 1.0, body_kit: int = 0, mobile_race_lod: bool = true) -> Node3D:
+static func build_supercar(primary_color: Color, accent_color: Color, is_police: bool = false, scale_factor: float = 1.0, body_kit: int = 0, mobile_race_lod: bool = true, model_style: String = "sport", spoiler_style: int = 0) -> Node3D:
 	var root := Node3D.new()
 	root.name = "PoliceCar" if is_police else "Supercar"
 
@@ -34,7 +34,7 @@ static func build_supercar(primary_color: Color, accent_color: Color, is_police:
 	var model: Node3D = null
 	if true:
 		_ensure_traffic_models()
-		var sport_sc: PackedScene = load("res://assets/models/traffic/generic_sport.glb")
+		var sport_sc: PackedScene = load("res://assets/models/traffic/generic_coupe.glb" if model_style == "coupe" else "res://assets/models/traffic/generic_sport.glb")
 		if sport_sc != null:
 			model = sport_sc.instantiate()
 			model.name = "GLBModel"
@@ -238,6 +238,10 @@ static func build_supercar(primary_color: Color, accent_color: Color, is_police:
 			var blade := MeshInstance3D.new()
 			var bm := BoxMesh.new()
 			bm.size = Vector3(1.98, 0.06, 0.34)
+			if spoiler_style == 1:
+				bm.size = Vector3(1.70, 0.10, 0.52)
+			elif spoiler_style == 2:
+				bm.size = Vector3(2.25, 0.05, 0.30)
 			blade.mesh = bm
 			blade.material_override = wing_mat
 			blade.position = Vector3(0, 1.16 + float(body_kit) * 0.06, 1.96)

@@ -58,42 +58,46 @@ const PAINT_PALETTE := [
 ]
 
 const CAR_CATALOG := [
-	{
-		"id": "diablo_v12", "name": "Diablo V12", "tier": "STARTER", "free": true, "price": 0,
-		"default_color": 0,
-		"base_torque": 62, "base_top_speed": 68, "base_avg_speed": 64, "base_booster": 66,
-		"desc": "Flagship silver & orange twin-jet hypercar."
-	},
-	{
-		"id": "apex_gtr", "name": "Apex GT-R", "tier": "STARTER", "free": true, "price": 0,
-		"default_color": 1,
-		"base_torque": 68, "base_top_speed": 64, "base_avg_speed": 67, "base_booster": 60,
-		"desc": "High-grip midnight blue track interceptor."
-	},
-	{
-		"id": "venom_hyper", "name": "Venom Hyper-S", "tier": "STARTER", "free": true, "price": 0,
-		"default_color": 2,
-		"base_torque": 60, "base_top_speed": 70, "base_avg_speed": 62, "base_booster": 68,
-		"desc": "Crimson aerodynamic rocket with fierce boost."
-	},
-	{
-		"id": "shadow_phantom", "name": "Shadow Phantom", "tier": "PRO", "free": false, "price": 45000,
-		"default_color": 4,
-		"base_torque": 74, "base_top_speed": 76, "base_avg_speed": 73, "base_booster": 72,
-		"desc": "Armored stealth supercar built for police chases."
-	},
-	{
-		"id": "solaris_gtx", "name": "Solaris GT-X", "tier": "ELITE", "free": false, "price": 180000,
-		"default_color": 7,
-		"base_torque": 78, "base_top_speed": 82, "base_avg_speed": 77, "base_booster": 80,
-		"desc": "Solar gold turbine coupe with relentless acceleration."
-	},
-	{
-		"id": "blackswan_apex", "name": "Blackswan Apex-One", "tier": "LEGEND", "free": false, "price": 650000,
-		"default_color": 3,
-		"base_torque": 84, "base_top_speed": 86, "base_avg_speed": 82, "base_booster": 85,
-		"desc": "Ultimate Blackswan Team flagship prototype."
-	}
+	{"id": "diablo_v12", "name": "Diablo V12", "tier": "STARTER", "free": true, "price": 0, "default_color": 0, "model": "sport", "spoiler": 0,
+		"base_torque": 62, "base_top_speed": 68, "base_avg_speed": 64, "base_booster": 66, "desc": "Flagship silver & orange twin-jet hypercar."},
+	{"id": "shadow_phantom", "name": "Shadow Phantom", "tier": "PRO", "free": false, "price": 15000, "default_color": 4, "model": "coupe", "spoiler": 1,
+		"base_torque": 70, "base_top_speed": 66, "base_avg_speed": 68, "base_booster": 62, "desc": "Stealth matte coupe built for police chases."},
+	{"id": "valkyrie_gtr", "name": "Valkyrie GT-R", "tier": "PRO", "free": false, "price": 22000, "default_color": 1, "model": "sport", "spoiler": 2,
+		"base_torque": 68, "base_top_speed": 70, "base_avg_speed": 67, "base_booster": 64, "desc": "Midnight blue track interceptor with razor handling."},
+	{"id": "apex_veneno", "name": "Apex Veneno", "tier": "PRO", "free": false, "price": 30000, "default_color": 3, "model": "sport", "spoiler": 1,
+		"base_torque": 66, "base_top_speed": 73, "base_avg_speed": 65, "base_booster": 70, "desc": "Venom lime aero-blade with wild boost."},
+	{"id": "solaris_huracan", "name": "Solaris Huracan", "tier": "PRO", "free": false, "price": 40000, "default_color": 7, "model": "coupe", "spoiler": 0,
+		"base_torque": 72, "base_top_speed": 71, "base_avg_speed": 70, "base_booster": 68, "desc": "Solar gold V10 screamer with relentless pull."},
+	{"id": "blackswan_hyperion", "name": "Blackswan Hyperion", "tier": "ELITE", "free": false, "price": 52000, "default_color": 5, "model": "sport", "spoiler": 2,
+		"base_torque": 70, "base_top_speed": 76, "base_avg_speed": 69, "base_booster": 74, "desc": "Royal violet hypercar from the Blackswan works."},
+	{"id": "cobra_venom_f5", "name": "Cobra Venom F5", "tier": "ELITE", "free": false, "price": 66000, "default_color": 2, "model": "coupe", "spoiler": 2,
+		"base_torque": 76, "base_top_speed": 78, "base_avg_speed": 72, "base_booster": 70, "desc": "Crimson top-speed monster with twin turbines."},
+	{"id": "mirage_jesko", "name": "Mirage Jesko", "tier": "ELITE", "free": false, "price": 82000, "default_color": 6, "model": "sport", "spoiler": 0,
+		"base_torque": 74, "base_top_speed": 80, "base_avg_speed": 75, "base_booster": 73, "desc": "Pearl white aero king of the long straights."},
+	{"id": "obsidian_chiron", "name": "Obsidian Chiron", "tier": "ELITE", "free": false, "price": 100000, "default_color": 4, "model": "coupe", "spoiler": 1,
+		"base_torque": 82, "base_top_speed": 77, "base_avg_speed": 76, "base_booster": 72, "desc": "Quad-turbo torque titan in obsidian black."},
+	{"id": "vortex_aventador", "name": "Vortex Aventador", "tier": "ELITE", "free": false, "price": 120000, "default_color": 0, "model": "sport", "spoiler": 1,
+		"base_torque": 78, "base_top_speed": 81, "base_avg_speed": 74, "base_booster": 78, "desc": "Sharp-edged V12 with howling jet thrust."},
+	{"id": "titan_mclaren_p1", "name": "Titan McLaren P1", "tier": "LEGEND", "free": false, "price": 145000, "default_color": 1, "model": "coupe", "spoiler": 0,
+		"base_torque": 80, "base_top_speed": 82, "base_avg_speed": 80, "base_booster": 79, "desc": "Hybrid hypercar with instant electric torque."},
+	{"id": "kestrel_pagani_zonda", "name": "Kestrel Pagani Zonda", "tier": "LEGEND", "free": false, "price": 175000, "default_color": 5, "model": "sport", "spoiler": 2,
+		"base_torque": 83, "base_top_speed": 80, "base_avg_speed": 79, "base_booster": 77, "desc": "Hand-built V12 art with quad exhausts."},
+	{"id": "eclipse_laferrari", "name": "Eclipse LaFerrari", "tier": "LEGEND", "free": false, "price": 210000, "default_color": 2, "model": "sport", "spoiler": 0,
+		"base_torque": 81, "base_top_speed": 84, "base_avg_speed": 81, "base_booster": 82, "desc": "Crimson hybrid legend with active aero."},
+	{"id": "inferno_gt40", "name": "Inferno GT40", "tier": "LEGEND", "free": false, "price": 250000, "default_color": 7, "model": "coupe", "spoiler": 1,
+		"base_torque": 86, "base_top_speed": 79, "base_avg_speed": 82, "base_booster": 76, "desc": "Le Mans endurance brute with brutal torque."},
+	{"id": "tempest_rimac", "name": "Tempest Rimac", "tier": "LEGEND", "free": false, "price": 290000, "default_color": 1, "model": "sport", "spoiler": 1,
+		"base_torque": 88, "base_top_speed": 83, "base_avg_speed": 80, "base_booster": 85, "desc": "Electric hypercar with lightning launch."},
+	{"id": "aether_koenigsegg", "name": "Aether Koenigsegg", "tier": "MYTHIC", "free": false, "price": 330000, "default_color": 6, "model": "coupe", "spoiler": 2,
+		"base_torque": 84, "base_top_speed": 88, "base_avg_speed": 83, "base_booster": 84, "desc": "Megacar built to chase 400+ KM/H."},
+	{"id": "falcon_porsche_gt2", "name": "Falcon Porsche GT2", "tier": "MYTHIC", "free": false, "price": 365000, "default_color": 3, "model": "sport", "spoiler": 2,
+		"base_torque": 85, "base_top_speed": 86, "base_avg_speed": 86, "base_booster": 82, "desc": "Rear-engine widowmaker tuned for corners."},
+	{"id": "nyx_aston_vulcan", "name": "Nyx Aston Vulcan", "tier": "MYTHIC", "free": false, "price": 395000, "default_color": 4, "model": "coupe", "spoiler": 0,
+		"base_torque": 87, "base_top_speed": 85, "base_avg_speed": 85, "base_booster": 86, "desc": "Track-only V12 with a giant swan-neck wing."},
+	{"id": "suhaila_sovereign", "name": "Suhaila Sovereign", "tier": "MYTHIC", "free": false, "price": 425000, "default_color": 7, "model": "sport", "spoiler": 1,
+		"base_torque": 89, "base_top_speed": 88, "base_avg_speed": 86, "base_booster": 88, "desc": "Royal gold Suhaila flagship with quad jets."},
+	{"id": "blackswan_omega_x", "name": "Blackswan Omega X", "tier": "MYTHIC", "free": false, "price": 450000, "default_color": 5, "model": "coupe", "spoiler": 2,
+		"base_torque": 90, "base_top_speed": 90, "base_avg_speed": 88, "base_booster": 90, "desc": "Ultimate Blackswan prototype. Nothing faster."}
 ]
 
 const BIOMES := [
@@ -219,79 +223,64 @@ func _ready() -> void:
 	apply_graphics_quality(graphics_quality)
 
 func _build_weapons_catalog() -> void:
+	# v9.1.0: 55 GENUINELY DISTINCT WEAPONS (7 signature originals + 48 new), each with its own mechanic.
 	weapons = [
-		# 7 MANDATORY SIGNATURE WEAPONS
-		{"id": "rocket_launcher", "name": "Rocket Launcher", "unlock": 1, "cat": "offensive", "effect": "rocket", "color": Color(1.0, 0.23, 0.19), "cd": 1.3, "icon": "RKT"},
-		{"id": "invisibility", "name": "Phantom Invisibility", "unlock": 2, "cat": "defensive", "effect": "invisible", "color": Color(0.65, 0.55, 0.98), "cd": 0.0, "icon": "GHOST"},
-		{"id": "wings", "name": "Sky Wings", "unlock": 3, "cat": "mobility", "effect": "wings", "color": Color(0.22, 0.74, 0.97), "cd": 0.0, "icon": "WING"},
-		{"id": "jump", "name": "Hyper Jump (2nd)", "unlock": 4, "cat": "mobility", "effect": "jump_second", "color": Color(0.98, 0.80, 0.08), "cd": 4.0, "icon": "JUMP"},
-		{"id": "auto_align", "name": "Auto-Align Pilot", "unlock": 5, "cat": "mobility", "effect": "auto_align", "color": Color(0.16, 0.90, 0.55), "cd": 0.0, "icon": "AUTO"},
-		{"id": "speed_drain", "name": "Speed Drain Pulse", "unlock": 6, "cat": "disrupt", "effect": "slow_mo", "color": Color(0.05, 0.82, 0.95), "cd": 2.5, "icon": "SLOW"},
-		{"id": "net_trap", "name": "Energy Net Trap", "unlock": 7, "cat": "disrupt", "effect": "net_trap", "color": Color(0.95, 0.35, 0.85), "cd": 2.2, "icon": "NET"}
+		{"id": "rocket_launcher", "name": "Rocket Launcher", "unlock": 1, "cat": "offensive", "effect": "rocket", "mechanic": "rocket", "color": Color(1.00, 0.23, 0.19), "cd": 0.6, "icon": "RKT", "specialty": "Single heavy homing rocket blasts the target ahead"},
+		{"id": "invisibility", "name": "Phantom Invisibility", "unlock": 2, "cat": "defensive", "effect": "invisible", "mechanic": "invisible", "color": Color(0.65, 0.55, 0.98), "cd": 0.6, "icon": "GHOST", "specialty": "Ghost mode: pass through traffic, rivals & hurdles"},
+		{"id": "wings", "name": "Sky Wings", "unlock": 3, "cat": "mobility", "effect": "wings", "mechanic": "wings", "color": Color(0.22, 0.74, 0.97), "cd": 0.6, "icon": "WING", "specialty": "Fly above traffic and hurdles"},
+		{"id": "jump", "name": "Hyper Jump (2nd)", "unlock": 4, "cat": "mobility", "effect": "jump_second", "mechanic": "jump_second", "color": Color(0.98, 0.80, 0.08), "cd": 0.6, "icon": "JUMP", "specialty": "Catapults you up to 2nd place"},
+		{"id": "auto_align", "name": "Auto-Align Pilot", "unlock": 5, "cat": "mobility", "effect": "auto_align", "mechanic": "auto_align", "color": Color(0.16, 0.90, 0.55), "cd": 0.6, "icon": "AUTO", "specialty": "Autopilot steers perfectly around hurdles & traffic"},
+		{"id": "speed_drain", "name": "Speed Drain Pulse", "unlock": 6, "cat": "disrupt", "effect": "slow_mo", "mechanic": "slow_mo", "color": Color(0.05, 0.82, 0.95), "cd": 0.6, "icon": "SLOW", "specialty": "Slow-Mo drains speed of all nearby rivals & police"},
+		{"id": "net_trap", "name": "Energy Net Trap", "unlock": 7, "cat": "disrupt", "effect": "net_trap", "mechanic": "net_trap", "color": Color(0.95, 0.35, 0.85), "cd": 0.6, "icon": "NET", "specialty": "Nets the closest chaser behind you"},
+		{"id": "twin_sidewinders", "name": "Twin Sidewinders", "unlock": 8, "cat": "offensive", "effect": "twin", "mechanic": "twin", "color": Color(1.00, 0.55, 0.12), "cd": 0.6, "icon": "TWIN", "specialty": "Fires 2 heat-seeking missiles from side rails"},
+		{"id": "swarm_pod", "name": "Swarm Pod", "unlock": 9, "cat": "offensive", "effect": "swarm", "mechanic": "swarm", "color": Color(1.00, 0.32, 0.30), "cd": 0.6, "icon": "SWRM", "specialty": "4-missile micro-swarm salvo hits multiple targets"},
+		{"id": "plasma_railgun", "name": "Plasma Railgun", "unlock": 10, "cat": "offensive", "effect": "railgun", "mechanic": "railgun", "color": Color(0.40, 0.85, 1.00), "cd": 0.6, "icon": "RAIL", "specialty": "Instant piercing beam through every car in your lane"},
+		{"id": "laser_cutter", "name": "Laser Cutter", "unlock": 11, "cat": "offensive", "effect": "laser", "mechanic": "laser", "color": Color(1.00, 0.12, 0.35), "cd": 0.6, "icon": "LASR", "specialty": "Sweeping laser cuts all cars in a wide arc ahead"},
+		{"id": "vulcan_gatling", "name": "Vulcan Gatling", "unlock": 12, "cat": "offensive", "effect": "gatling", "mechanic": "gatling", "color": Color(1.00, 0.72, 0.10), "cd": 0.6, "icon": "VULC", "specialty": "6-round rapid autocannon burst"},
+		{"id": "rotary_cannon", "name": "Rotary Cannon", "unlock": 13, "cat": "offensive", "effect": "rotary", "mechanic": "rotary", "color": Color(0.85, 0.62, 0.30), "cd": 0.6, "icon": "ROTR", "specialty": "3 heavy explosive shells with big blast radius"},
+		{"id": "cryo_cannon", "name": "Cryo Cannon", "unlock": 14, "cat": "disrupt", "effect": "cryo", "mechanic": "cryo", "color": Color(0.55, 0.90, 1.00), "cd": 0.6, "icon": "CRYO", "specialty": "Freezes the rival ahead solid"},
+		{"id": "frost_nova", "name": "Frost Nova", "unlock": 15, "cat": "disrupt", "effect": "frost_nova", "mechanic": "frost_nova", "color": Color(0.70, 0.95, 1.00), "cd": 0.6, "icon": "FRST", "specialty": "Ice ring freezes every car around you"},
+		{"id": "emp_disruptor", "name": "EMP Disruptor", "unlock": 16, "cat": "disrupt", "effect": "emp", "mechanic": "emp", "color": Color(0.25, 0.55, 1.00), "cd": 0.6, "icon": "EMP", "specialty": "EMP pulse kills boosters & stalls rivals in radius"},
+		{"id": "tesla_chain", "name": "Tesla Chain", "unlock": 17, "cat": "offensive", "effect": "tesla", "mechanic": "tesla", "color": Color(0.35, 0.75, 1.00), "cd": 0.6, "icon": "TSLA", "specialty": "Lightning chains through up to 3 rivals"},
+		{"id": "harpoon_grapple", "name": "Harpoon Grapple", "unlock": 18, "cat": "disrupt", "effect": "harpoon", "mechanic": "harpoon", "color": Color(0.80, 0.80, 0.85), "cd": 0.6, "icon": "HRPN", "specialty": "Harpoons the race leader and yanks it back"},
+		{"id": "gravity_well", "name": "Gravity Well", "unlock": 19, "cat": "disrupt", "effect": "gravity", "mechanic": "gravity", "color": Color(0.55, 0.20, 0.95), "cd": 0.6, "icon": "GRAV", "specialty": "Drops a gravity well behind that drags chasers in"},
+		{"id": "sonic_boom", "name": "Sonic Boom", "unlock": 20, "cat": "offensive", "effect": "sonic", "mechanic": "sonic", "color": Color(0.95, 0.85, 0.20), "cd": 0.6, "icon": "SONC", "specialty": "Blasts every nearby car sideways off your line"},
+		{"id": "shockwave_ram", "name": "Shockwave Ram", "unlock": 21, "cat": "offensive", "effect": "shock_ram", "mechanic": "shock_ram", "color": Color(0.95, 0.60, 0.25), "cd": 0.6, "icon": "SHCK", "specialty": "Forward shockwave shoves cars ahead aside"},
+		{"id": "thunder_clap", "name": "Thunder Clap", "unlock": 22, "cat": "disrupt", "effect": "thunder", "mechanic": "thunder", "color": Color(0.80, 0.80, 1.00), "cd": 0.6, "icon": "THDR", "specialty": "Thunder clap stuns all cars in a close radius"},
+		{"id": "oil_slick", "name": "Oil Slick", "unlock": 23, "cat": "trap", "effect": "oil", "mechanic": "oil", "color": Color(0.20, 0.20, 0.24), "cd": 0.6, "icon": "OIL", "specialty": "Drops oil behind: chasers spin out"},
+		{"id": "spike_strip", "name": "Spike Strip", "unlock": 24, "cat": "trap", "effect": "spikes", "mechanic": "spikes", "color": Color(0.80, 0.82, 0.86), "cd": 0.6, "icon": "SPKE", "specialty": "Drops spikes behind: chasers blow tires & crawl"},
+		{"id": "landmine_cluster", "name": "Landmine Cluster", "unlock": 25, "cat": "trap", "effect": "mine", "mechanic": "mine", "color": Color(0.60, 0.45, 0.20), "cd": 0.6, "icon": "MINE", "specialty": "Drops 3 landmines behind that explode on chasers"},
+		{"id": "glue_tar", "name": "Glue Tar", "unlock": 26, "cat": "trap", "effect": "glue", "mechanic": "glue", "color": Color(0.45, 0.30, 0.12), "cd": 0.6, "icon": "GLUE", "specialty": "Sticky tar locks chasing cars in place"},
+		{"id": "smoke_screen", "name": "Smoke Screen", "unlock": 27, "cat": "trap", "effect": "smoke", "mechanic": "smoke", "color": Color(0.70, 0.72, 0.75), "cd": 0.6, "icon": "SMOK", "specialty": "Smoke cloud blinds chasers and makes them swerve"},
+		{"id": "caltrop_barrage", "name": "Caltrop Barrage", "unlock": 28, "cat": "trap", "effect": "caltrop", "mechanic": "caltrop", "color": Color(0.60, 0.62, 0.50), "cd": 0.6, "icon": "CLTR", "specialty": "Scatters caltrops across all lanes behind"},
+		{"id": "emp_mine", "name": "EMP Mine", "unlock": 29, "cat": "trap", "effect": "emp_mine", "mechanic": "emp_mine", "color": Color(0.20, 0.40, 0.90), "cd": 0.6, "icon": "EMPM", "specialty": "Rear EMP mine shuts down police & rivals"},
+		{"id": "holo_decoy", "name": "Holo Decoy", "unlock": 30, "cat": "trap", "effect": "decoy", "mechanic": "decoy", "color": Color(0.30, 1.00, 0.85), "cd": 0.6, "icon": "HOLO", "specialty": "Hologram decoy lures police away from you"},
+		{"id": "phase_blink", "name": "Phase Blink", "unlock": 31, "cat": "mobility", "effect": "blink", "mechanic": "blink", "color": Color(0.75, 0.40, 1.00), "cd": 0.6, "icon": "BLNK", "specialty": "Instant forward teleport dash"},
+		{"id": "lowg_thruster", "name": "Low-G Thruster", "unlock": 32, "cat": "mobility", "effect": "lowg", "mechanic": "lowg", "color": Color(0.50, 1.00, 0.80), "cd": 0.6, "icon": "LOWG", "specialty": "Bouncy low-gravity hops over hurdles"},
+		{"id": "nitro_surge", "name": "Nitro Surge", "unlock": 33, "cat": "mobility", "effect": "nitro", "mechanic": "nitro", "color": Color(0.10, 0.95, 0.40), "cd": 0.6, "icon": "NTRS", "specialty": "Instant +100% boost and full nitro refill"},
+		{"id": "slipstream_magnet", "name": "Slipstream Magnet", "unlock": 34, "cat": "mobility", "effect": "slipstream", "mechanic": "slipstream", "color": Color(0.10, 0.80, 1.00), "cd": 0.6, "icon": "SLIP", "specialty": "Steals speed from the car ahead and pulls you up"},
+		{"id": "time_freeze", "name": "Time Freeze", "unlock": 35, "cat": "disrupt", "effect": "time_freeze", "mechanic": "time_freeze", "color": Color(0.30, 0.95, 0.90), "cd": 0.6, "icon": "TIME", "specialty": "Briefly halts every nearby car in time"},
+		{"id": "vortex_pull", "name": "Vortex Pull", "unlock": 36, "cat": "disrupt", "effect": "vortex", "mechanic": "vortex", "color": Color(0.45, 0.25, 1.00), "cd": 0.6, "icon": "VRTX", "specialty": "Swirling vortex spins rivals off their line"},
+		{"id": "titanium_shield", "name": "Titanium Shield", "unlock": 37, "cat": "defensive", "effect": "shield", "mechanic": "shield", "color": Color(0.75, 0.78, 0.85), "cd": 0.6, "icon": "SHLD", "specialty": "Absorbs your next 3 hits"},
+		{"id": "mirror_reflector", "name": "Mirror Reflector", "unlock": 38, "cat": "defensive", "effect": "mirror", "mechanic": "mirror", "color": Color(0.90, 0.92, 1.00), "cd": 0.6, "icon": "MIRR", "specialty": "Reflects bombs & rams back at attackers"},
+		{"id": "nano_repair", "name": "Nano Auto-Repair", "unlock": 39, "cat": "defensive", "effect": "repair", "mechanic": "repair", "color": Color(0.20, 1.00, 0.45), "cd": 0.6, "icon": "NANO", "specialty": "Restores +35% car HP mid-race"},
+		{"id": "cash_magnet", "name": "Cash Magnet", "unlock": 40, "cat": "utility", "effect": "cash", "mechanic": "cash", "color": Color(1.00, 0.84, 0.10), "cd": 0.6, "icon": "CASH", "specialty": "Magnet pulls in a bonus cash pickup"},
+		{"id": "ghost_ram_armor", "name": "Ghost Ram Armor", "unlock": 41, "cat": "defensive", "effect": "ram", "mechanic": "ram", "color": Color(0.85, 0.70, 0.30), "cd": 0.6, "icon": "RAM", "specialty": "Knock rivals away on contact without damage"},
+		{"id": "flame_jet", "name": "Flame Jet", "unlock": 42, "cat": "offensive", "effect": "flame", "mechanic": "flame", "color": Color(1.00, 0.42, 0.05), "cd": 0.6, "icon": "FLAM", "specialty": "Front flame jet burns close rivals ahead"},
+		{"id": "acid_mortar", "name": "Acid Mortar", "unlock": 43, "cat": "disrupt", "effect": "acid", "mechanic": "acid", "color": Color(0.55, 0.95, 0.10), "cd": 0.6, "icon": "ACID", "specialty": "Acid corrodes rival speed over time"},
+		{"id": "cluster_bomb", "name": "Cluster Bomb", "unlock": 44, "cat": "offensive", "effect": "cluster", "mechanic": "cluster", "color": Color(1.00, 0.45, 0.15), "cd": 0.6, "icon": "CLST", "specialty": "Bomb splits into 3 blasts across lanes"},
+		{"id": "sawblade_disc", "name": "Sawblade Disc", "unlock": 45, "cat": "offensive", "effect": "saw", "mechanic": "saw", "color": Color(0.90, 0.90, 0.95), "cd": 0.6, "icon": "SAW", "specialty": "Sawblade ricochets between rivals"},
+		{"id": "scatter_shotgun", "name": "Scatter Shotgun", "unlock": 46, "cat": "offensive", "effect": "shotgun", "mechanic": "shotgun", "color": Color(0.95, 0.50, 0.45), "cd": 0.6, "icon": "SHTG", "specialty": "Wide cone blast hits every car ahead"},
+		{"id": "flashbang", "name": "Flashbang", "unlock": 47, "cat": "disrupt", "effect": "flash", "mechanic": "flash", "color": Color(1.00, 0.98, 0.75), "cd": 0.6, "icon": "FLSH", "specialty": "Blinds nearby AI so they swerve and slow"},
+		{"id": "rear_flamer", "name": "Rear Flamer", "unlock": 48, "cat": "offensive", "effect": "rear_flame", "mechanic": "rear_flame", "color": Color(1.00, 0.30, 0.02), "cd": 0.6, "icon": "RFLM", "specialty": "Rear exhaust flames burn chasing police & rivals"},
+		{"id": "magnet_repulsor", "name": "Magnet Repulsor", "unlock": 49, "cat": "defensive", "effect": "repulsor", "mechanic": "repulsor", "color": Color(0.95, 0.20, 0.60), "cd": 0.6, "icon": "RPUL", "specialty": "Magnetic field pushes all nearby cars away"},
+		{"id": "nitro_siphon", "name": "Nitro Siphon", "unlock": 50, "cat": "utility", "effect": "siphon", "mechanic": "siphon", "color": Color(0.20, 0.90, 0.70), "cd": 0.6, "icon": "SIPH", "specialty": "Siphons nitro from rivals to refill your tank"},
+		{"id": "overdrive_core", "name": "Overdrive Core", "unlock": 51, "cat": "mobility", "effect": "overdrive", "mechanic": "overdrive", "color": Color(1.00, 0.50, 0.05), "cd": 0.6, "icon": "OVRD", "specialty": "Long overdrive surge with lighter steering"},
+		{"id": "seismic_slam", "name": "Seismic Slam", "unlock": 52, "cat": "offensive", "effect": "seismic", "mechanic": "seismic", "color": Color(0.65, 0.45, 0.25), "cd": 0.6, "icon": "SEIS", "specialty": "Ground slam launches cars ahead into the air"},
+		{"id": "photon_lance", "name": "Photon Lance", "unlock": 53, "cat": "offensive", "effect": "photon", "mechanic": "photon", "color": Color(0.95, 0.95, 0.30), "cd": 0.6, "icon": "PHTN", "specialty": "Long-range photon lance snipes the farthest car ahead"},
+		{"id": "stasis_bubble", "name": "Stasis Bubble", "unlock": 54, "cat": "defensive", "effect": "stasis", "mechanic": "stasis", "color": Color(0.40, 0.70, 0.95), "cd": 0.6, "icon": "STAS", "specialty": "Stasis bubble: immune to damage and hurdles"},
+		{"id": "blackswan_nova", "name": "Blackswan Nova", "unlock": 55, "cat": "offensive", "effect": "nova", "mechanic": "nova", "color": Color(1.00, 0.35, 0.05), "cd": 0.6, "icon": "NOVA", "specialty": "Massive nova blast knocks out every car around"},
 	]
-	var extra_names := [
-		["emp_pulse", "EMP Shockwave", "disrupt", "slow_mo", Color(0.2, 0.6, 1.0)],
-		["twin_minigun", "Twin Minigun", "offensive", "rocket", Color(1.0, 0.6, 0.1)],
-		["oil_slick", "Black Oil Slick", "disrupt", "net_trap", Color(0.35, 0.35, 0.4)],
-		["plasma_shield", "Plasma Shield", "defensive", "invisible", Color(0.1, 0.9, 0.9)],
-		["shock_mine", "Proximity Mine", "offensive", "rocket", Color(1.0, 0.3, 0.2)],
-		["flame_thrower", "Dragon Flamethrower", "offensive", "rocket", Color(1.0, 0.42, 0.05)],
-		["nitro_siphon", "Nitro Siphon", "mobility", "turbo", Color(0.1, 0.95, 0.4)],
-		["railgun", "Hyper Railgun", "offensive", "rocket", Color(0.4, 0.85, 1.0)],
-		["acid_mist", "Corrosive Mist", "disrupt", "slow_mo", Color(0.55, 0.95, 0.1)],
-		["gravity_well", "Gravity Well", "disrupt", "net_trap", Color(0.55, 0.2, 0.95)],
-		["sonic_boom", "Sonic Boom", "offensive", "slow_mo", Color(0.95, 0.85, 0.2)],
-		["laser_beam", "Orbital Laser", "offensive", "rocket", Color(1.0, 0.1, 0.35)],
-		["frost_nova", "Cryo Freeze Nova", "disrupt", "slow_mo", Color(0.5, 0.92, 1.0)],
-		["magnet_pull", "Vortex Magnet", "mobility", "turbo", Color(0.85, 0.25, 0.9)],
-		["turbo_surge", "Quantum Surge", "mobility", "turbo", Color(0.15, 0.95, 0.75)],
-		["cluster_bomb", "Cluster Rockets", "offensive", "rocket", Color(1.0, 0.45, 0.15)],
-		["phase_cloak", "Phase Cloak", "defensive", "invisible", Color(0.6, 0.4, 1.0)],
-		["aero_glide", "Jet Glider Wings", "mobility", "wings", Color(0.2, 0.85, 1.0)],
-		["warp_leap", "Warp Leap", "mobility", "jump_second", Color(1.0, 0.75, 0.1)],
-		["ai_copilot", "AI Track Lock", "mobility", "auto_align", Color(0.2, 0.95, 0.45)],
-		["tesla_coil", "Tesla Arc Coil", "offensive", "rocket", Color(0.3, 0.75, 1.0)],
-		["titan_ram", "Titan Bumper", "defensive", "invisible", Color(0.85, 0.7, 0.3)],
-		["smoke_screen", "Tactical Smoke", "disrupt", "slow_mo", Color(0.7, 0.72, 0.75)],
-		["homing_swarm", "Micro Missile Swarm", "offensive", "rocket", Color(1.0, 0.28, 0.18)],
-		["chrono_slow", "Chrono Field", "disrupt", "slow_mo", Color(0.2, 0.9, 0.85)],
-		["web_cannon", "Cyber Web Cannon", "disrupt", "net_trap", Color(0.9, 0.3, 0.8)],
-		["ion_cannon", "Ion Disruptor", "offensive", "rocket", Color(0.35, 0.55, 1.0)],
-		["nano_repair", "Nano Auto-Repair", "defensive", "repair", Color(0.2, 1.0, 0.45)],
-		["afterburn_x", "Afterburner Overclock", "mobility", "turbo", Color(1.0, 0.5, 0.05)],
-		["spike_strip", "Titanium Spikes", "disrupt", "net_trap", Color(0.8, 0.82, 0.86)],
-		["magma_mortar", "Magma Mortar", "offensive", "rocket", Color(1.0, 0.25, 0.05)],
-		["stealth_field", "Stealth Mirage", "defensive", "invisible", Color(0.5, 0.6, 0.95)],
-		["sky_boost", "Stratosphere Wings", "mobility", "wings", Color(0.3, 0.8, 1.0)],
-		["slingshot", "Slingshot Catapult", "mobility", "jump_second", Color(0.98, 0.88, 0.15)],
-		["gyro_lock", "Gyro Stabilizer", "mobility", "auto_align", Color(0.25, 0.9, 0.6)],
-		["photon_lance", "Photon Lance", "offensive", "rocket", Color(0.95, 0.95, 0.3)],
-		["flash_bang", "Solar Flash", "disrupt", "slow_mo", Color(1.0, 0.95, 0.7)],
-		["grapple_net", "Grapple Snare", "disrupt", "net_trap", Color(0.85, 0.45, 0.95)],
-		["vortex_cannon", "Vortex Cannon", "offensive", "rocket", Color(0.45, 0.25, 1.0)],
-		["aegis_dome", "Aegis Barrier", "defensive", "invisible", Color(0.15, 0.85, 0.95)],
-		["hyper_draft", "Hyper Slipstream", "mobility", "turbo", Color(0.1, 0.8, 1.0)],
-		["hellfire_pod", "Hellfire Pod", "offensive", "rocket", Color(1.0, 0.2, 0.1)],
-		["stasis_ray", "Stasis Ray", "disrupt", "slow_mo", Color(0.3, 0.95, 0.9)],
-		["flux_cage", "Flux Energy Cage", "disrupt", "net_trap", Color(0.95, 0.25, 0.65)],
-		["fusion_beam", "Fusion Beam", "offensive", "rocket", Color(1.0, 0.65, 0.15)],
-		["omega_wings", "Omega Valkyrie Wings", "mobility", "wings", Color(0.4, 0.85, 1.0)],
-		["quantum_jump", "Quantum Podium Jump", "mobility", "jump_second", Color(1.0, 0.82, 0.1)],
-		["blackswan_nova", "Blackswan Nova", "offensive", "rocket", Color(1.0, 0.35, 0.05)]
-	]
-	var lvl := 8
-	for e in extra_names:
-		weapons.append({
-			"id": e[0],
-			"name": e[1],
-			"unlock": lvl,
-			"cat": e[2],
-			"effect": e[3],
-			"color": e[4],
-			"cd": 1.6,
-			"icon": e[1].substr(0, 4).to_upper()
-		})
-		lvl += 1
 
 func _init_default_cars() -> void:
 	car_states.clear()
@@ -356,24 +345,61 @@ func is_car_upgraded_for_level(car_id: String, level: int) -> bool:
 	return get_upgrade_total(car_id) >= get_required_upgrade_score(level)
 
 func get_upgrade_cost(car_id: String, stat_key: String) -> float:
+	# v9.1.0 economy ($2,000 L1 / $10,000 per win): upgrades start at $1,200 and scale sensibly.
 	var st := get_car_state(car_id)
 	var cur_lvl: int = int(st.upgrades.get(stat_key, 0))
-	var base := 800.0
-	if unlocked_level > 10:
-		base = 2400.0 * pow(1.22, float(mini(unlocked_level - 10, 30)))
-	return round(base * pow(1.65, float(cur_lvl)))
+	var meta := get_car_meta(car_id)
+	var tier_mult := 1.0 + float(CAR_CATALOG.find(meta)) * 0.04
+	return round(1200.0 * tier_mult * pow(1.38, float(cur_lvl)) / 50.0) * 50.0
 
 func get_repair_cost(car_id: String) -> float:
+	# v9.1.0: full repair costs $1,500 (light damage) up to $3,500 (heavy damage).
 	var dmg: float = float(get_car_state(car_id).damage)
 	if dmg <= 0.1:
 		return 0.0
-	var mult := 1.0 + float(maxi(0, unlocked_level - 1)) * 0.35
-	return round(dmg * 35.0 * mult)
+	return round(1500.0 + clampf(dmg, 0.0, 100.0) * 20.0)
 
 func get_level_reward(level: int) -> float:
-	# Starts at $500 on Level 1 and doubles each level (capped at 1e12 for display sanity)
-	var exp_val := mini(level - 1, 30)
-	return 500.0 * pow(2.0, float(exp_val))
+	# v9.1.0 EXACT PRIZE: Level 1 win = $2,000; Levels 2-100 win = $10,000 flat (NO doubling!)
+	return 2000.0 if level <= 1 else 10000.0
+
+func get_police_bonus(level: int) -> float:
+	# Police Chase escape bonus: flat +$5,000 on police levels (11-100) only.
+	return 5000.0 if level >= 11 else 0.0
+
+func get_total_win_prize(level: int) -> float:
+	return get_level_reward(level) + get_police_bonus(level)
+
+func get_prize_label(level: int) -> String:
+	if level >= 11:
+		return "Win: %s (+%s Police Bonus)" % [format_money(get_level_reward(level)), format_money(get_police_bonus(level))]
+	return "Win: %s" % format_money(get_level_reward(level))
+
+var last_prize_breakdown: Dictionary = {}
+
+func is_car_owned(car_id: String) -> bool:
+	return bool(get_car_state(car_id).get("owned", false))
+
+func buy_car(car_id: String) -> bool:
+	var meta := get_car_meta(car_id)
+	var st := get_car_state(car_id)
+	if bool(st.get("owned", false)):
+		return true
+	var price := float(meta.price)
+	if money < price:
+		return false
+	money -= price
+	st["owned"] = true
+	st["purchased"] = true
+	save_game()
+	emit_signal("profile_changed")
+	return true
+
+func get_weapon_by_id(wid: String) -> Dictionary:
+	for w in weapons:
+		if str(w.id) == wid:
+			return w
+	return weapons[0]
 
 func get_level_config(level: int) -> Dictionary:
 	var lvl := clampi(level, 1, 100)
@@ -401,12 +427,47 @@ func get_level_config(level: int) -> Dictionary:
 	}
 
 func get_weapons_for_level(level: int) -> Array:
+	return get_race_weapon_pool(level)
+
+# v9.1.0: every race gets a level-specific rotating pool of 14 distinct weapons:
+# the level's brand-new SPOTLIGHT weapon + 3 signature favorites + 10 rotating arsenal weapons.
+func get_race_weapon_pool(level: int) -> Array:
+	var lvl := clampi(level, 1, 100)
 	var pool: Array = []
-	for w in weapons:
-		if int(w.unlock) <= level or pool.size() < 7:
+	var ids: Dictionary = {}
+	var extras_n := weapons.size() - 7
+	var spotlight: Dictionary = weapons[7 + ((lvl - 1) % extras_n)]
+	pool.append(spotlight)
+	ids[spotlight.id] = true
+	# Signature favorites: Rocket Launcher always + 2 rotating originals
+	var sig_order := [0, 1 + ((lvl - 1) % 6), 1 + ((lvl + 2) % 6)]
+	for si in sig_order:
+		var sw: Dictionary = weapons[si]
+		if not ids.has(sw.id):
+			pool.append(sw)
+			ids[sw.id] = true
+	# Rotating arsenal: stride through the full 55 so consecutive levels feel fresh
+	var stride := 7
+	var cursor := (lvl * 11) % weapons.size()
+	var guard := 0
+	while pool.size() < 14 and guard < 500:
+		guard += 1
+		var w: Dictionary = weapons[cursor % weapons.size()]
+		cursor += stride
+		if not ids.has(w.id):
 			pool.append(w)
-	# Always guarantee at least 6 weapons including the 7 signature ones
+			ids[w.id] = true
+	cursor = 0
+	while pool.size() < 14:
+		var w2: Dictionary = weapons[cursor]
+		cursor += 1
+		if not ids.has(w2.id):
+			pool.append(w2)
+			ids[w2.id] = true
 	return pool
+
+func get_spotlight_weapon(level: int) -> Dictionary:
+	return weapons[7 + ((clampi(level, 1, 100) - 1) % (weapons.size() - 7))]
 
 func get_rank_name() -> String:
 	var idx := clampi(stars, 0, RANKS.size() - 1)
@@ -455,7 +516,7 @@ func complete_level(level: int, position: int) -> float:
 	var reward := 0.0
 	if position == 1:
 		wins += 1
-		reward = get_level_reward(level)
+		reward = get_total_win_prize(level)
 		money += reward
 		highest_won_level = maxi(highest_won_level, level)
 		unlocked_level = clampi(maxi(10, highest_won_level + 1), 10, 100)
@@ -465,6 +526,12 @@ func complete_level(level: int, position: int) -> float:
 	elif position <= 3:
 		reward = round(get_level_reward(level) * 0.25)
 		money += reward
+	last_prize_breakdown = {
+		"level": level, "position": position,
+		"base": get_level_reward(level) if position == 1 else reward,
+		"police_bonus": get_police_bonus(level) if position == 1 else 0.0,
+		"total": reward
+	}
 	save_game()
 	emit_signal("profile_changed")
 	return reward
@@ -499,7 +566,8 @@ func save_game() -> void:
 		"control_mode": control_mode,
 		"steer_sensitivity": steer_sensitivity,
 		"sound_enabled": sound_enabled,
-		"car_states": car_states
+		"car_states": car_states,
+		"car_lock_v91": true
 	}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
@@ -541,6 +609,32 @@ func load_save() -> void:
 		for k in parsed.car_states.keys():
 			if car_states.has(k):
 				car_states[k] = parsed.car_states[k]
+	# v9.1.0 STRICT CAR LOCK migration (runs once): only Car #1 stays a free default.
+	# Old free starter defaults (#2 Apex GT-R, #3 Venom Hyper-S -> mapped below) get locked unless purchased.
+	if not bool(parsed.get("car_lock_v91", false)):
+		var saved_states: Dictionary = parsed.get("car_states", {}) if typeof(parsed.get("car_states", {})) == TYPE_DICTIONARY else {}
+		for legacy_paid in [["solaris_gtx", "solaris_huracan"], ["blackswan_apex", "blackswan_hyperion"]]:
+			if saved_states.has(legacy_paid[0]) and bool(saved_states[legacy_paid[0]].get("owned", false)):
+				car_states[legacy_paid[1]]["owned"] = true
+				car_states[legacy_paid[1]]["purchased"] = true
+		if saved_states.has("shadow_phantom") and bool(saved_states["shadow_phantom"].get("owned", false)):
+			car_states["shadow_phantom"]["purchased"] = true
+		for legacy_id in ["apex_gtr", "venom_hyper"]:
+			if saved_states.has(legacy_id) and bool(saved_states[legacy_id].get("purchased", false)):
+				var mapped := "valkyrie_gtr" if legacy_id == "apex_gtr" else "cobra_venom_f5"
+				car_states[mapped]["owned"] = true
+		for i in range(1, CAR_CATALOG.size()):
+			var cid: String = CAR_CATALOG[i].id
+			if not bool(car_states[cid].get("purchased", false)):
+				car_states[cid]["owned"] = false
+		car_states[CAR_CATALOG[0].id]["owned"] = true
+		if not is_car_owned(selected_car_id):
+			selected_car_id = str(CAR_CATALOG[0].id)
+		save_game()
+	else:
+		car_states[CAR_CATALOG[0].id]["owned"] = true
+		if not car_states.has(selected_car_id):
+			selected_car_id = str(CAR_CATALOG[0].id)
 
 func get_steer_multiplier() -> float:
 	match steer_sensitivity:

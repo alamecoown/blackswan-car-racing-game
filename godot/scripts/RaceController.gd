@@ -99,7 +99,8 @@ func start_race(lvl: int, env_node: WorldEnvironment, sun_node: DirectionalLight
 	var st := GameData.get_car_state(car_id)
 	var stats := GameData.get_car_stats(car_id)
 	var paint: Dictionary = GameData.PAINT_PALETTE[int(st.color_idx) % GameData.PAINT_PALETTE.size()]
-	player_car = CarBuilder.build_supercar(paint.primary, paint.accent, false, 1.0, int(st.body_kit), true)
+	var pc_meta := GameData.get_car_meta(car_id)
+	player_car = CarBuilder.build_supercar(paint.primary, paint.accent, false, 1.0, int(st.body_kit), true, str(pc_meta.get("model", "sport")), int(pc_meta.get("spoiler", 0)))
 	track_root.add_child(player_car)
 
 	max_base_speed = 64.0 + float(stats.top_speed) * 0.42
@@ -153,6 +154,8 @@ func clear_race() -> void:
 	police_cars.clear()
 	hurdles.clear()
 	pickups.clear()
+	dropped_traps.clear()
+	shield_hits = 0
 	projectiles.clear()
 	explosions.clear()
 	police_heli = null
@@ -288,16 +291,36 @@ func _spawn_hurdles() -> void:
 		hurdles.append({"node": h, "z": z, "lane_x": lane})
 
 func _spawn_weapon_pickups() -> void:
-	var pool := GameData.get_weapons_for_level(int(level_cfg.level))
+	var lvl := int(level_cfg.level)
+	var pool := GameData.get_race_weapon_pool(lvl)
 	var track_len: float = float(level_cfg.track_length)
-	var count := 34
+	var count := 18 # 18 road crates per race, carrying >= 10 distinct weapon IDs
+
+	# Build the crate sequence: shuffled pool bags, spotlight weapon first, never the same weapon twice in a row.
+	var seq: Array = [GameData.get_spotlight_weapon(lvl)]
+	var bag_no := 0
+	while seq.size() < count:
+		var bag: Array = pool.duplicate()
+		var rng := RandomNumberGenerator.new()
+		rng.seed = lvl * 7919 + bag_no * 104729
+		for i in range(bag.size() - 1, 0, -1):
+			var j := rng.randi_range(0, i)
+			var tmp = bag[i]; bag[i] = bag[j]; bag[j] = tmp
+		for w in bag:
+			if seq.size() >= count:
+				break
+			if str(seq[seq.size() - 1].id) == str(w.id):
+				continue
+			seq.append(w)
+		bag_no += 1
+
 	var crate_mesh := BoxMesh.new()
 	crate_mesh.size = Vector3(2.2, 2.2, 2.2)
 
 	var mat_cache: Dictionary = {}
 	var tex_cache: Dictionary = {}
 	for i in range(count):
-		var w: Dictionary = pool[i % pool.size()]
+		var w: Dictionary = seq[i]
 		var z := -150.0 - float(i) * ((track_len - 220.0) / float(maxi(1, count - 1)))
 		var lane := 0.0 if i == 0 else (-5.8 + float((i * 3) % 5) * 2.9)
 		var rx := WorldBuilder.get_road_x(z, float(level_cfg.curve_seed), float(level_cfg.curve_amp), int(level_cfg.get("curve_style", 0)))
@@ -306,27 +329,39 @@ func _spawn_weapon_pickups() -> void:
 		p.position = Vector3(rx + lane, 1.15, z)
 
 		var eff_key: String = str(w.effect)
+		var tex_key := eff_key
 		if not tex_cache.has(eff_key):
 			var tex_path := "res://assets/textures/weapon_crate_%s.png" % eff_key
 			if not ResourceLoader.exists(tex_path):
-				tex_path = "res://assets/textures/weapon_crate_turbo.png"
+				var cat := str(w.get("cat", "offensive"))
+				var fallback := "rocket"
+				if cat == "trap" or cat == "disrupt":
+					fallback = "net_trap" if cat == "trap" else "slow_mo"
+				elif cat == "mobility":
+					fallback = "turbo"
+				elif cat == "defensive" or cat == "utility":
+					fallback = "invisible"
+				tex_path = "res://assets/textures/weapon_crate_%s.png" % fallback
 			tex_cache[eff_key] = load(tex_path) if ResourceLoader.exists(tex_path) else null
 
-		if not mat_cache.has(eff_key):
+		var wid: String = str(w.id)
+		if not mat_cache.has(wid):
 			var mat := StandardMaterial3D.new()
 			if tex_cache[eff_key] != null:
 				mat.albedo_texture = tex_cache[eff_key]
-			mat.albedo_color = Color(1, 1, 1)
+			# Distinct per-weapon crate color badge!
+			var wc: Color = w.color
+			mat.albedo_color = Color(0.45 + wc.r * 0.55, 0.45 + wc.g * 0.55, 0.45 + wc.b * 0.55)
 			mat.emission_enabled = false # ZERO blinding bloom!
 			mat.metallic = 0.28
 			mat.roughness = 0.35
-			mat_cache[eff_key] = mat
+			mat_cache[wid] = mat
 
 		var crate := MeshInstance3D.new()
 		crate.visibility_range_end = 240.0
 		crate.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		crate.mesh = crate_mesh
-		crate.material_override = mat_cache[eff_key]
+		crate.material_override = mat_cache[wid]
 		p.add_child(crate)
 
 		# HUGE camera-facing floating Weapon Sign ABOVE every crate (readable from 120m+!)
@@ -335,15 +370,16 @@ func _spawn_weapon_pickups() -> void:
 			sign_sp.texture = tex_cache[eff_key]
 			sign_sp.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 			sign_sp.shaded = false
+			sign_sp.modulate = w.color
 			sign_sp.pixel_size = 0.0112
 			sign_sp.visibility_range_end = 180.0
 			sign_sp.position = Vector3(0, 2.85, 0)
 			p.add_child(sign_sp)
 
 		var lbl := Label3D.new()
-		lbl.text = str(w.name).to_upper()
+		lbl.text = "[%s] %s" % [str(w.icon), str(w.name).to_upper()]
 		lbl.font_size = 48
-		lbl.modulate = Color(1.0, 0.96, 0.72)
+		lbl.modulate = Color(w.color).lerp(Color(1, 1, 1), 0.35)
 		lbl.outline_modulate = Color(0.02, 0.03, 0.06)
 		lbl.outline_size = 12
 		lbl.visibility_range_end = 180.0
@@ -387,42 +423,8 @@ func trigger_fire_action() -> void:
 		return
 	if weapon_cd > 0.0:
 		return
-	var eff: String = str(active_weapon.get("effect", "rocket"))
-	weapon_cd = 0.35
-
-	match eff:
-		"rocket":
-			_fire_rocket()
-		"wings":
-			player_y = maxf(player_y, 4.2)
-			_fire_rocket()
-			emit_signal("toast_message", "SKY WINGS AERIAL STRIKE!", Color(0.25, 0.92, 1.0))
-		"invisible":
-			_do_speed_drain()
-			_fire_rocket()
-			emit_signal("toast_message", "PHANTOM EMP PULSE FIRED!", Color(0.62, 0.48, 1.0))
-		"auto_align":
-			boost_timer = maxf(boost_timer, 3.5)
-			_fire_rocket()
-			emit_signal("toast_message", "AUTO-ALIGN GUIDED STRIKE!", Color(0.18, 0.96, 1.0))
-		"jump_second":
-			_do_hyper_jump_to_second()
-		"slow_mo":
-			_do_speed_drain()
-		"net_trap":
-			_do_net_trap()
-		"turbo":
-			boost_timer = maxf(boost_timer, 5.0)
-			AudioManager.play_sfx("jet_ignition", -3.0)
-			emit_signal("toast_message", active_weapon.name.to_upper() + " SURGE!", Color(0.2, 0.95, 0.6))
-		"repair":
-			player_hp = minf(100.0, player_hp + 35.0)
-			AudioManager.play_sfx("garage_wrench", -4.0)
-			emit_signal("toast_message", "NANO REPAIR +35% HP!", Color(0.25, 1.0, 0.45))
-		_:
-			_fire_rocket()
-		_:
-			_fire_rocket()
+	weapon_cd = 0.45
+	_execute_weapon(_mech())
 
 func _fire_rocket() -> void:
 	if player_car == null or not is_instance_valid(player_car) or track_root == null:
@@ -587,7 +589,7 @@ func _process(delta: float) -> void:
 	steer = clampf(steer, -1.0, 1.0)
 
 	# Auto-Align weapon steers smoothly around hurdles & centers on curves
-	var is_auto_align: bool = (not active_weapon.is_empty() and active_weapon.effect == "auto_align")
+	var is_auto_align: bool = (not active_weapon.is_empty() and _mech() == "auto_align")
 	if is_auto_align:
 		var target_lane := 0.0
 		for h in hurdles:
@@ -628,8 +630,8 @@ func _process(delta: float) -> void:
 	player_lane_x = clampf(player_lane_x + (steer * steer_spd + drift_push) * delta, -9.4, 9.4)
 
 	# Sky Wings vertical flight altitude
-	var is_flying: bool = (not active_weapon.is_empty() and active_weapon.effect == "wings")
-	var target_y := 3.8 if is_flying else 0.0
+	var is_flying: bool = (not active_weapon.is_empty() and _is_flying_now())
+	var target_y := 3.8 if is_flying else (2.4 if _mech() == "lowg" else 0.0)
 	player_y = lerpf(player_y, target_y, delta * 4.5)
 
 	if barrel_roll_timer > 0.0:
@@ -646,6 +648,7 @@ func _process(delta: float) -> void:
 	_update_helicopter(delta)
 	_update_pickups_and_hurdles(delta)
 	_update_projectiles_and_explosions(delta)
+	_update_dropped_traps(delta)
 	_update_targeting()
 	_update_audio_loops()
 
@@ -717,8 +720,8 @@ func _update_player_transform(delta: float) -> void:
 		camera.fov = lerpf(camera.fov, 82.0 if boost_timer > 0.0 else 66.0, delta * 5.0)
 
 func _update_rivals(delta: float) -> void:
-	var is_ghost: bool = (not active_weapon.is_empty() and active_weapon.effect == "invisible")
-	var is_flying: bool = (not active_weapon.is_empty() and active_weapon.effect == "wings")
+	var is_ghost: bool = (not active_weapon.is_empty() and _is_ghost_now())
+	var is_flying: bool = (not active_weapon.is_empty() and _is_flying_now())
 	for r in rivals:
 		var spd := float(r.speed)
 		if float(r.ko_t) > 0.0:
@@ -734,6 +737,9 @@ func _update_rivals(delta: float) -> void:
 		elif float(r.slowed_t) > 0.0:
 			r.slowed_t -= delta
 			spd *= 0.45
+		if float(r.get("acid_t", 0.0)) > 0.0:
+			r["acid_t"] = float(r.acid_t) - delta
+			spd *= 0.62
 
 		# Gentle rubber-banding for exciting close races
 		var dz_to_p := float(r.z) - player_z
@@ -754,13 +760,17 @@ func _update_rivals(delta: float) -> void:
 		# Collision with player
 		if not is_ghost and not is_flying:
 			if absf(float(r.z) - player_z) < 4.2 and absf(float(r.lane_x) - player_lane_x) < 2.0:
+				if _mech() == "ram":
+					_push_side(r, 6.0)
+					r.slowed_t = 3.0
+					continue
 				_apply_player_damage(8.0, false)
 				player_lane_x += (2.4 if player_lane_x >= float(r.lane_x) else -2.4)
 
 func _update_police(delta: float) -> void:
 	var red_on := (int(_flash_t * 8.0) % 2 == 0)
-	var is_ghost: bool = (not active_weapon.is_empty() and active_weapon.effect == "invisible")
-	var is_flying: bool = (not active_weapon.is_empty() and active_weapon.effect == "wings")
+	var is_ghost: bool = (not active_weapon.is_empty() and _is_ghost_now())
+	var is_flying: bool = (not active_weapon.is_empty() and _is_flying_now())
 
 	for p in police_cars:
 		var pc: Node3D = p.node
@@ -830,8 +840,8 @@ func _update_helicopter(delta: float) -> void:
 		})
 
 func _update_pickups_and_hurdles(delta: float) -> void:
-	var is_ghost: bool = (not active_weapon.is_empty() and active_weapon.effect == "invisible")
-	var is_flying: bool = (not active_weapon.is_empty() and active_weapon.effect == "wings")
+	var is_ghost: bool = (not active_weapon.is_empty() and _is_ghost_now())
+	var is_flying: bool = (not active_weapon.is_empty() and _is_flying_now())
 
 	var z_min := minf(prev_player_z, player_z) - 4.0
 	var z_max := maxf(prev_player_z, player_z) + 4.0
@@ -863,11 +873,12 @@ func _equip_weapon(w: Dictionary) -> void:
 	weapon_timer = 20.0
 	weapon_cd = 0.0
 	AudioManager.play_sfx("weapon_pickup", 0.0)
-	emit_signal("toast_message", "WEAPON ACTIVE: " + str(w.name).to_upper() + " (20s)!", w.color)
+	var spec: String = str(w.get("specialty", ""))
+	emit_signal("toast_message", "%s — %s" % [str(w.name).to_upper(), spec], w.color)
 
 	var roof = player_car.get_node_or_null("Visual/RoofLauncher")
 	var wings = player_car.get_node_or_null("Visual/SkyWings")
-	var eff: String = str(w.effect)
+	var eff: String = str(w.get("mechanic", w.effect))
 	if roof:
 		roof.visible = (eff == "rocket")
 	if wings:
@@ -875,26 +886,12 @@ func _equip_weapon(w: Dictionary) -> void:
 	var show_aura := (eff != "rocket" and eff != "wings" and eff != "invisible")
 	CarBuilder.set_energy_aura(player_car, show_aura, w.get("color", Color(0.2, 0.9, 1.0)))
 
-	# IMMEDIATELY APPLY 3D WEAPON EFFECT ON PICKUP (no silent wait!)
-	match eff:
-		"invisible":
-			CarBuilder.set_car_ghost_mode(player_car, true)
-		"wings":
-			player_y = maxf(player_y, 1.4)
-		"jump_second":
-			_do_hyper_jump_to_second()
-		"rocket":
-			_fire_rocket() # Immediately launches 1st homing rocket + arms FIRE button for rapid shots!
-		"slow_mo":
-			_do_speed_drain()
-		"net_trap":
-			_do_net_trap()
-		"turbo":
-			boost_timer = maxf(boost_timer, 6.0)
-			AudioManager.play_sfx("jet_ignition", -2.0)
-		"repair":
-			player_hp = minf(100.0, player_hp + 40.0)
-			AudioManager.play_sfx("garage_wrench", -2.0)
+	if eff == "invisible" or eff == "stasis":
+		CarBuilder.set_car_ghost_mode(player_car, true)
+	elif eff == "wings":
+		player_y = maxf(player_y, 1.4)
+	# IMMEDIATELY APPLY THE WEAPON'S UNIQUE EFFECT ON PICKUP
+	_execute_weapon(eff)
 
 func _clear_active_weapon() -> void:
 	if player_car != null and is_instance_valid(player_car):
@@ -910,6 +907,20 @@ func _clear_active_weapon() -> void:
 	weapon_timer = 0.0
 
 func _apply_player_damage(amount: float, barrel_roll: bool) -> void:
+	var m := _mech()
+	if m == "stasis":
+		return
+	if shield_hits > 0:
+		shield_hits -= 1
+		emit_signal("toast_message", "TITANIUM SHIELD ABSORBED HIT! (%d LEFT)" % shield_hits, Color(0.8, 0.85, 0.95))
+		return
+	if m == "mirror":
+		for p in _police_within(30.0):
+			p.ko_t = 4.0
+		for r in _cars_within(14.0):
+			r.ko_t = 3.0
+		emit_signal("toast_message", "MIRROR REFLECTOR BOUNCED THE ATTACK BACK!", Color(0.9, 0.92, 1.0))
+		return
 	player_hp = maxf(10.0, player_hp - amount)
 	var st := GameData.get_car_state(GameData.selected_car_id)
 	st.damage = minf(100.0, float(st.damage) + amount * 0.85)
@@ -940,7 +951,7 @@ func _update_projectiles_and_explosions(delta: float) -> void:
 			if pr.target != null and is_instance_valid(pr.target):
 				var raw_t: Vector3 = pr.target.global_position + Vector3(0, 1.0, 0) - pr.pos
 				var to_t: Vector3 = raw_t.normalized() if raw_t.length_squared() > 0.001 else Vector3(0, 0, -1)
-				pr.vel = pr.vel.lerp(to_t * (player_speed + 125.0), delta * 6.0)
+				pr.vel = pr.vel.lerp(to_t * (player_speed + 125.0), delta * float(pr.get("homing", 6.0)))
 			pr.pos += pr.vel * delta
 			pr.node.position = pr.pos
 
@@ -949,9 +960,26 @@ func _update_projectiles_and_explosions(delta: float) -> void:
 			for r in rivals:
 				if is_instance_valid(r.node) and pr.pos.distance_to(r.node.global_position + Vector3(0, 1.0, 0)) < 4.5:
 					_spawn_explosion(r.node.global_position + Vector3(0, 1.2, 0), 1.4)
-					r.ko_t = 4.5
+					r.ko_t = float(pr.get("ko", 4.5))
+					if float(pr.get("aoe", 0.0)) > 0.0:
+						for r2 in rivals:
+							if r2 != r and absf(float(r2.z) - float(r.z)) < float(pr.aoe) and absf(float(r2.lane_x) - float(r.lane_x)) < float(pr.aoe):
+								r2.ko_t = 3.5
 					hit = true
 					emit_signal("toast_message", "DIRECT HIT! " + str(r.name) + " BLASTED!", Color(1.0, 0.45, 0.1))
+					if int(pr.get("bounces", 0)) > 0:
+						var nxt: Node3D = null
+						var nd := 1e9
+						for r3 in rivals:
+							if r3 != r and float(r3.ko_t) <= 0.0:
+								var dd := absf(float(r3.z) - float(r.z))
+								if dd < nd and dd < 120.0:
+									nd = dd
+									nxt = r3.node
+						if nxt != null:
+							pr.bounces = int(pr.bounces) - 1
+							pr.target = nxt
+							hit = false
 					break
 			if not hit:
 				for tc in traffic_cars:
@@ -1186,8 +1214,8 @@ func _spawn_civilian_traffic() -> void:
 		cur_z -= randf_range(95.0, 130.0)
 
 func _update_civilian_traffic(delta: float) -> void:
-	var is_ghost: bool = (not active_weapon.is_empty() and active_weapon.effect == "invisible")
-	var is_flying: bool = (not active_weapon.is_empty() and active_weapon.effect == "wings")
+	var is_ghost: bool = (not active_weapon.is_empty() and _is_ghost_now())
+	var is_flying: bool = (not active_weapon.is_empty() and _is_flying_now())
 	var style: int = int(level_cfg.get("curve_style", 0))
 	var track_len: float = float(level_cfg.track_length)
 	var lanes := [-7.4, -2.5, 2.5, 7.4]
@@ -1227,3 +1255,560 @@ func _get_minimap_traffic() -> Array:
 	for tc in traffic_cars:
 		arr.append({"z": float(tc.z), "lane": float(tc.lane_x)})
 	return arr
+
+
+# ---------------- v9.1.0 WEAPON ARSENAL STATE ----------------
+var dropped_traps: Array = []   # {node, z, lane_x, kind, life, radius, arm}
+var shield_hits: int = 0
+var cash_bonus_total: float = 0.0
+var _trap_mesh_cache: Dictionary = {}
+const MAX_TRAPS := 9
+
+func _mech() -> String:
+	if active_weapon.is_empty():
+		return ""
+	return str(active_weapon.get("mechanic", active_weapon.get("effect", "")))
+
+func _is_ghost_now() -> bool:
+	var m := _mech()
+	return m == "invisible" or m == "stasis"
+
+func _is_flying_now() -> bool:
+	var m := _mech()
+	return m == "wings" or (m == "lowg" and player_y > 1.0)
+
+func _road_pos(z: float, lane: float, y: float = 0.0) -> Vector3:
+	var rx := WorldBuilder.get_road_x(z, float(level_cfg.curve_seed), float(level_cfg.curve_amp), int(level_cfg.get("curve_style", 0)))
+	return Vector3(rx + lane, y, z)
+
+func _wname() -> String:
+	return str(active_weapon.get("name", "WEAPON")).to_upper()
+
+func _rivals_ahead(max_d: float, lane_tol: float = 99.0) -> Array:
+	var out: Array = []
+	for r in rivals:
+		var d := player_z - float(r.z)
+		if d > 0.0 and d < max_d and absf(float(r.lane_x) - player_lane_x) <= lane_tol:
+			out.append(r)
+	out.sort_custom(func(a, b): return float(a.z) > float(b.z))
+	return out
+
+func _cars_within(radius: float) -> Array:
+	var out: Array = []
+	for r in rivals:
+		if absf(float(r.z) - player_z) < radius:
+			out.append(r)
+	return out
+
+func _police_within(radius: float) -> Array:
+	var out: Array = []
+	for p in police_cars:
+		if absf(float(p.z) - player_z) < radius:
+			out.append(p)
+	return out
+
+func _push_side(car: Dictionary, force: float) -> void:
+	var dir := 1.0 if float(car.lane_x) >= player_lane_x else -1.0
+	if absf(float(car.lane_x) - player_lane_x) < 0.4:
+		dir = 1.0 if randf() > 0.5 else -1.0
+	car.lane_x = clampf(float(car.lane_x) + dir * force, -9.0, 9.0)
+
+func _spawn_shot(offset_x: float, target: Node3D, speed_bonus: float, kind: String, dmg_ko: float, aoe: float, homing: float, tint: Color) -> void:
+	if track_root == null or not is_instance_valid(track_root):
+		return
+	if projectiles.size() >= MAX_PROJECTILES + 4:
+		var oldest = projectiles.pop_front()
+		if oldest != null and is_instance_valid(oldest.node):
+			oldest.node.queue_free()
+	var start_pos := player_car.global_position + Vector3(offset_x, 1.25, -2.5)
+	var dir := Vector3(0, 0, -1)
+	if target != null and is_instance_valid(target):
+		dir = (target.global_position + Vector3(0, 1.0, 0) - start_pos).normalized()
+	var rkt := Node3D.new()
+	rkt.position = start_pos
+	var body := MeshInstance3D.new()
+	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if kind == "saw" or kind == "shell":
+		body.mesh = _shared_trail_mesh
+		body.scale = Vector3.ONE * (1.6 if kind == "saw" else 1.2)
+	else:
+		body.mesh = _shared_rkt_mesh
+		body.rotation_degrees = Vector3(90, 0, 0)
+		body.scale = Vector3.ONE * (0.6 if kind == "micro" else 1.0)
+	var bm := StandardMaterial3D.new()
+	bm.albedo_color = tint
+	bm.metallic = 0.6
+	bm.roughness = 0.3
+	body.material_override = bm if kind != "rocket" else _shared_rkt_mat
+	rkt.add_child(body)
+	track_root.add_child(rkt)
+	projectiles.append({
+		"node": rkt, "pos": start_pos, "vel": dir * (player_speed + speed_bonus), "target": target,
+		"is_bomb": false, "life": 3.2, "kind": kind, "ko": dmg_ko, "aoe": aoe, "homing": homing, "bounces": 3 if kind == "saw" else 0
+	})
+
+func _beam_hit(car: Dictionary, ko_time: float, label: String) -> void:
+	car.ko_t = maxf(float(car.get("ko_t", 0.0)), ko_time)
+	if car.has("node") and is_instance_valid(car.node):
+		_spawn_explosion(car.node.global_position + Vector3(0, 1.1, 0), 1.1)
+
+func _fire_beam(lane_tol: float, reach: float, ko_time: float, pierce: bool, arc: bool) -> int:
+	var hits := 0
+	var tint: Color = active_weapon.get("color", Color(0.4, 0.85, 1.0))
+	var beam := MeshInstance3D.new()
+	var bmsh := BoxMesh.new()
+	bmsh.size = Vector3(0.35 if not arc else 7.0, 0.35, reach)
+	beam.mesh = bmsh
+	var bmat := StandardMaterial3D.new()
+	bmat.albedo_color = tint
+	bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	beam.material_override = bmat
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	beam.position = _road_pos(player_z - reach * 0.5, player_lane_x, 1.0)
+	track_root.add_child(beam)
+	explosions.append({"node": beam, "life": 0.28, "base_scale": 1.0})
+	AudioManager.play_sfx("rocket_launch", -3.0, 1.6)
+	var targets: Array = []
+	for r in rivals:
+		var d := player_z - float(r.z)
+		if d > 0.0 and d < reach and (arc or absf(float(r.lane_x) - player_lane_x) <= lane_tol):
+			targets.append(r)
+	for p in police_cars:
+		var d := player_z - float(p.z)
+		if d > 0.0 and d < reach and (arc or absf(float(p.lane_x) - player_lane_x) <= lane_tol):
+			targets.append(p)
+	targets.sort_custom(func(a, b): return float(a.z) > float(b.z))
+	for t in targets:
+		_beam_hit(t, ko_time, "")
+		hits += 1
+		if not pierce:
+			break
+	if police_heli != null and is_instance_valid(police_heli) and player_z - police_heli.position.z < reach:
+		heli_hp -= 45.0
+		_spawn_explosion(police_heli.global_position, 1.6)
+		if heli_hp <= 0.0:
+			police_heli.queue_free()
+			police_heli = null
+	return hits
+
+func _drop_trap(kind: String, lane: float, back: float, life: float, radius: float) -> void:
+	if track_root == null or not is_instance_valid(track_root):
+		return
+	if dropped_traps.size() >= MAX_TRAPS:
+		var old = dropped_traps.pop_front()
+		if old != null and is_instance_valid(old.node):
+			old.node.queue_free()
+	var z := player_z + back
+	var n := MeshInstance3D.new()
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var col: Color = active_weapon.get("color", Color(0.8, 0.8, 0.8))
+	if not _trap_mesh_cache.has(kind):
+		var m: Mesh
+		if kind == "mine" or kind == "emp_mine" or kind == "gravity":
+			var sm := SphereMesh.new(); sm.radius = 0.55; sm.height = 0.8; m = sm
+		elif kind == "decoy" or kind == "smoke":
+			var sm2 := SphereMesh.new(); sm2.radius = 1.6; sm2.height = 2.6; m = sm2
+		else:
+			var bx := BoxMesh.new(); bx.size = Vector3(3.6 if kind != "caltrop" else 17.0, 0.18, 1.6); m = bx
+		var mt := StandardMaterial3D.new()
+		mt.albedo_color = col
+		if kind == "smoke" or kind == "decoy":
+			mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			mt.albedo_color = Color(col.r, col.g, col.b, 0.45)
+		_trap_mesh_cache[kind] = [m, mt]
+	var pair: Array = _trap_mesh_cache[kind]
+	n.mesh = pair[0]
+	n.material_override = pair[1]
+	n.position = _road_pos(z, lane, 1.3 if (kind == "smoke" or kind == "decoy") else 0.12)
+	track_root.add_child(n)
+	dropped_traps.append({"node": n, "z": z, "lane_x": lane, "kind": kind, "life": life, "radius": radius, "arm": 0.35})
+
+func _update_dropped_traps(delta: float) -> void:
+	var keep: Array = []
+	for t in dropped_traps:
+		t.life -= delta
+		t.arm -= delta
+		if t.life <= 0.0 or not is_instance_valid(t.node):
+			if is_instance_valid(t.node):
+				t.node.queue_free()
+			continue
+		if t.kind == "smoke" or t.kind == "decoy":
+			t.node.rotate_y(delta * 2.0)
+		var consumed := false
+		if t.arm <= 0.0:
+			var chasers: Array = []
+			for r in rivals:
+				chasers.append(r)
+			for p in police_cars:
+				chasers.append(p)
+			for c in chasers:
+				var dz := absf(float(c.z) - float(t.z))
+				var dl := absf(float(c.lane_x) - float(t.lane_x))
+				var wide: bool = t.kind == "caltrop" or t.kind == "gravity" or t.kind == "smoke"
+				if dz < 4.5 and (wide or dl < float(t.radius)):
+					match str(t.kind):
+						"oil":
+							c.slowed_t = 4.0
+							_push_side(c, 4.5)
+						"spikes":
+							c.ko_t = 5.0
+						"mine":
+							c.ko_t = 6.0
+							_spawn_explosion(_road_pos(float(t.z), float(t.lane_x), 0.8), 1.6)
+							consumed = true
+						"glue":
+							c.netted_t = 5.5
+						"smoke":
+							c.slowed_t = 4.5
+							_push_side(c, 3.5)
+						"caltrop":
+							c.slowed_t = 5.0
+						"emp_mine":
+							c.ko_t = 7.0 if not c.has("name") else 4.5
+							_spawn_explosion(_road_pos(float(t.z), float(t.lane_x), 0.8), 1.3)
+							consumed = true
+						"decoy":
+							if not c.has("name"):
+								c.ko_t = 6.0
+								c.lane_x = float(t.lane_x)
+							else:
+								c.slowed_t = 2.0
+						"gravity":
+							c.slowed_t = 4.0
+							c.lane_x = lerpf(float(c.lane_x), float(t.lane_x), 0.6)
+							c.z += 10.0
+		if consumed:
+			if is_instance_valid(t.node):
+				t.node.queue_free()
+			continue
+		keep.append(t)
+	dropped_traps = keep
+
+# Executes the equipped weapon's unique mechanic. Returns nothing; each mechanic is distinct.
+func _execute_weapon(m: String) -> void:
+	var col: Color = active_weapon.get("color", Color(1, 0.5, 0.2))
+	var tgt: Node3D = locked_target_node
+	match m:
+		"rocket":
+			_fire_rocket()
+		"twin":
+			AudioManager.play_sfx("rocket_launch", -2.0)
+			_spawn_shot(-1.3, tgt, 120.0, "micro", 4.5, 0.0, 7.0, col)
+			_spawn_shot(1.3, tgt, 120.0, "micro", 4.5, 0.0, 7.0, col)
+			emit_signal("toast_message", "TWIN SIDEWINDERS AWAY!", col)
+		"swarm":
+			AudioManager.play_sfx("rocket_launch", -2.0)
+			var ahead := _rivals_ahead(220.0)
+			for i in range(4):
+				var tnode: Node3D = tgt
+				if ahead.size() > 0:
+					tnode = ahead[i % ahead.size()].node
+				_spawn_shot(-1.8 + float(i) * 1.2, tnode, 100.0 + float(i) * 6.0, "micro", 3.5, 0.0, 4.0, col)
+			emit_signal("toast_message", "SWARM POD: 4 MICRO-MISSILES LAUNCHED!", col)
+		"railgun":
+			var h := _fire_beam(1.8, 260.0, 5.0, true, false)
+			emit_signal("toast_message", "PLASMA RAILGUN PIERCED %d CARS!" % h, col)
+		"laser":
+			var h2 := _fire_beam(9.0, 120.0, 3.8, true, true)
+			emit_signal("toast_message", "LASER CUTTER SWEPT %d CARS!" % h2, col)
+		"gatling":
+			AudioManager.play_sfx("rocket_launch", -4.0, 1.8)
+			for i in range(6):
+				_spawn_shot(randf_range(-0.6, 0.6), tgt, 150.0 + float(i) * 8.0, "micro", 1.6, 0.0, 9.0, col)
+			emit_signal("toast_message", "VULCAN GATLING BURST!", col)
+		"rotary":
+			AudioManager.play_sfx("rocket_launch", -3.0, 0.8)
+			for i in range(3):
+				_spawn_shot(-1.2 + float(i) * 1.2, tgt, 95.0, "shell", 4.0, 9.0, 3.0, col)
+			emit_signal("toast_message", "ROTARY CANNON: 3 HEAVY SHELLS!", col)
+		"cryo":
+			var a := _rivals_ahead(170.0)
+			if a.size() > 0:
+				a[0].ko_t = 6.0
+				a[0].slowed_t = 9.0
+				_spawn_explosion(a[0].node.global_position + Vector3(0, 1.0, 0), 1.0)
+				emit_signal("toast_message", "CRYO CANNON FROZE " + str(a[0].name) + "!", col)
+			else:
+				for p in _police_within(120.0):
+					p.ko_t = 5.0
+				emit_signal("toast_message", "CRYO CANNON FROZE THE PURSUIT!", col)
+		"frost_nova":
+			for r in _cars_within(70.0):
+				r.ko_t = 4.5
+				r.slowed_t = 7.0
+			for p in _police_within(70.0):
+				p.ko_t = 4.5
+			_spawn_explosion(player_car.global_position, 2.4)
+			emit_signal("toast_message", "FROST NOVA! ALL NEARBY CARS FROZEN!", col)
+		"emp":
+			for r in _cars_within(130.0):
+				r.slowed_t = 7.0
+			for p in _police_within(150.0):
+				p.ko_t = 5.0
+			_spawn_explosion(player_car.global_position, 2.0)
+			emit_signal("toast_message", "EMP DISRUPTOR! BOOSTERS DISABLED!", col)
+		"tesla":
+			var chained := 0
+			var cands := _cars_within(150.0)
+			cands.sort_custom(func(a, b): return absf(float(a.z) - player_z) < absf(float(b.z) - player_z))
+			for r in cands:
+				if chained >= 3:
+					break
+				r.ko_t = 4.0
+				_spawn_explosion(r.node.global_position + Vector3(0, 1.2, 0), 0.9)
+				chained += 1
+			emit_signal("toast_message", "TESLA CHAIN ZAPPED %d RIVALS!" % chained, col)
+		"harpoon":
+			var leader = null
+			for r in rivals:
+				if leader == null or float(r.z) < float(leader.z):
+					leader = r
+			if leader != null:
+				leader.z = minf(player_z - 10.0, float(leader.z) + 90.0) if float(leader.z) < player_z else float(leader.z) + 40.0
+				leader.slowed_t = 4.0
+				emit_signal("toast_message", "HARPOON YANKED LEADER " + str(leader.name) + " BACK!", col)
+		"gravity":
+			_drop_trap("gravity", player_lane_x, 22.0, 12.0, 9.0)
+			emit_signal("toast_message", "GRAVITY WELL DROPPED BEHIND!", col)
+		"sonic":
+			for r in _cars_within(60.0):
+				_push_side(r, 6.0)
+				r.slowed_t = 2.5
+			for p in _police_within(60.0):
+				_push_side(p, 6.0)
+			camera_shake = 1.0
+			_spawn_explosion(player_car.global_position, 2.2)
+			emit_signal("toast_message", "SONIC BOOM! CARS BLASTED SIDEWAYS!", col)
+		"shock_ram":
+			for r in _rivals_ahead(55.0):
+				_push_side(r, 7.0)
+				r.slowed_t = 3.0
+			player_speed = minf(player_speed * 1.15, max_base_speed * 2.0)
+			emit_signal("toast_message", "SHOCKWAVE RAM! CARS AHEAD SHOVED ASIDE!", col)
+		"thunder":
+			for r in _cars_within(40.0):
+				r.ko_t = 3.5
+			for p in _police_within(45.0):
+				p.ko_t = 3.5
+			camera_shake = 1.2
+			_spawn_explosion(player_car.global_position, 1.8)
+			emit_signal("toast_message", "THUNDER CLAP! CLOSE CARS STUNNED!", col)
+		"oil":
+			_drop_trap("oil", player_lane_x, 9.0, 16.0, 2.6)
+			emit_signal("toast_message", "OIL SLICK DROPPED!", col)
+		"spikes":
+			_drop_trap("spikes", player_lane_x, 9.0, 16.0, 2.8)
+			emit_signal("toast_message", "SPIKE STRIP DROPPED!", col)
+		"mine":
+			for lx in [-3.0, 0.0, 3.0]:
+				_drop_trap("mine", clampf(player_lane_x + lx, -8.5, 8.5), 10.0 + absf(lx), 20.0, 2.2)
+			emit_signal("toast_message", "LANDMINE CLUSTER DROPPED!", col)
+		"glue":
+			_drop_trap("glue", player_lane_x, 9.0, 16.0, 3.0)
+			emit_signal("toast_message", "GLUE TAR DROPPED!", col)
+		"smoke":
+			_drop_trap("smoke", player_lane_x, 12.0, 14.0, 9.0)
+			emit_signal("toast_message", "SMOKE SCREEN DEPLOYED!", col)
+		"caltrop":
+			_drop_trap("caltrop", 0.0, 10.0, 16.0, 10.0)
+			emit_signal("toast_message", "CALTROPS SCATTERED ACROSS ALL LANES!", col)
+		"emp_mine":
+			_drop_trap("emp_mine", player_lane_x, 10.0, 20.0, 3.2)
+			emit_signal("toast_message", "EMP MINE ARMED BEHIND!", col)
+		"decoy":
+			_drop_trap("decoy", -player_lane_x, 14.0, 14.0, 6.0)
+			emit_signal("toast_message", "HOLO DECOY DEPLOYED! POLICE LURED AWAY!", col)
+		"blink":
+			player_z -= 140.0
+			_spawn_explosion(player_car.global_position, 1.2)
+			AudioManager.play_sfx("jet_ignition", -2.0)
+			emit_signal("toast_message", "PHASE BLINK! +140m TELEPORT DASH!", col)
+		"lowg":
+			player_y = 3.2
+			emit_signal("toast_message", "LOW-G HOP!", col)
+		"nitro":
+			boost_timer = maxf(boost_timer, 6.0)
+			nitro_fuel = 100.0
+			player_speed = maxf(player_speed, max_base_speed * 1.6)
+			AudioManager.play_sfx("jet_ignition", -2.0)
+			emit_signal("toast_message", "NITRO SURGE! +100% BOOST!", col)
+		"slipstream":
+			var a := _rivals_ahead(200.0)
+			boost_timer = maxf(boost_timer, 4.0)
+			if a.size() > 0:
+				a[0].slowed_t = 4.0
+				player_z = lerpf(player_z, float(a[0].z), 0.45)
+				emit_signal("toast_message", "SLIPSTREAM! SPEED STOLEN FROM " + str(a[0].name) + "!", col)
+			else:
+				emit_signal("toast_message", "SLIPSTREAM SURGE!", col)
+		"time_freeze":
+			for r in _cars_within(180.0):
+				r.ko_t = 3.0
+			for p in _police_within(180.0):
+				p.ko_t = 3.0
+			emit_signal("toast_message", "TIME FREEZE! NEARBY CARS HALTED!", col)
+		"vortex":
+			for r in _cars_within(110.0):
+				r.lane_x = clampf(-float(r.lane_x) + randf_range(-2.0, 2.0), -9.0, 9.0)
+				r.slowed_t = 4.0
+			emit_signal("toast_message", "VORTEX PULL! RIVALS SPUN OFF-LINE!", col)
+		"shield":
+			shield_hits = 3
+			emit_signal("toast_message", "TITANIUM SHIELD: 3 HITS ABSORBED!", col)
+		"mirror":
+			emit_signal("toast_message", "MIRROR REFLECTOR ACTIVE!", col)
+		"repair":
+			player_hp = minf(100.0, player_hp + 35.0)
+			AudioManager.play_sfx("garage_wrench", -3.0)
+			emit_signal("toast_message", "NANO AUTO-REPAIR +35% HP!", col)
+		"cash":
+			GameData.money += 500.0
+			cash_bonus_total += 500.0
+			emit_signal("toast_message", "CASH MAGNET! +$500 BONUS!", col)
+		"ram":
+			emit_signal("toast_message", "GHOST RAM ARMOR ACTIVE!", col)
+		"flame":
+			var burned := 0
+			for r in _rivals_ahead(32.0, 4.5):
+				r.ko_t = 3.5
+				r.slowed_t = 6.0
+				burned += 1
+			_spawn_explosion(_road_pos(player_z - 16.0, player_lane_x, 0.8), 1.5)
+			emit_signal("toast_message", "FLAME JET BURNED %d RIVALS!" % burned, col)
+		"acid":
+			var a := _rivals_ahead(150.0)
+			if a.size() > 0:
+				a[0]["acid_t"] = 10.0
+				_spawn_explosion(a[0].node.global_position + Vector3(0, 1.0, 0), 1.0)
+				emit_signal("toast_message", "ACID MORTAR CORRODING " + str(a[0].name) + "!", col)
+			else:
+				emit_signal("toast_message", "ACID MORTAR FIRED!", col)
+		"cluster":
+			var lanes := [-5.0, 0.0, 5.0]
+			var idx := 0
+			for lx in lanes:
+				var bz: float = player_z - 45.0 - float(idx) * 12.0
+				_spawn_explosion(_road_pos(bz, lx, 0.8), 1.7)
+				for r in rivals:
+					if absf(float(r.z) - bz) < 14.0 and absf(float(r.lane_x) - lx) < 3.2:
+						r.ko_t = 4.5
+				for p in police_cars:
+					if absf(float(p.z) - bz) < 14.0:
+						p.ko_t = 4.5
+				idx += 1
+			emit_signal("toast_message", "CLUSTER BOMB: 3 BLASTS!", col)
+		"saw":
+			var a := _rivals_ahead(200.0)
+			_spawn_shot(0.0, a[0].node if a.size() > 0 else tgt, 110.0, "saw", 3.5, 0.0, 8.0, col)
+			emit_signal("toast_message", "SAWBLADE DISC LAUNCHED!", col)
+		"shotgun":
+			var hits := 0
+			for r in _rivals_ahead(60.0, 8.5):
+				r.ko_t = 3.0
+				_push_side(r, 2.5)
+				hits += 1
+			for p in police_cars:
+				var d := player_z - float(p.z)
+				if d > -50.0 and d < 60.0:
+					p.ko_t = 3.0
+			_spawn_explosion(_road_pos(player_z - 25.0, player_lane_x, 0.8), 2.0)
+			emit_signal("toast_message", "SCATTER SHOTGUN HIT %d CARS!" % hits, col)
+		"flash":
+			for r in _cars_within(120.0):
+				r.slowed_t = 5.0
+				r.lane_x = clampf(float(r.lane_x) + randf_range(-5.0, 5.0), -9.0, 9.0)
+			for p in _police_within(120.0):
+				p.ko_t = 2.5
+			emit_signal("toast_message", "FLASHBANG! AI BLINDED & SWERVING!", col)
+		"rear_flame":
+			var burned := 0
+			for r in rivals:
+				var d := float(r.z) - player_z
+				if d > 0.0 and d < 40.0:
+					r.ko_t = 3.5
+					burned += 1
+			for p in police_cars:
+				var d := float(p.z) - player_z
+				if d > -5.0 and d < 45.0:
+					p.ko_t = 5.0
+					burned += 1
+			_spawn_explosion(_road_pos(player_z + 14.0, player_lane_x, 0.8), 1.6)
+			emit_signal("toast_message", "REAR FLAMER BURNED %d CHASERS!" % burned, col)
+		"repulsor":
+			for r in _cars_within(50.0):
+				_push_side(r, 8.0)
+				r.z += (6.0 if float(r.z) > player_z else -6.0)
+			for p in _police_within(50.0):
+				_push_side(p, 8.0)
+				p.z += 14.0
+			emit_signal("toast_message", "MAGNET REPULSOR! CARS PUSHED AWAY!", col)
+		"siphon":
+			var n := 0
+			for r in _cars_within(120.0):
+				r.slowed_t = 3.0
+				n += 1
+			nitro_fuel = minf(100.0, nitro_fuel + 25.0 + float(n) * 10.0)
+			emit_signal("toast_message", "NITRO SIPHON! NITRO REFILLED!", col)
+		"overdrive":
+			boost_timer = maxf(boost_timer, 10.0)
+			nitro_fuel = maxf(nitro_fuel, 60.0)
+			AudioManager.play_sfx("jet_ignition", -2.0)
+			emit_signal("toast_message", "OVERDRIVE CORE ENGAGED!", col)
+		"seismic":
+			for r in _rivals_ahead(80.0):
+				r.ko_t = 3.0
+				r.z -= 12.0
+			camera_shake = 1.3
+			_spawn_explosion(_road_pos(player_z - 30.0, player_lane_x, 0.5), 2.3)
+			emit_signal("toast_message", "SEISMIC SLAM! CARS AHEAD LAUNCHED!", col)
+		"photon":
+			var far = null
+			for r in rivals:
+				var d := player_z - float(r.z)
+				if d > 0.0 and d < 420.0 and (far == null or float(r.z) < float(far.z)):
+					far = r
+			if far != null:
+				far.ko_t = 6.0
+				_spawn_explosion(far.node.global_position + Vector3(0, 1.0, 0), 1.3)
+				emit_signal("toast_message", "PHOTON LANCE SNIPED " + str(far.name) + "!", col)
+			elif police_heli != null and is_instance_valid(police_heli):
+				heli_hp -= 70.0
+				emit_signal("toast_message", "PHOTON LANCE HIT THE HELICOPTER!", col)
+			else:
+				emit_signal("toast_message", "PHOTON LANCE FIRED!", col)
+		"stasis":
+			emit_signal("toast_message", "STASIS BUBBLE ACTIVE!", col)
+		"nova":
+			for r in _cars_within(90.0):
+				r.ko_t = 5.5
+				_push_side(r, 4.0)
+			for p in _police_within(110.0):
+				p.ko_t = 6.5
+			if police_heli != null and is_instance_valid(police_heli):
+				heli_hp -= 60.0
+				if heli_hp <= 0.0:
+					police_heli.queue_free()
+					police_heli = null
+			camera_shake = 1.4
+			_spawn_explosion(player_car.global_position, 3.2)
+			emit_signal("toast_message", "BLACKSWAN NOVA! EVERY CAR AROUND KNOCKED OUT!", col)
+		"jump_second":
+			_do_hyper_jump_to_second()
+		"slow_mo":
+			_do_speed_drain()
+		"net_trap":
+			_do_net_trap()
+		"wings":
+			player_y = maxf(player_y, 4.2)
+			_fire_rocket()
+			emit_signal("toast_message", "SKY WINGS AERIAL STRIKE!", col)
+		"invisible":
+			_do_speed_drain()
+			_fire_rocket()
+			emit_signal("toast_message", "PHANTOM PULSE FIRED!", col)
+		"auto_align":
+			boost_timer = maxf(boost_timer, 3.5)
+			_fire_rocket()
+			emit_signal("toast_message", "AUTO-ALIGN GUIDED STRIKE!", col)
+		_:
+			_fire_rocket()

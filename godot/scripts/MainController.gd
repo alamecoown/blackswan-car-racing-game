@@ -34,6 +34,7 @@ var stat_bars: Dictionary = {}
 var stat_vals: Dictionary = {}
 var upgrade_btns: Dictionary = {}
 var repair_btn: Button = null
+var buy_car_btn: Button = null
 var level_lbl: Label = null
 var level_info_lbl: Label = null
 var start_race_btn: Button = null
@@ -170,7 +171,8 @@ func _rebuild_garage_car() -> void:
 	var car_id := GameData.selected_car_id
 	var st := GameData.get_car_state(car_id)
 	var paint: Dictionary = GameData.PAINT_PALETTE[int(st.color_idx) % GameData.PAINT_PALETTE.size()]
-	garage_car = CarBuilder.build_supercar(paint.primary, paint.accent, false, 1.0, int(st.body_kit))
+	var cmeta := GameData.get_car_meta(car_id)
+	garage_car = CarBuilder.build_supercar(paint.primary, paint.accent, false, 1.0, int(st.body_kit), true, str(cmeta.get("model", "sport")), int(cmeta.get("spoiler", 0)))
 	garage_car.position = Vector3(0, 0.14, 0)
 	garage_root.add_child(garage_car)
 	var jf = garage_car.get_node_or_null("Visual/JetFlames")
@@ -200,7 +202,7 @@ func _start_selected_race() -> void:
 	var car_id := GameData.selected_car_id
 	var st := GameData.get_car_state(car_id)
 	if not bool(st.owned):
-		_show_toast("UNLOCK THIS CAR FIRST!", Color(1.0, 0.3, 0.2))
+		_show_toast("Unlock this car first or select an owned car!", Color(1.0, 0.3, 0.2))
 		return
 	AudioManager.play_sfx("ui_click")
 	if garage_root != null and is_instance_valid(garage_root):
@@ -292,7 +294,7 @@ func _on_hud_updated(s: Dictionary) -> void:
 			fire_btn_ref.modulate = Color(1, 1, 1, 0.85)
 	else:
 		var wt: float = float(s.weapon_timer)
-		hud_weapon.text = "ACTIVE: %s  (%.1fs)" % [str(w.name).to_upper(), wt]
+		hud_weapon.text = "ACTIVE: %s — %s  (%.1fs)" % [str(w.name).to_upper(), str(w.get("specialty", "")), wt]
 		if hud_weapon_bar:
 			hud_weapon_bar.visible = true
 			hud_weapon_bar.value = (wt / 20.0) * 100.0
@@ -309,6 +311,13 @@ func _on_race_finished(pos: int, reward: float, time_sec: float) -> void:
 	finish_panel.visible = true
 	var title := "1ST PLACE CHAMPION! (WINNER PHOTO)" if pos == 1 else ("FINISHED #%d" % pos)
 	var extra := ""
+	var bd: Dictionary = GameData.last_prize_breakdown
+	var prize_line := "Reward Earned: %s" % GameData.format_money(reward)
+	if pos == 1 and not bd.is_empty():
+		if float(bd.get("police_bonus", 0.0)) > 0.0:
+			prize_line = "Race Win: %s | Police Escape Bonus: +%s | Total: %s" % [GameData.format_money(float(bd.base)), GameData.format_money(float(bd.police_bonus)), GameData.format_money(float(bd.total))]
+		else:
+			prize_line = "Race Win: %s | Total: %s" % [GameData.format_money(float(bd.base)), GameData.format_money(float(bd.total))]
 	if pos == 1 and GameData.current_level == 100:
 		extra = "
 
@@ -316,9 +325,9 @@ ALL 100 LEVELS & 10 STARS COMPLETED!
 Champion Reward Email Sent to: %s" % (GameData.email if GameData.email != "" else "your Gmail")
 	finish_text.text = "%s
 Level %d  •  Time: %.1fs
-Reward Earned: %s
+%s
 Rank: %s (%d/10 Stars)%s" % [
-		title, GameData.current_level, time_sec, GameData.format_money(reward), GameData.get_rank_name(), GameData.stars, extra
+		title, GameData.current_level, time_sec, prize_line, GameData.get_rank_name(), GameData.stars, extra
 	]
 
 func _show_toast(msg: String, color: Color) -> void:
@@ -567,6 +576,12 @@ func _build_garage_menu_ui() -> void:
 	next_c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	next_c.button_down.connect(func(): _cycle_car(1))
 	car_nav.add_child(next_c)
+
+	buy_car_btn = _make_btn("UNLOCK / BUY CAR", Color(0.16, 0.20, 0.30), 15)
+	buy_car_btn.custom_minimum_size = Vector2(0, 46)
+	buy_car_btn.visible = false
+	buy_car_btn.button_down.connect(_buy_selected_car)
+	lvb.add_child(buy_car_btn)
 
 	# 4 Live Stat Bars (Torque, Top Speed, Average Speed, Booster — NEVER all 100%)
 	for s_info in [["torque", "TORQUE"], ["top_speed", "TOP SPEED"], ["avg_speed", "AVG SPEED"], ["booster", "BOOSTER"]]:
@@ -1032,8 +1047,25 @@ func _refresh_garage_ui() -> void:
 	var st := GameData.get_car_state(GameData.selected_car_id)
 	var stats := GameData.get_car_stats(GameData.selected_car_id)
 
-	var own_tag := "[OWNED]" if bool(st.owned) else ("[LOCKED - %s]" % GameData.format_money(float(meta.price)))
-	car_name_lbl.text = "%s %s" % [str(meta.name), own_tag]
+	var owned := bool(st.owned)
+	var car_no := GameData.CAR_CATALOG.find(meta) + 1
+	var own_tag := "[OWNED]" if owned else ("[LOCKED — %s]" % GameData.format_money(float(meta.price)))
+	car_name_lbl.text = "CAR %d/%d  %s\n%s" % [car_no, GameData.CAR_CATALOG.size(), str(meta.name), own_tag]
+	car_name_lbl.add_theme_color_override("font_color", Color(1.0, 0.92, 0.75) if owned else Color(1.0, 0.42, 0.32))
+	if buy_car_btn != null:
+		buy_car_btn.visible = not owned
+		if not owned:
+			var price := float(meta.price)
+			if GameData.money >= price:
+				buy_car_btn.text = "UNLOCK / BUY CAR (%s)" % GameData.format_money(price)
+				buy_car_btn.modulate = Color(1, 1, 1)
+				buy_car_btn.add_theme_stylebox_override("normal", _make_panel_style(Color(0.10, 0.62, 0.26), Color(0.45, 1.0, 0.55), 10))
+				buy_car_btn.add_theme_stylebox_override("hover", _make_panel_style(Color(0.14, 0.72, 0.32), Color(0.45, 1.0, 0.55), 10))
+			else:
+				buy_car_btn.text = "BUY CAR (%s) — NEED %s MORE" % [GameData.format_money(price), GameData.format_money(price - GameData.money)]
+				buy_car_btn.modulate = Color(1, 1, 1)
+				buy_car_btn.add_theme_stylebox_override("normal", _make_panel_style(Color(0.55, 0.20, 0.12), Color(1.0, 0.55, 0.35), 10))
+				buy_car_btn.add_theme_stylebox_override("hover", _make_panel_style(Color(0.62, 0.24, 0.14), Color(1.0, 0.55, 0.35), 10))
 	car_desc_lbl.text = str(meta.desc)
 
 	for k in ["torque", "top_speed", "avg_speed", "booster"]:
@@ -1044,6 +1076,10 @@ func _refresh_garage_ui() -> void:
 		var lvl: int = int(st.upgrades.get(k, 0))
 		var cost := GameData.get_upgrade_cost(GameData.selected_car_id, k)
 		upgrade_btns[k].text = "%s LVL %d/10  (%s)" % [k.to_upper(), lvl, GameData.format_money(cost)]
+		upgrade_btns[k].disabled = not owned
+		if not owned:
+			upgrade_btns[k].text = "%s — LOCKED CAR" % k.to_upper()
+	repair_btn.disabled = not owned
 
 	var dmg := int(round(float(st.damage)))
 	var rcost := GameData.get_repair_cost(GameData.selected_car_id)
@@ -1056,7 +1092,7 @@ func _refresh_garage_ui() -> void:
 		extras += "  | POLICE: " + str(lcfg.police_meta.name)
 	if bool(lcfg.has_heli):
 		extras += "  | AIR: POLICE HELI"
-	level_lbl.text = "LEVEL %d / 100 — %s (Win: %s)" % [GameData.current_level, str(lcfg.biome.name), GameData.format_money(float(lcfg.reward))]
+	level_lbl.text = "LEVEL %d / 100 — %s (%s)" % [GameData.current_level, str(lcfg.biome.name), GameData.get_prize_label(GameData.current_level)]
 	var is_open := GameData.is_level_unlocked(GameData.current_level)
 	if not is_open:
 		level_info_lbl.text = "LOCKED — Win Level %d to Unlock Level %d!%s" % [GameData.unlocked_level, GameData.current_level, extras]
@@ -1068,8 +1104,8 @@ func _refresh_garage_ui() -> void:
 		level_info_lbl.text = "UNLOCKED (1-%d Open) | Weapons Ready | Traffic Active%s" % [GameData.unlocked_level, extras]
 		level_info_lbl.add_theme_color_override("font_color", Color(0.65, 0.95, 0.72))
 		if start_race_btn != null:
-			start_race_btn.text = "START RACE >>"
-			start_race_btn.modulate = Color(1.0, 1.0, 1.0, 1.0)
+			start_race_btn.text = "START RACE >>" if owned else "CAR LOCKED — BUY FIRST"
+			start_race_btn.modulate = Color(1.0, 1.0, 1.0, 1.0) if owned else Color(0.55, 0.55, 0.6, 0.95)
 
 func _cycle_car(dir: int) -> void:
 	AudioManager.play_sfx("ui_click")
@@ -1081,15 +1117,27 @@ func _cycle_car(dir: int) -> void:
 	idx = (idx + dir + GameData.CAR_CATALOG.size()) % GameData.CAR_CATALOG.size()
 	var next_car: Dictionary = GameData.CAR_CATALOG[idx]
 	GameData.selected_car_id = next_car.id
-	var st := GameData.get_car_state(next_car.id)
-	if not bool(st.owned) and GameData.money >= float(next_car.price):
-		GameData.money -= float(next_car.price)
-		st.owned = true
-		GameData.save_game()
+	# v9.1.0: browsing NEVER auto-buys. Locked cars are bought only via the BUY CAR button.
+	GameData.save_game()
 	_rebuild_garage_car()
 	_refresh_garage_ui()
 
+func _buy_selected_car() -> void:
+	var meta := GameData.get_car_meta(GameData.selected_car_id)
+	if GameData.is_car_owned(GameData.selected_car_id):
+		return
+	if GameData.buy_car(GameData.selected_car_id):
+		AudioManager.play_sfx("garage_wrench", -2.0)
+		_show_toast("%s UNLOCKED!" % str(meta.name).to_upper(), Color(0.3, 1.0, 0.5))
+	else:
+		AudioManager.play_sfx("ui_click", -2.0, 0.65)
+		_show_toast("NEED %s MORE TO UNLOCK %s!" % [GameData.format_money(float(meta.price) - GameData.money), str(meta.name).to_upper()], Color(1.0, 0.45, 0.25))
+	_refresh_garage_ui()
+
 func _cycle_paint() -> void:
+	if not GameData.is_car_owned(GameData.selected_car_id):
+		_show_toast("Unlock this car first or select an owned car!", Color(1.0, 0.3, 0.2))
+		return
 	var st := GameData.get_car_state(GameData.selected_car_id)
 	st.color_idx = (int(st.color_idx) + 1) % GameData.PAINT_PALETTE.size()
 	AudioManager.play_sfx("paint_spray", -3.0)
@@ -1098,6 +1146,8 @@ func _cycle_paint() -> void:
 	_rebuild_garage_car()
 
 func _cycle_body_kit() -> void:
+	if not GameData.is_car_owned(GameData.selected_car_id):
+		return
 	var st := GameData.get_car_state(GameData.selected_car_id)
 	st.body_kit = (int(st.body_kit) + 1) % 3
 	AudioManager.play_sfx("garage_wrench", -3.0)
@@ -1106,6 +1156,9 @@ func _cycle_body_kit() -> void:
 	_rebuild_garage_car()
 
 func _buy_upgrade(stat_key: String) -> void:
+	if not GameData.is_car_owned(GameData.selected_car_id):
+		_show_toast("Unlock this car first or select an owned car!", Color(1.0, 0.3, 0.2))
+		return
 	var st := GameData.get_car_state(GameData.selected_car_id)
 	var cur: int = int(st.upgrades.get(stat_key, 0))
 	if cur >= 10:
@@ -1297,6 +1350,9 @@ func _open_settings_modal() -> void:
 # AUTOMATED VISUAL VERIFICATION SCREENSHOT CAPTURE (--screenshot-mode)
 # ==============================================================================
 func _run_screenshot_capture() -> void:
+	if "--v91-shots" in OS.get_cmdline_user_args():
+		await _run_v91_shots()
+		return
 	# Shot 0: v9.0 Garage Showroom (clean UI + real 3D supercar + GFX: HIGH)
 	splash_panel.visible = false
 	_enter_garage()
@@ -1582,5 +1638,165 @@ func _run_automated_weapon_test() -> void:
 	var _buf_now := Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED) / 1048576.0
 	print("TEST_PASS: v9.0.0 ULTRA-Bypass & Infinix Hot 10i VRAM Budget -> shadow=false, glow=false, adj=false, msaa=0, scale=1.0, VRAM=%.1fMB (TEX=%.1fMB, BUF=%.1fMB)" % [_vram_now, _tex_now, _buf_now])
 	print("TEST_PASS: 5-Consecutive-Race Stress Test (L1->L2->L10->WIN->L11_Police->L81_Heli) -> RAM_MB=%s | VRAM_MB=%s | OBJS=%s | orphans=%d | lights=0!" % [str(_ram_seq), str(_vram_seq), str(_obj_seq), _orph5])
-	print("ALL_V900_AUTOMATED_TESTS_PASSED!")
+	# ================= v9.1.0 FEATURE VERIFICATION =================
+	# A) 55 distinct weapons, each with name, specialty and its own mechanic handler
+	assert(GameData.weapons.size() >= 55, "FAIL: weapons catalog < 55")
+	var _ids := {}
+	var _mechs := {}
+	var _names := {}
+	for w in GameData.weapons:
+		assert(str(w.name).strip_edges() != "" and str(w.get("specialty", "")).strip_edges() != "", "FAIL: weapon missing name/specialty")
+		assert(not _ids.has(w.id) and not _names.has(w.name), "FAIL: duplicate weapon id/name " + str(w.id))
+		_ids[w.id] = true
+		_names[w.name] = true
+		_mechs[str(w.mechanic)] = true
+	for orig in ["rocket_launcher", "invisibility", "wings", "jump", "auto_align", "speed_drain", "net_trap"]:
+		assert(_ids.has(orig), "FAIL: missing original weapon " + orig)
+	assert(_mechs.size() >= 25, "FAIL: fewer than 25 distinct mechanics")
+	print("TEST_PASS: v9.1.0 Weapon Arsenal -> %d weapons, %d unique names, %d distinct mechanics, 7 originals present!" % [GameData.weapons.size(), _names.size(), _mechs.size()])
+
+	# B) Every race spawns >= 10 different weapon IDs, no back-to-back duplicates
+	GameData.unlocked_level = 100
+	var _uniq_report := []
+	for tl in [1, 2, 10, 11, 50, 81]:
+		GameData.current_level = tl
+		_start_selected_race()
+		var seen := {}
+		var prev_id := ""
+		for pk in race_ctrl.pickups:
+			var wid := str(pk.weapon.id)
+			assert(wid != prev_id, "FAIL: back-to-back duplicate crate on level %d" % tl)
+			prev_id = wid
+			seen[wid] = true
+		assert(seen.size() >= 10, "FAIL: Level %d spawned only %d unique weapons!" % [tl, seen.size()])
+		_uniq_report.append("L%d=%d/%d" % [tl, seen.size(), race_ctrl.pickups.size()])
+	var _all_min := 99
+	for tl in range(1, 101):
+		var pool := GameData.get_race_weapon_pool(tl)
+		var ps := {}
+		for w in pool:
+			ps[w.id] = true
+		_all_min = mini(_all_min, ps.size())
+	assert(_all_min >= 12, "FAIL: some level pool < 12")
+	print("TEST_PASS: v9.1.0 Per-Race Weapon Variety (unique IDs/crates) -> %s | min pool across L1-100 = %d" % [str(_uniq_report), _all_min])
+
+	# C) Every weapon mechanic executes without error
+	GameData.current_level = 11
+	_start_selected_race()
+	race_ctrl.skip_countdown_now()
+	var _exec := 0
+	for w in GameData.weapons:
+		race_ctrl._clear_active_weapon()
+		race_ctrl.active_weapon = w
+		race_ctrl.weapon_timer = 20.0
+		race_ctrl._execute_weapon(str(w.mechanic))
+		for stp in range(4):
+			race_ctrl._process(0.1)
+		_exec += 1
+	print("TEST_PASS: v9.1.0 All %d weapon mechanics executed in live Level 11 race (police active) with no errors!" % _exec)
+
+	# D) Prize money exact formula
+	assert(GameData.get_level_reward(1) == 2000.0, "FAIL: L1 prize")
+	assert(GameData.get_level_reward(2) == 10000.0 and GameData.get_level_reward(10) == 10000.0, "FAIL: L2/L10 prize")
+	assert(GameData.get_total_win_prize(11) == 15000.0 and GameData.get_total_win_prize(100) == 15000.0, "FAIL: police prize")
+	assert(GameData.get_police_bonus(10) == 0.0 and GameData.get_police_bonus(1) == 0.0, "FAIL: bonus on non-police")
+	for tl in range(2, 101):
+		assert(GameData.get_level_reward(tl) == 10000.0, "FAIL: prize doubling at level %d" % tl)
+	var _m0 := GameData.money
+	var _rw := GameData.complete_level(11, 1)
+	assert(_rw == 15000.0 and GameData.money - _m0 == 15000.0, "FAIL: L11 payout")
+	_rw = GameData.complete_level(1, 1)
+	assert(_rw == 2000.0, "FAIL: L1 payout")
+	print("TEST_PASS: v9.1.0 Prize Formula -> L1=$2,000 | L2=$10,000 | L10=$10,000 | L11=$10,000+$5,000=$15,000 | L100=$15,000 | upgrade base=%s" % GameData.format_money(GameData.get_upgrade_cost("diablo_v12", "speed")))
+
+	# E) 20 supercars, strict locking, buying
+	assert(GameData.CAR_CATALOG.size() == 20, "FAIL: catalog != 20")
+	GameData._init_default_cars()
+	var _locked := 0
+	for i in range(GameData.CAR_CATALOG.size()):
+		var cid: String = GameData.CAR_CATALOG[i].id
+		if i == 0:
+			assert(GameData.is_car_owned(cid), "FAIL: car 1 not owned")
+		else:
+			assert(not GameData.is_car_owned(cid), "FAIL: car %d unlocked by default" % (i + 1))
+			_locked += 1
+		for up in range(0, 11):
+			var stu := GameData.get_car_state(cid)
+			stu.upgrades = {"speed": up, "engine": up, "body": up, "transmission": up}
+			var stt := GameData.get_car_stats(cid)
+			assert(not (int(stt.torque) >= 100 and int(stt.top_speed) >= 100 and int(stt.avg_speed) >= 100 and int(stt.booster) >= 100), "FAIL: all 4 stats 100 on " + cid)
+		GameData.get_car_state(cid).upgrades = {"speed": 0, "engine": 0, "body": 0, "transmission": 0}
+	var _c2: Dictionary = GameData.CAR_CATALOG[1]
+	GameData.selected_car_id = str(_c2.id)
+	_enter_garage()
+	_cycle_car(1)
+	_cycle_car(-1)
+	assert(not GameData.is_car_owned(str(_c2.id)), "FAIL: browsing auto-bought a locked car!")
+	GameData.money = float(_c2.price) + 1000.0
+	var _mb := GameData.money
+	assert(GameData.buy_car(str(_c2.id)), "FAIL: buy failed")
+	assert(GameData.is_car_owned(str(_c2.id)) and absf(_mb - GameData.money - float(_c2.price)) < 0.5, "FAIL: buy did not deduct/unlock")
+	var _c20: Dictionary = GameData.CAR_CATALOG[19]
+	GameData.money = 100.0
+	assert(not GameData.buy_car(str(_c20.id)) and not GameData.is_car_owned(str(_c20.id)), "FAIL: bought without cash")
+	GameData._init_default_cars()
+	GameData.selected_car_id = "diablo_v12"
+	print("TEST_PASS: v9.1.0 Garage -> 20 supercars, Car #1 owned, %d locked by default, browse never auto-buys, BUY deducts cash & unlocks, no car has all 4 stats at 100%%!" % _locked)
+
+	print("ALL_V910_AUTOMATED_TESTS_PASSED!")
+	get_tree().quit(0)
+
+func _run_v91_shots() -> void:
+	splash_panel.visible = false
+	GameData._init_default_cars()
+	GameData.money = 20000.0
+	GameData.selected_car_id = "solaris_huracan"
+	GameData.current_level = 11
+	GameData.unlocked_level = 11
+	_enter_garage()
+	for i in range(10):
+		await get_tree().process_frame
+	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v9.1-garage-20cars.png")
+	print("SAVED_SHOT: v9.1 garage")
+
+	GameData.selected_car_id = "diablo_v12"
+	GameData.current_level = 5
+	_start_selected_race()
+	race_ctrl.skip_countdown_now()
+	var chosen = null
+	for pk in race_ctrl.pickups:
+		if str(pk.weapon.id) == "cryo_cannon" or (chosen == null and int(pk.weapon.unlock) > 7):
+			chosen = pk
+			if str(pk.weapon.id) == "cryo_cannon":
+				break
+	if chosen != null:
+		race_ctrl._equip_weapon(chosen.weapon)
+		var nearest = chosen
+		for pk in race_ctrl.pickups:
+			if float(pk.z) < -300.0 and (float(nearest.z) > -300.0 or float(pk.z) > float(nearest.z)):
+				nearest = pk
+		chosen = nearest
+		race_ctrl.player_z = float(chosen.z) + 26.0
+		race_ctrl.prev_player_z = race_ctrl.player_z
+		race_ctrl.player_lane_x = float(chosen.lane_x)
+	race_ctrl.player_speed = 0.0
+	for pk in race_ctrl.pickups:
+		if pk == chosen:
+			pk.collected = false
+			pk.node.visible = true
+	for i in range(race_ctrl.rivals.size()):
+		race_ctrl.rivals[i].z = race_ctrl.player_z - 60.0 - float(i) * 14.0
+	for i in range(10):
+		race_ctrl.player_speed = 0.0
+		await get_tree().process_frame
+	if chosen != null:
+		_show_toast("%s — %s" % [str(chosen.weapon.name).to_upper(), str(chosen.weapon.specialty)], chosen.weapon.color)
+		race_ctrl.active_weapon = chosen.weapon
+		race_ctrl.weapon_timer = 18.0
+		race_ctrl._update_player_transform(0.016)
+	for i in range(3):
+		race_ctrl.player_speed = 0.0
+		await get_tree().process_frame
+	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v9.1-weapons-race.png")
+	print("SAVED_SHOT: v9.1 weapons")
 	get_tree().quit(0)
