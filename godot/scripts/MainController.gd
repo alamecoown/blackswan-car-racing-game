@@ -403,7 +403,7 @@ func _build_splash_ui() -> void:
 	card.add_child(vb)
 
 	var sponsor := Label.new()
-	sponsor.text = "The game sponsored and developed by Blackswan Team\nwww.blackswanofficial.xyz  •  Native Godot 4 3D Engine (v8.8 ULTIMATE)"
+	sponsor.text = "The game sponsored and developed by Blackswan Team\nwww.blackswanofficial.xyz  •  Native Godot 4 3D Engine (v8.9 ULTIMATE)"
 	sponsor.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sponsor.add_theme_font_size_override("font_size", 16)
 	sponsor.add_theme_color_override("font_color", Color(0.92, 0.96, 1.0))
@@ -656,11 +656,8 @@ func _build_race_hud_ui() -> void:
 	speed_lines_rect = ColorRect.new()
 	speed_lines_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
 	speed_lines_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if ResourceLoader.exists("res://assets/shaders/speed_lines.gdshader"):
-		var slm := ShaderMaterial.new()
-		slm.shader = load("res://assets/shaders/speed_lines.gdshader")
-		slm.set_shader_parameter("intensity", 0.0)
-		speed_lines_rect.material = slm
+	speed_lines_rect.color = Color(0, 0, 0, 0)
+	speed_lines_rect.visible = false # Zero custom full-screen shaders during race (Android GLES3 crash prevention!)
 	hud_root.add_child(speed_lines_rect)
 
 	# Top HUD bar
@@ -1293,7 +1290,7 @@ func _run_screenshot_capture() -> void:
 		race_ctrl.rivals[i].z = -730.0 - float(i) * 26.0
 	for i in range(8):
 		await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.8-suhaila-race.png")
+	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.9-suhaila-race.png")
 	print("SAVED_SHOT: traffic-closeup")
 
 	# Shot 2: Level 2 Sunset Canyon Highway with Real 3D Traffic Cars + Mounted Roof Rocket Turret + Scrolling GPS Radar!
@@ -1319,14 +1316,17 @@ func _run_screenshot_capture() -> void:
 	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.6-suhaila-canyon-traffic.png")
 	print("SAVED_SHOT: canyon-traffic")
 
-	# Shot 3: Lightweight Zero-Crash Garage Showroom with Real 3D GLB Diablo V12!
-	_enter_garage()
+	# Shot 3: CURVED Section of Level 1 Coastal Overpass proving buildings sit strictly outside highway barriers!
 	GameData.current_level = 1
-	_refresh_garage_ui()
-	garage_orbit_angle = 0.42
+	_start_selected_race()
+	race_ctrl.skip_countdown_now()
+	race_ctrl.player_z = -1820.0
+	race_ctrl.prev_player_z = -1820.0
+	race_ctrl.player_lane_x = 0.0
+	race_ctrl.player_speed = 46.0
 	for i in range(8):
 		await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.8-suhaila-garage.png")
+	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v8.9-suhaila-curve.png")
 	print("SAVED_SHOT: grid-start")
 
 	get_tree().quit(0)
@@ -1464,5 +1464,33 @@ func _run_automated_weapon_test() -> void:
 	assert(_prims < 300000, "FAIL: Frame primitives too high for 3-year-old Android GPU: %d" % _prims)
 	assert(_draws < 290, "FAIL: Draw calls too high for mobile: %d" % _draws)
 	print("TEST_PASS: Hard Mobile GPU Budget Verified (prims=%d < 300K, draws=%d < 250) + Continuous Engine Loop & One-Shot Engine Start Verified!" % [_prims, _draws])
-	print("ALL_V88_AUTOMATED_TESTS_PASSED!")
+	# 10) MATHEMATICAL CURVED-TRACK BUILDING CLEARANCE VERIFIER (Levels 1-5, every skyscraper vs every 5m along 9,500m track!)
+	var min_bldg_clear := 9999.0
+	var intrusions := 0
+	for chk_lvl in [1, 2, 3, 4, 5]:
+		var lcfg := GameData.get_level_config(chk_lvl)
+		var tmp_root := Node3D.new()
+		WorldBuilder.build_race_track(tmp_root, lcfg)
+		var sky_mmi: MultiMeshInstance3D = tmp_root.get_node_or_null("CitySkylineBase")
+		if sky_mmi != null and sky_mmi.multimesh != null:
+			var mm := sky_mmi.multimesh
+			for bi in range(mm.instance_count):
+				var xf := mm.get_instance_transform(bi)
+				var bx := xf.origin.x
+				var bz := xf.origin.z
+				var half_w := xf.basis.get_scale().x * 0.5
+				var half_d := xf.basis.get_scale().z * 0.5
+				var sz := bz - half_d - 10.0
+				while sz <= bz + half_d + 10.0:
+					var rx := WorldBuilder.get_road_x(sz, float(lcfg.curve_seed), float(lcfg.curve_amp), int(lcfg.get("curve_style", 0)))
+					var edge_dist := absf(bx - rx) - half_w
+					if edge_dist < min_bldg_clear:
+						min_bldg_clear = edge_dist
+					if edge_dist < 24.0:
+						intrusions += 1
+					sz += 5.0
+		tmp_root.free()
+	assert(intrusions == 0, "FAIL: Found %d building intrusions onto curved road (min_clear=%.1fm)!" % [intrusions, min_bldg_clear])
+	print("TEST_PASS: 9,500m Curved-Track Building Clearance Verified across Levels 1-5 -> intrusions=0, min_clearance=%.1fm (>= 24m required)!" % min_bldg_clear)
+	print("ALL_V89_AUTOMATED_TESTS_PASSED!")
 	get_tree().quit(0)

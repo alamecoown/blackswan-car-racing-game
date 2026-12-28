@@ -564,10 +564,30 @@ func set_steer_sensitivity(sens: String) -> void:
 func is_level_unlocked(level: int) -> bool:
 	return level <= unlocked_level
 
+var last_crash_info: String = ""
+
+func _init_crash_guard() -> void:
+	if FileAccess.file_exists("user://last_session.txt"):
+		var rf := FileAccess.open("user://last_session.txt", FileAccess.READ)
+		if rf != null:
+			var prev := rf.get_as_text().strip_edges()
+			rf.close()
+			if prev.begins_with("RUNNING|"):
+				last_crash_info = prev
+	log_session_breadcrumb("BOOT")
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_EXIT_TREE:
+		var wf := FileAccess.open("user://last_session.txt", FileAccess.WRITE)
+		if wf != null:
+			wf.store_line("CLEAN_EXIT")
+			wf.close()
+
 func log_session_breadcrumb(event_name: String) -> void:
 	var f := FileAccess.open("user://last_session.txt", FileAccess.WRITE)
 	if f != null:
 		var ram_mb := Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0
 		var adapter := RenderingServer.get_video_adapter_name()
-		f.store_line("SUHAILA v8.8.0 | %s | ram=%.1fMB | gpu=%s" % [event_name, ram_mb, adapter])
+		var vram_mb := Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0
+		f.store_line("RUNNING|%s|RAM=%.1fMB|VRAM=%.1fMB|GPU=%s" % [event_name, ram_mb, vram_mb, adapter])
 		f.close()

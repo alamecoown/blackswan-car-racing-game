@@ -220,7 +220,7 @@ static func build_race_track(parent: Node3D, level_cfg: Dictionary) -> void:
 			smat.set_shader_parameter("is_night", 1.0 if bool(biome.get("night", false)) else 0.0)
 			ocean.material_override = smat
 		parent.add_child(ocean)
-		_build_ocean_yachts(parent, track_len)
+		_build_ocean_yachts(parent, track_len, seed_val, amp, style)
 
 	# Sculpted Undulating 3D Coastal Cliffs & Ridges (replaces flat slope!)
 	_build_coastal_cliffs(parent, track_len, seed_val, amp, style, biome.get("terrain_tex", "grass") == "sand", 1.0)
@@ -229,7 +229,7 @@ static func build_race_track(parent: Node3D, level_cfg: Dictionary) -> void:
 
 	# --- 4. Architectural Multi-Style Luxury Glass City Skyline (Left across Bay) ---
 	if bool(biome.get("city", true)):
-		_build_city_skyline(parent, track_len, bool(biome.get("night", false)))
+		_build_city_skyline(parent, track_len, bool(biome.get("night", false)), seed_val, amp, style)
 
 	# --- 5. Dense Multi-Species Coastal Foliage (Palms + Broadleaf Trees) + Overhead Highway Gantries + Street Lamps ---
 	_build_coastal_foliage_and_furniture(parent, track_len, seed_val, amp, style, biome.get("terrain_tex", "grass") == "sand")
@@ -296,7 +296,7 @@ static func _cliff_h(dist: float, z: float) -> float:
 	var ridge := sin(z * 0.011 + dist * 0.06) * (4.5 + dist * 0.08) + cos(z * 0.023 - dist * 0.04) * 3.2
 	return maxf(-3.8, base + ridge)
 
-static func _build_ocean_yachts(parent: Node3D, track_len: float) -> void:
+static func _build_ocean_yachts(parent: Node3D, track_len: float, seed_val: float, amp: float, style: int) -> void:
 	var count := 26
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -306,7 +306,8 @@ static func _build_ocean_yachts(parent: Node3D, track_len: float) -> void:
 	var rng := RandomNumberGenerator.new(); rng.seed = 8801
 	for i in range(count):
 		var z := -float(i) * (track_len / float(count)) - 120.0
-		var pos := Vector3(rng.randf_range(-165.0, -58.0), -3.2, z)
+		var min_rx := _min_road_x_in_band(z, 90.0, seed_val, amp, style)
+		var pos := Vector3(min_rx - rng.randf_range(52.0, 145.0), -3.2, z)
 		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, rng.randf_range(-0.5, 0.5)), pos))
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
@@ -315,7 +316,17 @@ static func _build_ocean_yachts(parent: Node3D, track_len: float) -> void:
 	mmi.material_override = mat
 	parent.add_child(mmi)
 
-static func _build_city_skyline(parent: Node3D, track_len: float, is_night: bool) -> void:
+static func _min_road_x_in_band(z_center: float, half_band: float, seed_val: float, amp: float, style: int) -> float:
+	var min_x := get_road_x(z_center, seed_val, amp, style)
+	var sz := z_center - half_band
+	while sz <= z_center + half_band:
+		var rx := get_road_x(sz, seed_val, amp, style)
+		if rx < min_x:
+			min_x = rx
+		sz += 10.0
+	return min_x
+
+static func _build_city_skyline(parent: Node3D, track_len: float, is_night: bool, seed_val: float, amp: float, style: int) -> void:
 	# Multi-Style Stepped Glass Skyscrapers + Penthouse Crowns + Spires + Blinking Aviation Beacons (4 batched draw calls total!)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4047
@@ -345,8 +356,10 @@ static func _build_city_skyline(parent: Node3D, track_len: float, is_night: bool
 			var w := rng.randf_range(16.0, 30.0)
 			var h := rng.randf_range(58.0, 188.0)
 			var d := rng.randf_range(16.0, 30.0)
-			var px := rng.randf_range(-215.0, -92.0)
 			var pz := z + rng.randf_range(-62.0, 62.0)
+			# Guarantee EVERY skyscraper sits strictly outside the curved highway (min clearance >= 58m from road centerline across +-120m Z!)
+			var min_rx := _min_road_x_in_band(pz, 120.0, seed_val, amp, style)
+			var px := min_rx - (w * 0.5) - rng.randf_range(58.0, 155.0)
 			# Lower main glass tower
 			mm_base.set_instance_transform(idx, Transform3D(Basis.from_scale(Vector3(w, h * 0.78, d)), Vector3(px, h * 0.39 - 4.5, pz)))
 			# Stepped tapered luxury penthouse crown!
@@ -370,10 +383,13 @@ static func _build_city_skyline(parent: Node3D, track_len: float, is_night: bool
 		gm.emission_enabled = true; gm.emission_texture = gm.albedo_texture
 		gm.emission = Color(0.28, 0.58, 1.0); gm.emission_energy_multiplier = 0.95
 
+	var b_idx := 0
 	for mm_item in [mm_base, mm_crown]:
 		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "CitySkylineBase" if b_idx == 0 else "CitySkylineCrown"
 		mmi.multimesh = mm_item; mmi.material_override = gm
 		parent.add_child(mmi)
+		b_idx += 1
 
 	var sp_mmi := MultiMeshInstance3D.new()
 	sp_mmi.multimesh = mm_spire
@@ -395,7 +411,7 @@ static func _build_coastal_foliage_and_furniture(parent: Node3D, track_len: floa
 	var idx := 0
 	while z > -track_len - 100.0:
 		var rx := get_road_x(z, seed_val, amp, style)
-		palm_pos.append(Vector3(rx + 14.8 + float(idx % 3) * 2.2, -1.8, z))
+		palm_pos.append(Vector3(rx + 18.5 + float(idx % 3) * 2.4, -1.8, z))
 		z -= 44.0
 		idx += 1
 

@@ -627,10 +627,10 @@ func _process(delta: float) -> void:
 		barrel_roll_timer = maxf(0.0, barrel_roll_timer - delta)
 
 	_update_player_transform(delta)
-	var _hb_s := int(race_time) / 30
+	var _hb_s := int(race_time) / 10
 	if _hb_s > _last_hb_sec:
 		_last_hb_sec = _hb_s
-		GameData.log_session_breadcrumb("RACE_%dS" % (_hb_s * 30))
+		GameData.log_session_breadcrumb("RACE_L%d_%dS" % [GameData.current_level, _hb_s * 10])
 	_update_rivals(delta)
 	_update_civilian_traffic(delta)
 	_update_police(delta)
@@ -929,7 +929,8 @@ func _update_projectiles_and_explosions(delta: float) -> void:
 				continue
 		else:
 			if pr.target != null and is_instance_valid(pr.target):
-				var to_t: Vector3 = (pr.target.global_position + Vector3(0, 1.0, 0) - pr.pos).normalized()
+				var raw_t: Vector3 = pr.target.global_position + Vector3(0, 1.0, 0) - pr.pos
+				var to_t: Vector3 = raw_t.normalized() if raw_t.length_squared() > 0.001 else Vector3(0, 0, -1)
 				pr.vel = pr.vel.lerp(to_t * (player_speed + 125.0), delta * 6.0)
 			pr.pos += pr.vel * delta
 			pr.node.position = pr.pos

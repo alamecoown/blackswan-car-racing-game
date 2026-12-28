@@ -87,9 +87,19 @@ func update_loop(key: String, active: bool, volume_db: float = -6.0, pitch: floa
 		if lp.playing:
 			lp.stop()
 		return
-	lp.volume_db = clampf(volume_db, -40.0, -1.0)
-	lp.pitch_scale = clampf(pitch, 0.45, 2.6)
+	if is_nan(volume_db) or is_inf(volume_db):
+		volume_db = -8.0
+	if is_nan(pitch) or is_inf(pitch):
+		pitch = 1.0
+	var target_db := clampf(volume_db, -40.0, -1.0)
+	var target_pitch := clampf(pitch, 0.45, 2.6)
+	if absf(lp.volume_db - target_db) > 0.35:
+		lp.volume_db = target_db
+	if absf(lp.pitch_scale - target_pitch) > 0.025:
+		lp.pitch_scale = target_pitch
 	if not lp.playing and lp.stream != null:
+		lp.volume_db = target_db
+		lp.pitch_scale = target_pitch
 		lp.play()
 
 func stop_all_loops() -> void:
