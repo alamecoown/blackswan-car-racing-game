@@ -4,6 +4,7 @@ class_name RaceController
 signal hud_updated(state: Dictionary)
 signal race_finished(position: int, reward: float, time_sec: float)
 signal car_burst_occurred(car_name: String, level: int)
+signal boss_race_lost(reason: String, level: int) # v9.4.0 Levels 95-100: "busted" / "heli_bomb"
 signal toast_message(msg: String, color: Color)
 signal countdown_updated(text: String, color: Color, visible_on: bool)
 
@@ -34,6 +35,14 @@ var finish_cam_timer: float = 0.0
 var is_starter_on_pro_level: bool = false
 var starter_burst_warned: bool = false
 var starter_burst_done: bool = false
+
+# v9.4.0 Levels 95-100 Boss mechanics
+var boss_level: bool = false
+var busted_meter: float = 0.0
+var busted_done: bool = false
+var heli_bomb_burst_done: bool = false
+var _boss_ram_hits: int = 0
+var _shared_boss_ring_mat: StandardMaterial3D = null
 
 # Controls
 var joy_input: Vector2 = Vector2.ZERO
@@ -92,6 +101,7 @@ func start_race(lvl: int, env_node: WorldEnvironment, sun_node: DirectionalLight
 	level_cfg = GameData.get_level_config(lvl)
 
 	WorldBuilder.setup_environment(world_env, sun, level_cfg.biome, GameData.graphics_quality)
+	_apply_race_brightness_boost(level_cfg.biome)
 
 	track_root = Node3D.new()
 	track_root.name = "TrackRoot"
@@ -128,7 +138,13 @@ func start_race(lvl: int, env_node: WorldEnvironment, sun_node: DirectionalLight
 	is_running = true
 	is_paused = false
 	is_finished = false
-	is_starter_on_pro_level = (int(level_cfg.level) >= 11 and GameData.is_starter_car(car_id))
+	# v9.4.0: tier gating every 5 levels from Level 11 (Cars 1-3 on L11-15, Car 4 on L16-20, ...)
+	is_starter_on_pro_level = GameData.is_car_under_tier_for_level(GameData.get_car_index(car_id), int(level_cfg.level))
+	boss_level = int(level_cfg.level) >= 95
+	busted_meter = 0.0
+	busted_done = false
+	heli_bomb_burst_done = false
+	_boss_ram_hits = 0
 	starter_burst_warned = false
 	starter_burst_done = false
 
@@ -212,7 +228,7 @@ func _spawn_rivals() -> void:
 			"node": c,
 			"z": start_z,
 			"lane_x": lane,
-			"speed": max_base_speed * randf_range(0.86, 0.98),
+			"speed": max_base_speed * randf_range(0.86, 0.98) * (1.07 if int(level_cfg.level) >= 95 else 1.0),
 			"cur_speed": 0.0,
 			"hp": 100.0,
 			"name": r_name,
@@ -225,6 +241,8 @@ func _spawn_rivals() -> void:
 func _spawn_police() -> void:
 	var pmeta: Dictionary = level_cfg.police_meta
 	var pcount := mini(4, 2 + int(level_cfg.police_tier / 3))
+	if int(level_cfg.level) >= 95:
+		pcount = 5 # v9.4.0 boss levels: 5 aggressive SWAT interceptors
 	for i in range(pcount):
 		var pc := CarBuilder.build_fast_ai_car(Color(0.06, 0.07, 0.09), Color(0.95, 0.96, 0.98), true, float(pmeta.scale))
 		track_root.add_child(pc)
@@ -656,18 +674,21 @@ func _process(delta: float) -> void:
 	_update_helicopter(delta)
 	_update_pickups_and_hurdles(delta)
 	_update_projectiles_and_explosions(delta)
+	if is_finished:
+		return # v9.4.0: helicopter bomb burst ended the race
 	_update_dropped_traps(delta)
 	_update_targeting()
 	_update_audio_loops()
 
-	# v9.2.0 MANDATORY CAR UPGRADE RULE (Levels 11-100):
-	# Starter cars (Cars 1-3, indices 0..2) CANNOT win Levels 11-100 even when fully upgraded — they overheat & BURST mid-race!
+	# v9.4.0 MANDATORY CAR TIER RULE (Levels 11-100, new tier every 5 levels):
+	# Any car below the level's required tier CANNOT win even when fully upgraded — it overheats & BURSTS mid-race!
 	var race_progress := clampf(-player_z / float(level_cfg.track_length), 0.0, 1.0)
 	if is_starter_on_pro_level and not starter_burst_done:
 		if (race_time >= 17.0 or race_progress >= 0.25):
 			if not starter_burst_warned:
 				starter_burst_warned = true
-				emit_signal("toast_message", "ENGINE OVERHEATING! Starter car cannot handle Level 11+! UPDATE YOUR CAR MODEL!", Color(1.0, 0.22, 0.08))
+				var _rq := GameData.get_required_car_index_for_level(int(level_cfg.level))
+				emit_signal("toast_message", "ENGINE OVERHEATING! Level %d requires Car %d (%s) or higher! UPDATE YOUR CAR MODEL!" % [int(level_cfg.level), _rq + 1, str(GameData.CAR_CATALOG[_rq].name)], Color(1.0, 0.22, 0.08))
 				AudioManager.play_sfx("fire_burn", -1.5)
 			player_hp = maxf(18.0, player_hp - delta * 18.0)
 			camera_shake = maxf(camera_shake, 0.35)
@@ -695,7 +716,9 @@ func _process(delta: float) -> void:
 		"weapon_timer": weapon_timer,
 		"target_name": locked_target_name,
 		"level": int(level_cfg.level),
-		"biome": str(level_cfg.biome.name)
+		"biome": str(level_cfg.biome.name),
+		"busted": busted_meter,
+		"boss": boss_level
 	})
 
 func _update_player_transform(delta: float) -> void:
@@ -795,7 +818,9 @@ func _update_police(delta: float) -> void:
 	var is_ghost: bool = (not active_weapon.is_empty() and _is_ghost_now())
 	var is_flying: bool = (not active_weapon.is_empty() and _is_flying_now())
 
+	var _pi := -1
 	for p in police_cars:
+		_pi += 1
 		var pc: Node3D = p.node
 		var rl = pc.get_node_or_null("Visual/PoliceLightbar/RedLamp")
 		var bl = pc.get_node_or_null("Visual/PoliceLightbar/BlueLamp")
@@ -810,12 +835,26 @@ func _update_police(delta: float) -> void:
 		# Chase player aggressively
 		var desired_z := player_z - 12.0
 		var spd := float(p.speed)
-		if float(p.z) > desired_z + 20.0:
+		if boss_level:
+			# v9.4.0 boss: pursuit speed matches/exceeds the player's cruise so police catch up, flank & box in
+			var slot_z: float = player_z + float([2.0, 2.0, -5.0, 7.0, -1.0][_pi % 5])
+			if float(p.z) > slot_z + 3.0:
+				spd = maxf(spd, maxf(max_base_speed * 1.12, player_speed * 1.10))
+			elif float(p.z) < slot_z - 6.0:
+				spd = minf(spd, player_speed * 0.92)
+			else:
+				spd = player_speed
+		elif float(p.z) > desired_z + 20.0:
 			spd *= 1.25
 		elif float(p.z) < desired_z - 40.0:
 			spd *= 0.85
 		p.z -= spd * delta
-		p.lane_x = lerpf(float(p.lane_x), player_lane_x, delta * 1.35)
+		if boss_level:
+			var flank: float = float([3.1, -3.1, 0.0, 5.6, -5.6][_pi % 5])
+			var tgt_lane := player_lane_x + (flank if absf(float(p.z) - player_z) < 22.0 else 0.0)
+			p.lane_x = lerpf(float(p.lane_x), clampf(tgt_lane, -8.8, 8.8), delta * 1.9)
+		else:
+			p.lane_x = lerpf(float(p.lane_x), player_lane_x, delta * 1.35)
 		var rx := WorldBuilder.get_road_x(float(p.z), float(level_cfg.curve_seed), float(level_cfg.curve_amp), int(level_cfg.get("curve_style", 0)))
 		var pyaw := WorldBuilder.get_road_heading(float(p.z), float(level_cfg.curve_seed), float(level_cfg.curve_amp), int(level_cfg.get("curve_style", 0)))
 		pc.position = Vector3(rx + float(p.lane_x), 0.0, float(p.z))
@@ -825,7 +864,19 @@ func _update_police(delta: float) -> void:
 		if not is_ghost and not is_flying:
 			if absf(float(p.z) - player_z) < 4.2 and absf(float(p.lane_x) - player_lane_x) < 2.1:
 				_apply_player_damage(12.0, false)
-				p.z += 16.0
+				if boss_level:
+					# Boss rams slow the player hard and keep the interceptor alongside (boxing in)
+					player_speed *= 0.70
+					_boss_ram_hits += 1
+					p.z += 5.0
+				else:
+					p.z += 16.0
+			elif boss_level and absf(float(p.z) - player_z) < 12.0 and absf(float(p.lane_x) - player_lane_x) < 5.5:
+				# Aggressive side pressure while flanking close
+				player_speed = maxf(18.0, player_speed - delta * 9.0)
+
+	if boss_level and not is_finished:
+		_update_boss_busted(delta)
 
 func _update_helicopter(delta: float) -> void:
 	if police_heli == null or not is_instance_valid(police_heli):
@@ -840,10 +891,24 @@ func _update_helicopter(delta: float) -> void:
 	var target_z := player_z - 38.0
 	var rx := WorldBuilder.get_road_x(target_z, float(level_cfg.curve_seed), float(level_cfg.curve_amp), int(level_cfg.get("curve_style", 0)))
 	var hover_x := rx + sin(_flash_t * 1.4) * 6.5
-	police_heli.position = police_heli.position.lerp(Vector3(hover_x, 14.5 + sin(_flash_t * 2.2) * 0.8, target_z), delta * 3.0)
+	if boss_level:
+		# v9.4.0 boss: track tightly above the player's current & predicted lane
+		target_z = player_z - 30.0
+		rx = WorldBuilder.get_road_x(target_z, float(level_cfg.curve_seed), float(level_cfg.curve_amp), int(level_cfg.get("curve_style", 0)))
+		hover_x = rx + player_lane_x
+	police_heli.position = police_heli.position.lerp(Vector3(hover_x, 14.5 + sin(_flash_t * 2.2) * 0.8, target_z), delta * (5.0 if boss_level else 3.0))
 
 	# Drop bombs onto the road ahead of player
 	heli_bomb_cd -= delta
+	if heli_bomb_cd <= 0.0 and boss_level:
+		var lvl_b := int(level_cfg.level)
+		heli_bomb_cd = randf_range(1.35, 1.85)
+		AudioManager.play_sfx("bomb_whistle", -4.0)
+		_drop_boss_heli_bomb(0.0, 0.0)
+		if lvl_b >= 98:
+			# 2-bomb staggered carpet drop: second bomb offset to the side & dropped from higher (lands later)
+			_drop_boss_heli_bomb(3.6 if player_lane_x <= 0.0 else -3.6, 7.0)
+		return
 	if heli_bomb_cd <= 0.0:
 		heli_bomb_cd = 3.8
 		AudioManager.play_sfx("bomb_whistle", -5.0)
@@ -960,13 +1025,36 @@ func _update_projectiles_and_explosions(delta: float) -> void:
 		if pr.life <= 0.0 or not is_instance_valid(pr.node):
 			if is_instance_valid(pr.node):
 				pr.node.queue_free()
+			var rg = pr.get("ring", null)
+			if rg != null and is_instance_valid(rg):
+				rg.queue_free()
 			continue
 		if pr.is_bomb:
 			pr.pos += pr.vel * delta
 			pr.node.position = pr.pos
+			if bool(pr.get("boss_bomb", false)):
+				var ring = pr.get("ring", null)
+				if ring != null and is_instance_valid(ring):
+					var pulse := 1.0 + sin(_flash_t * 11.0) * 0.10
+					var rs := float(pr.get("blast", 6.8)) / 3.0
+					ring.scale = Vector3(rs * pulse, 1.0, rs * pulse)
 			if pr.pos.y <= 0.3:
-				_spawn_explosion(pr.pos, 1.35)
-				if pr.pos.distance_to(player_car.global_position) < 6.0:
+				var is_boss_bomb := bool(pr.get("boss_bomb", false))
+				_spawn_explosion(pr.pos, 1.9 if is_boss_bomb else 1.35)
+				if is_boss_bomb:
+					var ring2 = pr.get("ring", null)
+					if ring2 != null and is_instance_valid(ring2):
+						ring2.queue_free()
+					var hd := 999.0
+					if player_car != null and is_instance_valid(player_car):
+						hd = Vector2(pr.pos.x - player_car.global_position.x, pr.pos.z - player_car.global_position.z).length()
+					var prot := _is_ghost_now() or _mech() == "wings" or player_y > 2.2
+					if hd <= float(pr.get("blast", 6.8)) and not prot and not is_finished:
+						pr.node.queue_free()
+						projectiles = keep_proj
+						_trigger_heli_bomb_burst()
+						return
+				elif pr.pos.distance_to(player_car.global_position) < 6.0:
 					_apply_player_damage(22.0, true)
 				pr.node.queue_free()
 				continue
@@ -1085,6 +1173,114 @@ func _compute_player_position() -> int:
 		if float(r.z) < player_z:
 			pos += 1
 	return pos
+
+# ===================== v9.4.0 LEVELS 95-100 BOSS MECHANICS =====================
+func _drop_boss_heli_bomb(lane_offset: float, extra_height: float) -> void:
+	if track_root == null or police_heli == null:
+		return
+	var lvl_b := int(level_cfg.level)
+	var blast := 7.5 if lvl_b >= 98 else 6.8
+	var land_z := player_z - player_speed * (0.95 + extra_height / 14.0) - 4.0
+	var rx := WorldBuilder.get_road_x(land_z, float(level_cfg.curve_seed), float(level_cfg.curve_amp), int(level_cfg.get("curve_style", 0)))
+	var bomb := MeshInstance3D.new()
+	bomb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	bomb.mesh = _shared_bomb_mesh
+	bomb.material_override = _shared_bomb_mat
+	bomb.position = Vector3(rx + clampf(player_lane_x + lane_offset, -9.0, 9.0), police_heli.position.y - 1.5 + extra_height, land_z)
+	track_root.add_child(bomb)
+	var ring := MeshInstance3D.new()
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring.mesh = _shared_exp_ring # reuse pre-allocated shared torus
+	ring.material_override = _shared_boss_ring_mat if _shared_boss_ring_mat != null else _shared_exp_mat
+	ring.position = Vector3(bomb.position.x, 0.12, land_z)
+	ring.scale = Vector3(blast / 3.0, 1.0, blast / 3.0)
+	track_root.add_child(ring)
+	projectiles.append({
+		"node": bomb,
+		"pos": bomb.position,
+		"vel": Vector3(0, -14.0, 0),
+		"target": null,
+		"is_bomb": true,
+		"life": 4.0,
+		"boss_bomb": true,
+		"ring": ring,
+		"blast": blast
+	})
+
+func _update_boss_busted(delta: float) -> void:
+	if busted_done:
+		return
+	var flanked := false
+	var pinned := false
+	var nearest := 9999.0
+	for p in police_cars:
+		if float(p.ko_t) > 0.0:
+			continue
+		var dz := absf(float(p.z) - player_z)
+		var dx := absf(float(p.lane_x) - player_lane_x)
+		nearest = minf(nearest, sqrt(dz * dz + dx * dx))
+		if dz < 12.0 and dx < 5.5:
+			flanked = true
+			if dz < 6.5 and dx < 3.4:
+				pinned = true
+	var safe := _is_ghost_now() or _is_flying_now()
+	if flanked and not safe:
+		if pinned or player_speed < 42.0 or _boss_ram_hits >= 2:
+			busted_meter += 38.0 * delta
+		else:
+			busted_meter += 18.0 * delta
+	elif nearest > 16.0:
+		busted_meter -= 12.0 * delta
+		_boss_ram_hits = 0
+	busted_meter = clampf(busted_meter, 0.0, 100.0)
+	if busted_meter >= 100.0:
+		_trigger_busted()
+
+func _trigger_busted() -> void:
+	busted_done = true
+	is_finished = true
+	finish_cam_timer = 0.0
+	player_speed = 0.0
+	camera_shake = 1.2
+	AudioManager.stop_all_loops()
+	AudioManager.play_sfx("police_siren", 0.0)
+	AudioManager.play_sfx("brake_squeal", -1.0)
+	if player_car != null:
+		var smk: Node3D = player_car.get_node_or_null("Visual/DamageSmoke")
+		if smk != null:
+			smk.visible = true
+	GameData.races += 1
+	GameData.save_game()
+	emit_signal("boss_race_lost", "busted", int(level_cfg.level))
+
+func _trigger_heli_bomb_burst() -> void:
+	heli_bomb_burst_done = true
+	is_finished = true
+	finish_cam_timer = 0.0
+	player_hp = 0.0
+	player_speed = 0.0
+	camera_shake = 2.0
+	AudioManager.stop_all_loops()
+	AudioManager.play_sfx("explosion", 0.0)
+	AudioManager.play_sfx("crash_metal", -1.0)
+	if player_car != null:
+		var pp := player_car.global_position
+		_spawn_explosion(pp + Vector3(0.0, 1.0, 0.0), 2.6)
+		_spawn_explosion(pp + Vector3(-1.3, 0.8, -1.2), 1.9)
+		_spawn_explosion(pp + Vector3(1.3, 1.2, 0.8), 1.7)
+		player_car.rotation_degrees = Vector3(16.0, 30.0, 34.0)
+		player_car.position.y += 0.35
+		var fire: Node3D = player_car.get_node_or_null("Visual/DamageFire")
+		var smoke: Node3D = player_car.get_node_or_null("Visual/DamageSmoke")
+		if fire != null:
+			fire.visible = true
+		if smoke != null:
+			smoke.visible = true
+	var st := GameData.get_car_state(GameData.selected_car_id)
+	st["damage"] = 100.0
+	GameData.races += 1
+	GameData.save_game()
+	emit_signal("boss_race_lost", "heli_bomb", int(level_cfg.level))
 
 func trigger_starter_burst_now() -> void:
 	if is_starter_on_pro_level and not starter_burst_done:
@@ -1242,6 +1438,13 @@ func _ensure_shared_vfx() -> void:
 	_shared_exp_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; _shared_exp_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; _shared_exp_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_shared_bomb_mesh = SphereMesh.new(); _shared_bomb_mesh.radius = 0.55; _shared_bomb_mesh.height = 1.1; _shared_bomb_mesh.radial_segments = 8; _shared_bomb_mesh.rings = 5
 	_shared_bomb_mat = StandardMaterial3D.new(); _shared_bomb_mat.albedo_color = Color(1.0, 0.18, 0.05); _shared_bomb_mat.emission_enabled = true; _shared_bomb_mat.emission = Color(1.0, 0.25, 0.05); _shared_bomb_mat.emission_energy_multiplier = 4.0
+	_shared_boss_ring_mat = StandardMaterial3D.new()
+	_shared_boss_ring_mat.albedo_color = Color(1.0, 0.08, 0.05, 0.85)
+	_shared_boss_ring_mat.emission_enabled = true
+	_shared_boss_ring_mat.emission = Color(1.0, 0.05, 0.02)
+	_shared_boss_ring_mat.emission_energy_multiplier = 4.0
+	_shared_boss_ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_shared_boss_ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 
 func _spawn_civilian_traffic() -> void:
 	# Fixed 10-car zero-leak slow civilian highway traffic pool (starts past -340m, staggered cleanly so overtaking is always fair!)
@@ -1869,3 +2072,19 @@ func _execute_weapon(m: String) -> void:
 			emit_signal("toast_message", "AUTO-ALIGN GUIDED STRIKE!", col)
 		_:
 			_fire_rocket()
+
+# v9.4.0: In-race brightness boost (forward pass only — NO adjustment/glow FBOs, zero VRAM cost)
+func _apply_race_brightness_boost(biome: Dictionary) -> void:
+	if world_env != null and is_instance_valid(world_env) and world_env.environment != null:
+		var env := world_env.environment
+		env.tonemap_exposure = 1.21
+		var bname := str(biome.get("name", "")).to_lower()
+		var dark := bool(biome.get("night", false)) or bname.contains("dusk") or bname.contains("sunset") or bname.contains("rain") or bname.contains("storm")
+		var floor_amb := 0.84 if dark else 0.98
+		env.ambient_light_energy = maxf(env.ambient_light_energy, floor_amb)
+		env.adjustment_enabled = false
+		env.glow_enabled = false
+	if sun != null and is_instance_valid(sun):
+		var dark_sun := bool(biome.get("night", false))
+		sun.light_energy = maxf(sun.light_energy * 1.25, 0.95 if dark_sun else 1.25)
+		sun.shadow_enabled = false

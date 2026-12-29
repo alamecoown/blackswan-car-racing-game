@@ -16,6 +16,14 @@ var intro_video_layer: Control = null
 var intro_video_player: VideoStreamPlayer = null
 var burst_panel: Control = null
 var burst_msg_lbl: Label = null
+var burst_hdr_lbl: Label = null
+var burst_badge_lbl: Label = null
+var boss_loss_panel: Control = null
+var boss_loss_hdr: Label = null
+var boss_loss_msg: Label = null
+var busted_box: Control = null
+var busted_lbl: Label = null
+var busted_bar: ProgressBar = null
 var reward_http: HTTPRequest = null
 var _reward_status_lbl: Label = null
 var _reward_fallback_btn: Button = null
@@ -101,6 +109,7 @@ func _ready() -> void:
 	race_ctrl.hud_updated.connect(_on_hud_updated)
 	race_ctrl.race_finished.connect(_on_race_finished)
 	race_ctrl.car_burst_occurred.connect(_on_car_burst)
+	race_ctrl.boss_race_lost.connect(_on_boss_race_lost)
 	race_ctrl.toast_message.connect(_show_toast)
 	race_ctrl.countdown_updated.connect(_on_countdown_updated)
 
@@ -136,7 +145,9 @@ func _ready() -> void:
 	_start_intro_video()
 
 	# Automated visual verification mode
-	if "--v93-test" in OS.get_cmdline_user_args():
+	if "--v94-test" in OS.get_cmdline_user_args():
+		call_deferred("_run_v94_full_test")
+	elif "--v93-test" in OS.get_cmdline_user_args():
 		call_deferred("_run_v93_full_test")
 	elif "--v92-test" in OS.get_cmdline_user_args():
 		call_deferred("_run_v92_full_test")
@@ -225,6 +236,10 @@ func _enter_garage() -> void:
 	finish_panel.visible = false
 	if burst_panel != null:
 		burst_panel.visible = false
+	if boss_loss_panel != null:
+		boss_loss_panel.visible = false
+	if busted_box != null:
+		busted_box.visible = false
 	menu_root.visible = (not splash_panel.visible) and (intro_video_layer == null)
 	_refresh_garage_ui()
 
@@ -284,6 +299,10 @@ func _start_selected_race() -> void:
 	finish_panel.visible = false
 	if burst_panel != null:
 		burst_panel.visible = false
+	if boss_loss_panel != null:
+		boss_loss_panel.visible = false
+	if busted_box != null:
+		busted_box.visible = false
 	pause_panel.visible = false
 	# Keep smooth Menu BGM playing during 3-2-1-READY countdown; RaceController fades down on GO!
 	hud_root.visible = true
@@ -294,6 +313,7 @@ func _start_selected_race() -> void:
 func _on_graphics_changed(q: String) -> void:
 	if in_race and not race_ctrl.level_cfg.is_empty():
 		WorldBuilder.setup_environment(world_env, sun, race_ctrl.level_cfg.biome, q)
+		race_ctrl._apply_race_brightness_boost(race_ctrl.level_cfg.biome)
 
 
 func _on_countdown_updated(txt: String, col: Color, vis: bool) -> void:
@@ -373,6 +393,16 @@ func _on_hud_updated(s: Dictionary) -> void:
 		minimap_ctrl.update_cars(float(s.get("player_z", 0.0)), float(s.get("player_lane", 0.0)), float(s.get("player_yaw", 0.0)), s.get("minimap_rivals", []), s.get("minimap_police", []), 0.016, s.get("minimap_traffic", []))
 	var tname: String = str(s.target_name)
 	hud_target.text = ("[LOCKED: %s]" % tname) if tname != "" else "[SCANNING TARGET...]"
+	if busted_box != null:
+		var bm := float(s.get("busted", 0.0))
+		if bool(s.get("boss", false)) and bm > 0.0:
+			busted_box.visible = true
+			busted_bar.value = bm
+			busted_lbl.text = "POLICE CLOSING IN — BUSTED: %d%%" % int(round(bm))
+			var flash_red := int(Time.get_ticks_msec() / 220) % 2 == 0
+			busted_lbl.add_theme_color_override("font_color", Color(1.0, 0.18, 0.14) if flash_red else Color(0.25, 0.55, 1.0))
+		else:
+			busted_box.visible = false
 
 func _on_race_finished(pos: int, reward: float, time_sec: float) -> void:
 	hud_root.visible = false
@@ -404,7 +434,24 @@ func _on_car_burst(car_name: String, lvl: int) -> void:
 	if burst_panel != null:
 		burst_panel.visible = true
 	if burst_msg_lbl != null:
-		burst_msg_lbl.text = "%s OVERHEATED & BURST ON LEVEL %d!\n\nStarter car models (Cars 1–3) cannot survive Levels 11–100, even when upgraded.\nBuy a higher Supercar model (Car 4–20) from the Garage (or top up virtual cash in Web3 Store) to win!" % [car_name.to_upper(), lvl]
+		var req_i := GameData.get_required_car_index_for_level(lvl)
+		var req_name := str(GameData.CAR_CATALOG[req_i].name)
+		burst_msg_lbl.text = "%s OVERHEATED & BURST ON LEVEL %d!\nLevel %d requires Car %d (%s) or higher. Buy a higher Supercar from the Garage (or top up virtual cash in Web3 Store) to win!" % [car_name.to_upper(), lvl, lvl, req_i + 1, req_name]
+
+func _on_boss_race_lost(reason: String, lvl: int) -> void:
+	hud_root.visible = false
+	finish_panel.visible = false
+	if burst_panel != null:
+		burst_panel.visible = false
+	if boss_loss_panel == null:
+		return
+	boss_loss_panel.visible = true
+	if reason == "heli_bomb":
+		boss_loss_hdr.text = "CAR BURST — HIT BY HELICOPTER BOMB!"
+		boss_loss_msg.text = "Level %d  •  RACE LOST — Prize: $0\n\nThe police helicopter bomb landed on your car and it BURST!\nDodge the pulsing red target rings, or use Invisibility, Stasis Bubble or Sky Wings to survive." % lvl
+	else:
+		boss_loss_hdr.text = "BUSTED BY POLICE!"
+		boss_loss_msg.text = "Level %d  •  RACE LOST — Prize: $0\n\nThe SWAT interceptors boxed your car in and stopped it!\nKeep your speed up, use nitro and weapons to break away from the police." % lvl
 
 func _enter_garage_and_open_store() -> void:
 	_enter_garage()
@@ -532,6 +579,7 @@ func _build_all_ui() -> void:
 	_build_pause_ui()
 	_build_finish_ui()
 	_build_burst_ui()
+	_build_boss_loss_ui()
 	_build_modal_ui()
 
 func _build_splash_ui() -> void:
@@ -945,6 +993,38 @@ func _build_race_hud_ui() -> void:
 	hud_toast.visible = false
 	hud_root.add_child(hud_toast)
 
+	# v9.4.0 Levels 95-100: flashing BUSTED meter (hidden unless busted > 0)
+	busted_box = VBoxContainer.new()
+	busted_box.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	busted_box.position = Vector2(-230, 232)
+	busted_box.custom_minimum_size = Vector2(460, 52)
+	busted_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	busted_box.visible = false
+	hud_root.add_child(busted_box)
+	busted_lbl = Label.new()
+	busted_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	busted_lbl.add_theme_font_size_override("font_size", 22)
+	busted_lbl.add_theme_color_override("font_color", Color(1.0, 0.18, 0.14))
+	busted_lbl.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0))
+	busted_lbl.add_theme_constant_override("outline_size", 8)
+	busted_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	busted_box.add_child(busted_lbl)
+	busted_bar = ProgressBar.new()
+	busted_bar.min_value = 0.0
+	busted_bar.max_value = 100.0
+	busted_bar.show_percentage = false
+	busted_bar.custom_minimum_size = Vector2(460, 16)
+	busted_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bb_bg := StyleBoxFlat.new()
+	bb_bg.bg_color = Color(0.05, 0.05, 0.12, 0.85)
+	bb_bg.set_corner_radius_all(6)
+	var bb_fg := StyleBoxFlat.new()
+	bb_fg.bg_color = Color(1.0, 0.16, 0.12, 0.95)
+	bb_fg.set_corner_radius_all(6)
+	busted_bar.add_theme_stylebox_override("background", bb_bg)
+	busted_bar.add_theme_stylebox_override("fill", bb_fg)
+	busted_box.add_child(busted_bar)
+
 	# Left-Side Steering Controls: BIG_JOYSTICK (136px radius!) OR PUBG_FLOATING (left half of screen!)
 	joy_ctrl = VirtualJoystick.new()
 	joy_ctrl.joystick_moved.connect(func(v: Vector2): race_ctrl.joy_input = v)
@@ -1155,6 +1235,7 @@ func _build_burst_ui() -> void:
 
 	var hdr := Label.new()
 	hdr.text = "CAR BURST — UPDATE YOUR CAR MODEL!"
+	burst_hdr_lbl = hdr
 	hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hdr.add_theme_font_size_override("font_size", 26)
 	hdr.add_theme_color_override("font_color", Color(1.0, 0.32, 0.14))
@@ -1162,6 +1243,7 @@ func _build_burst_ui() -> void:
 
 	var badge := Label.new()
 	badge.text = "RACE LOST (DNF — ENGINE BLOWN)"
+	burst_badge_lbl = badge
 	badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	badge.add_theme_font_size_override("font_size", 15)
 	badge.add_theme_color_override("font_color", Color(1.0, 0.78, 0.22))
@@ -1188,6 +1270,42 @@ func _build_burst_ui() -> void:
 	web3_b.custom_minimum_size = Vector2(260, 50)
 	web3_b.button_down.connect(_enter_garage_and_open_store)
 	hb.add_child(web3_b)
+
+func _build_boss_loss_ui() -> void:
+	boss_loss_panel = PanelContainer.new()
+	boss_loss_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.05, 0.03, 0.10, 0.96), Color(0.35, 0.45, 1.0, 1.0), 16))
+	boss_loss_panel.set_anchors_preset(Control.PRESET_CENTER)
+	boss_loss_panel.custom_minimum_size = Vector2(720, 320)
+	boss_loss_panel.position = Vector2(-360, -160)
+	boss_loss_panel.visible = false
+	ui_layer.add_child(boss_loss_panel)
+	var vb := VBoxContainer.new()
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_theme_constant_override("separation", 14)
+	boss_loss_panel.add_child(vb)
+	boss_loss_hdr = Label.new()
+	boss_loss_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	boss_loss_hdr.add_theme_font_size_override("font_size", 26)
+	boss_loss_hdr.add_theme_color_override("font_color", Color(1.0, 0.30, 0.18))
+	vb.add_child(boss_loss_hdr)
+	boss_loss_msg = Label.new()
+	boss_loss_msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	boss_loss_msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	boss_loss_msg.add_theme_font_size_override("font_size", 16)
+	boss_loss_msg.add_theme_color_override("font_color", Color(0.96, 0.94, 0.92))
+	vb.add_child(boss_loss_msg)
+	var hb := HBoxContainer.new()
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	hb.add_theme_constant_override("separation", 16)
+	vb.add_child(hb)
+	var retry_b := _make_btn("RETRY LEVEL", Color(0.90, 0.36, 0.06), 18)
+	retry_b.custom_minimum_size = Vector2(230, 50)
+	retry_b.button_down.connect(_request_start_race)
+	hb.add_child(retry_b)
+	var gar_b := _make_btn("GO TO GARAGE", Color(0.14, 0.45, 0.78), 18)
+	gar_b.custom_minimum_size = Vector2(230, 50)
+	gar_b.button_down.connect(_request_enter_garage)
+	hb.add_child(gar_b)
 
 func _build_modal_ui() -> void:
 	modal_panel = PanelContainer.new()
@@ -1299,8 +1417,9 @@ func _refresh_garage_ui() -> void:
 			start_race_btn.text = "LOCKED (WIN LVL %d)" % GameData.unlocked_level
 			start_race_btn.modulate = Color(0.45, 0.45, 0.50, 0.90)
 	else:
-		if GameData.current_level >= 11 and GameData.is_starter_car(GameData.selected_car_id):
-			level_info_lbl.text = "WARNING: Starter car will BURST on Level 11+ — Buy Car 4+ to win!%s" % extras
+		if GameData.is_car_under_tier_for_level(GameData.get_car_index(GameData.selected_car_id), GameData.current_level):
+			var _rq := GameData.get_required_car_index_for_level(GameData.current_level)
+			level_info_lbl.text = "WARNING: Level %d requires Car %d (%s) or higher — Current car will BURST!%s" % [GameData.current_level, _rq + 1, str(GameData.CAR_CATALOG[_rq].name), extras]
 			level_info_lbl.add_theme_color_override("font_color", Color(1.0, 0.72, 0.18))
 		else:
 			level_info_lbl.text = "UNLOCKED (1-%d Open) | Weapons Ready | Traffic Active%s" % [GameData.unlocked_level, extras]
@@ -2917,3 +3036,240 @@ func _run_v93_full_test() -> void:
 	print("PASS [6/6] 5-Race RAM/VRAM Regression Check -> RAM_MB=%s | VRAM_MB=%s | orphans=%d" % [str(ram_seq), str(vram_seq), orph])
 	print("ALL_V930_AUTOMATED_TESTS_PASSED!")
 	get_tree().quit(0)
+
+# ==============================================================================
+# AUTOMATED v9.4.0 VERIFICATION & SCREENSHOT SUITE (--v94-test)
+# ==============================================================================
+func _v94_sim(seconds: float, step: float = 0.1) -> void:
+	var t := 0.0
+	while t < seconds and not race_ctrl.is_finished:
+		race_ctrl._process(step)
+		t += step
+
+func _run_v94_full_test() -> void:
+	print("=== V9.4.0 AUTOMATED VERIFICATION START ===")
+	_finish_intro_video()
+	splash_panel.visible = false
+	menu_root.visible = true
+	await get_tree().process_frame
+
+	# 1) Tier mapping
+	var expect := {1: 0, 10: 0, 11: 3, 15: 3, 16: 4, 20: 4, 21: 5, 50: 10, 86: 18, 90: 18, 91: 19, 95: 19, 100: 19}
+	var map_report := []
+	for lv in [1, 10, 11, 15, 16, 20, 21, 50, 86, 90, 91, 95, 100]:
+		var got := GameData.get_required_car_index_for_level(lv)
+		assert(got == int(expect[lv]), "FAIL: L%d required idx %d expected %d" % [lv, got, int(expect[lv])])
+		map_report.append("L%d->Car %d" % [lv, got + 1])
+	for lv in range(1, 101):
+		var rq := GameData.get_required_car_index_for_level(lv)
+		if lv <= 10:
+			assert(rq == 0)
+		else:
+			assert(rq == clampi(3 + int((lv - 11) / 5), 3, 19), "FAIL mapping L%d" % lv)
+	assert(GameData.is_starter_car(str(GameData.CAR_CATALOG[2].id)) and not GameData.is_starter_car(str(GameData.CAR_CATALOG[3].id)), "FAIL: legacy is_starter_car")
+	print("PASS [1/7] Tier mapping: ", ", ".join(map_report))
+
+	# 2) Existing v9.3 features untouched
+	assert(GameData.weapons.size() == 55, "FAIL: weapons count %d" % GameData.weapons.size())
+	assert(GameData.CAR_CATALOG.size() == 20, "FAIL: car count")
+	var expected_prices := [0, 0, 0, 150000, 220000, 300000, 400000, 520000, 650000, 800000, 950000, 1150000, 1350000, 1600000, 1850000, 2100000, 2400000, 2750000, 3100000, 3500000]
+	for i in range(20):
+		assert(int(GameData.CAR_CATALOG[i].price) == expected_prices[i], "FAIL: price car %d" % i)
+	_open_crypto_modal()
+	await get_tree().process_frame
+	var web3_txt := _v94_collect_text(modal_panel)
+	assert(web3_txt.contains("Trust Wallet") or web3_txt.contains("TRUST"), "FAIL: Web3 wallet UI missing")
+	modal_panel.visible = false
+	_open_profile_modal()
+	await get_tree().process_frame
+	var prof_txt := _v94_collect_text(modal_panel)
+	assert(prof_txt.contains("Solana Receiving Address") and prof_txt.contains("Bnb Receiving Address"), "FAIL: Profile rewards form missing")
+	modal_panel.visible = false
+	print("PASS [2/7] Existing features intact: 55 weapons, 20 supercars & prices, Web3 wallet UI, Profile Rewards Form")
+
+	# 3) Tier burst behaviour
+	GameData.unlocked_level = 100
+	for c in GameData.CAR_CATALOG:
+		GameData.get_car_state(str(c.id))["owned"] = true
+	# Car 4 (idx 3) on Level 15 -> NO burst
+	GameData.current_level = 15
+	GameData.selected_car_id = str(GameData.CAR_CATALOG[3].id)
+	_start_selected_race()
+	race_ctrl.skip_countdown_now()
+	assert(not race_ctrl.is_starter_on_pro_level, "FAIL: Car 4 on L15 should not be under tier")
+	_v94_sim(26.0)
+	assert(not race_ctrl.starter_burst_done, "FAIL: Car 4 burst on Level 15!")
+	print("PASS [3a/7] Car 4 on Level 15 does NOT burst (race_time=%.1f)" % race_ctrl.race_time)
+	# Car 4 on Level 16 -> burst with requires Car 5
+	_enter_garage()
+	GameData.current_level = 16
+	GameData.selected_car_id = str(GameData.CAR_CATALOG[3].id)
+	_refresh_garage_ui()
+	await get_tree().process_frame
+	var warn := level_info_lbl.text
+	assert(warn.contains("Level 16 requires Car 5"), "FAIL: garage warning: " + warn)
+	print("PASS [3b/7] Garage warning: ", warn)
+	_start_selected_race()
+	race_ctrl.skip_countdown_now()
+	assert(race_ctrl.is_starter_on_pro_level, "FAIL: Car 4 on L16 must be under tier")
+	_v94_sim(30.0)
+	for _i in range(4):
+		await get_tree().process_frame
+	assert(race_ctrl.starter_burst_done and race_ctrl.is_finished, "FAIL: Car 4 did not burst on Level 16")
+	assert(burst_panel.visible and burst_msg_lbl.text.contains("requires Car 5"), "FAIL: burst popup: " + burst_msg_lbl.text)
+	print("PASS [3c/7] Car 4 on Level 16 BURST -> ", burst_msg_lbl.text.replace("\n", " | "))
+	await get_tree().process_frame
+	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v9.4-tier-warning.png")
+	print("SAVED_SHOT: preview-v9.4-tier-warning.png")
+	# Starter on L11 still bursts; Car 5 on L16 ok; Car 19 on L90 burst; Car 20 on L100 ok; L10 starter ok
+	var cases := [[0, 11, true], [2, 11, true], [3, 11, false], [4, 16, false], [4, 20, false], [4, 21, true], [9, 50, true], [10, 50, false], [17, 90, true], [18, 90, false], [17, 91, true], [18, 91, true], [19, 100, false], [0, 10, false], [2, 10, false]]
+	for cs in cases:
+		_enter_garage()
+		GameData.current_level = int(cs[1])
+		GameData.selected_car_id = str(GameData.CAR_CATALOG[int(cs[0])].id)
+		_start_selected_race()
+		race_ctrl.skip_countdown_now()
+		assert(race_ctrl.is_starter_on_pro_level == bool(cs[2]), "FAIL: Car %d on L%d under-tier flag %s" % [int(cs[0]) + 1, int(cs[1]), str(race_ctrl.is_starter_on_pro_level)])
+	print("PASS [3d/7] Tier flags correct for %d car/level combinations" % cases.size())
+
+	# 4) Boss Levels 95-100 with Car 20: BUSTED
+	_enter_garage()
+	GameData.current_level = 98
+	GameData.selected_car_id = str(GameData.CAR_CATALOG[19].id)
+	_start_selected_race()
+	race_ctrl.skip_countdown_now()
+	assert(race_ctrl.boss_level and not race_ctrl.is_starter_on_pro_level, "FAIL: L98 boss flag / Car 20 tier")
+	assert(race_ctrl.police_cars.size() == 5, "FAIL: boss police count %d" % race_ctrl.police_cars.size())
+	assert(race_ctrl.police_heli != null, "FAIL: no helicopter on L98")
+	var money_before := GameData.money
+	# Let the boss chase develop naturally for a few seconds, then pin the player
+	for _s in range(40):
+		race_ctrl._process(0.1)
+	var bombs_seen := 0
+	for pr in race_ctrl.projectiles:
+		if bool(pr.get("boss_bomb", false)):
+			bombs_seen += 1
+	print("INFO: boss bombs in flight after 4s = %d, heli_bomb_cd=%.2f" % [bombs_seen, race_ctrl.heli_bomb_cd])
+	# Screenshot of boss HUD with busted meter visible
+	race_ctrl.busted_meter = maxf(race_ctrl.busted_meter, 46.0)
+	race_ctrl._process(0.05)
+	for _i in range(6):
+		await get_tree().process_frame
+	assert(busted_box.visible, "FAIL: busted HUD not visible")
+	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v9.4-boss-l98.png")
+	print("SAVED_SHOT: preview-v9.4-boss-l98.png (busted label: %s)" % busted_lbl.text)
+	# Pin player: slow + police alongside, bombs disabled by moving heli bombs away
+	var guard := 0
+	while not race_ctrl.is_finished and guard < 600:
+		guard += 1
+		race_ctrl.player_speed = 20.0
+		var k := 0
+		for p in race_ctrl.police_cars:
+			p.ko_t = 0.0
+			p.z = race_ctrl.player_z + (1.0 if k % 2 == 0 else -2.0)
+			p.lane_x = race_ctrl.player_lane_x + (2.6 if k % 2 == 0 else -2.6)
+			k += 1
+		# keep bombs from landing on player during busted test
+		for pr in race_ctrl.projectiles:
+			if bool(pr.get("boss_bomb", false)):
+				pr.pos.x += 60.0
+				if is_instance_valid(pr.node):
+					pr.node.position.x += 60.0
+		race_ctrl._process(0.1)
+	for _i in range(4):
+		await get_tree().process_frame
+	assert(race_ctrl.busted_done and race_ctrl.is_finished, "FAIL: BUSTED did not trigger (meter=%.1f)" % race_ctrl.busted_meter)
+	assert(boss_loss_panel.visible and boss_loss_hdr.text == "BUSTED BY POLICE!", "FAIL: busted panel")
+	assert(GameData.money == money_before, "FAIL: prize paid on busted")
+	assert(race_ctrl.player_speed == 0.0, "FAIL: player not stopped")
+	print("PASS [4/7] Level 98 BUSTED BY POLICE triggered (meter=%.0f%%), loss panel shown, prize $0" % race_ctrl.busted_meter)
+
+	# 5) Helicopter bomb burst on Level 98
+	boss_loss_panel.visible = false
+	_enter_garage()
+	GameData.current_level = 98
+	GameData.selected_car_id = str(GameData.CAR_CATALOG[19].id)
+	_start_selected_race()
+	race_ctrl.skip_countdown_now()
+	money_before = GameData.money
+	guard = 0
+	var carpet := 0
+	while not race_ctrl.is_finished and guard < 400:
+		guard += 1
+		# keep police away so busted doesn't trigger first; keep speed healthy
+		for p in race_ctrl.police_cars:
+			p.z = race_ctrl.player_z + 80.0
+		# force player to sit still in lane so a predicted bomb lands on it
+		race_ctrl._process(0.05)
+		var nb := 0
+		for pr in race_ctrl.projectiles:
+			if bool(pr.get("boss_bomb", false)):
+				nb += 1
+		carpet = maxi(carpet, nb)
+	for _i in range(4):
+		await get_tree().process_frame
+	print("INFO: L98 heli test finished=%s heli_bomb_burst=%s busted=%s tier_burst=%s max simultaneous boss bombs=%d t=%.1f" % [str(race_ctrl.is_finished), str(race_ctrl.heli_bomb_burst_done), str(race_ctrl.busted_done), str(race_ctrl.starter_burst_done), carpet, race_ctrl.race_time])
+	assert(race_ctrl.heli_bomb_burst_done, "FAIL: helicopter bomb burst did not trigger")
+	assert(boss_loss_panel.visible and boss_loss_hdr.text == "CAR BURST — HIT BY HELICOPTER BOMB!", "FAIL: heli bomb panel")
+	assert(GameData.money == money_before and race_ctrl.player_hp == 0.0, "FAIL: heli burst prize/hp")
+	print("PASS [5/7] Level 98 HELICOPTER BOMB CAR BURST triggered, loss panel shown, prize $0")
+
+	# 6) No regression on Levels 10-94
+	for lv in [10, 11, 50, 81, 90, 94]:
+		_enter_garage()
+		GameData.current_level = lv
+		GameData.selected_car_id = str(GameData.CAR_CATALOG[19].id)
+		_start_selected_race()
+		race_ctrl.skip_countdown_now()
+		assert(not race_ctrl.boss_level, "FAIL: boss flag on L%d" % lv)
+		if lv >= 11:
+			assert(race_ctrl.police_cars.size() <= 4, "FAIL: police count changed on L%d" % lv)
+		for _s in range(120):
+			race_ctrl._process(0.1)
+			for pr in race_ctrl.projectiles:
+				assert(not bool(pr.get("boss_bomb", false)), "FAIL: boss bomb on L%d" % lv)
+		assert(race_ctrl.busted_meter == 0.0 and not race_ctrl.busted_done and not race_ctrl.heli_bomb_burst_done, "FAIL: boss mechanic on L%d" % lv)
+		assert(not busted_box.visible, "FAIL: busted HUD on L%d" % lv)
+	print("PASS [6/7] Levels 10-94: no boss mechanics, police count unchanged, no busted HUD")
+
+	# Brightness check
+	_enter_garage()
+	var bright := []
+	for lv in [1, 5, 30, 60, 98]:
+		GameData.current_level = lv
+		_start_selected_race()
+		var env: Environment = world_env.environment
+		assert(not env.adjustment_enabled and not env.glow_enabled, "FAIL: FBO enabled")
+		assert(env.tonemap_exposure >= 1.18 and env.ambient_light_energy >= 0.78, "FAIL: brightness L%d" % lv)
+		bright.append("L%d(%s) exp=%.2f amb=%.2f sun=%.2f" % [lv, str(race_ctrl.level_cfg.biome.name), env.tonemap_exposure, env.ambient_light_energy, sun.light_energy])
+	_enter_garage()
+	print("PASS [6b/7] In-race brightness (FBOs off): ", " | ".join(bright), " | garage exp=%.2f amb=%.2f" % [world_env.environment.tonemap_exposure, world_env.environment.ambient_light_energy])
+
+	# 7) 5-consecutive-race RAM/VRAM
+	var ram_seq := []
+	var vram_seq := []
+	for seq_lvl in [1, 16, 50, 94, 98]:
+		GameData.current_level = seq_lvl
+		GameData.selected_car_id = str(GameData.CAR_CATALOG[19].id)
+		_start_selected_race()
+		race_ctrl.skip_countdown_now()
+		for _stp in range(30):
+			race_ctrl._process(0.1)
+		await get_tree().process_frame
+		ram_seq.append(snappedf(Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0, 0.1))
+		vram_seq.append(snappedf(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0, 0.1))
+	var orph := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
+	assert(orph == 0, "FAIL: Orphan nodes leaked: %d" % orph)
+	print("PASS [7/7] 5-Race RAM/VRAM -> RAM_MB=%s | VRAM_MB=%s | orphans=%d" % [str(ram_seq), str(vram_seq), orph])
+	print("ALL_V940_AUTOMATED_TESTS_PASSED!")
+	get_tree().quit(0)
+
+func _v94_collect_text(n: Node) -> String:
+	var out := ""
+	if n is Label:
+		out += (n as Label).text + "\n"
+	elif n is Button:
+		out += (n as Button).text + "\n"
+	for c in n.get_children():
+		out += _v94_collect_text(c)
+	return out

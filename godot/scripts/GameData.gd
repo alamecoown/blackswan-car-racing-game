@@ -307,6 +307,16 @@ func get_car_index(car_id: String) -> int:
 func is_starter_car(car_id: String) -> bool:
 	return get_car_index(car_id) <= 2
 
+# v9.4.0 TIER GATING: Levels 1-10 allow starter cars (index 0). From Level 11, every 5 levels
+# the minimum required supercar index rises by 1: L11-15 -> Car 4 (idx 3) ... L91-100 -> Car 20 (idx 19).
+func get_required_car_index_for_level(level: int) -> int:
+	if level <= 10:
+		return 0
+	return clampi(3 + int((level - 11) / 5), 3, CAR_CATALOG.size() - 1)
+
+func is_car_under_tier_for_level(car_idx: int, level: int) -> bool:
+	return car_idx < get_required_car_index_for_level(level)
+
 func get_car_meta(car_id: String) -> Dictionary:
 	for c in CAR_CATALOG:
 		if c.id == car_id:
