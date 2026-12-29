@@ -108,6 +108,16 @@ func stop_all_loops() -> void:
 		if lp.playing:
 			lp.stop()
 
+func set_bgm_muted(muted: bool) -> void:
+	if bgm_player == null:
+		return
+	if muted:
+		if _bgm_tween != null and _bgm_tween.is_valid():
+			_bgm_tween.kill()
+		bgm_player.stop()
+	else:
+		set_bgm_mode(false)
+
 func set_bgm_mode(in_race: bool) -> void:
 	_bgm_target_db = -14.5 if in_race else -1.5
 	if bgm_player == null:

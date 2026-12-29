@@ -3,6 +3,7 @@ class_name RaceController
 
 signal hud_updated(state: Dictionary)
 signal race_finished(position: int, reward: float, time_sec: float)
+signal car_burst_occurred(car_name: String, level: int)
 signal toast_message(msg: String, color: Color)
 signal countdown_updated(text: String, color: Color, visible_on: bool)
 
@@ -30,6 +31,9 @@ var is_running: bool = false
 var is_paused: bool = false
 var is_finished: bool = false
 var finish_cam_timer: float = 0.0
+var is_starter_on_pro_level: bool = false
+var starter_burst_warned: bool = false
+var starter_burst_done: bool = false
 
 # Controls
 var joy_input: Vector2 = Vector2.ZERO
@@ -124,6 +128,9 @@ func start_race(lvl: int, env_node: WorldEnvironment, sun_node: DirectionalLight
 	is_running = true
 	is_paused = false
 	is_finished = false
+	is_starter_on_pro_level = (int(level_cfg.level) >= 11 and GameData.is_starter_car(car_id))
+	starter_burst_warned = false
+	starter_burst_done = false
 
 	_spawn_rivals()
 	_spawn_civilian_traffic()
@@ -541,6 +548,7 @@ func _process(delta: float) -> void:
 
 	_flash_t += delta
 	if is_finished:
+		_update_projectiles_and_explosions(delta)
 		_update_finish_camera(delta)
 		return
 
@@ -651,6 +659,21 @@ func _process(delta: float) -> void:
 	_update_dropped_traps(delta)
 	_update_targeting()
 	_update_audio_loops()
+
+	# v9.2.0 MANDATORY CAR UPGRADE RULE (Levels 11-100):
+	# Starter cars (Cars 1-3, indices 0..2) CANNOT win Levels 11-100 even when fully upgraded — they overheat & BURST mid-race!
+	var race_progress := clampf(-player_z / float(level_cfg.track_length), 0.0, 1.0)
+	if is_starter_on_pro_level and not starter_burst_done:
+		if (race_time >= 17.0 or race_progress >= 0.25):
+			if not starter_burst_warned:
+				starter_burst_warned = true
+				emit_signal("toast_message", "ENGINE OVERHEATING! Starter car cannot handle Level 11+! UPDATE YOUR CAR MODEL!", Color(1.0, 0.22, 0.08))
+				AudioManager.play_sfx("fire_burn", -1.5)
+			player_hp = maxf(18.0, player_hp - delta * 18.0)
+			camera_shake = maxf(camera_shake, 0.35)
+		if race_time >= 22.0 or race_progress >= 0.35:
+			_trigger_starter_car_burst()
+			return
 
 	# Check Finish Line
 	if player_z <= -float(level_cfg.track_length):
@@ -1062,6 +1085,40 @@ func _compute_player_position() -> int:
 		if float(r.z) < player_z:
 			pos += 1
 	return pos
+
+func trigger_starter_burst_now() -> void:
+	if is_starter_on_pro_level and not starter_burst_done:
+		_trigger_starter_car_burst()
+
+func _trigger_starter_car_burst() -> void:
+	starter_burst_done = true
+	is_finished = true
+	finish_cam_timer = 0.0
+	player_hp = 0.0
+	player_speed = 0.0
+	camera_shake = 1.8
+	AudioManager.stop_all_loops()
+	AudioManager.play_sfx("explosion", 0.0)
+	AudioManager.play_sfx("crash_metal", -1.0)
+	if player_car != null:
+		var p := player_car.global_position
+		_spawn_explosion(p + Vector3(0.0, 1.0, 0.0), 2.4)
+		_spawn_explosion(p + Vector3(-1.3, 0.8, -1.2), 1.8)
+		_spawn_explosion(p + Vector3(1.3, 1.2, 0.8), 1.6)
+		player_car.rotation_degrees = Vector3(14.0, 26.0, 28.0)
+		player_car.position.y += 0.35
+		var fire: Node3D = player_car.get_node_or_null("Visual/DamageFire")
+		var smoke: Node3D = player_car.get_node_or_null("Visual/DamageSmoke")
+		if fire != null:
+			fire.visible = true
+		if smoke != null:
+			smoke.visible = true
+	var st := GameData.get_car_state(GameData.selected_car_id)
+	st["damage"] = 100.0
+	GameData.races += 1
+	GameData.save_game()
+	var cmeta := GameData.get_car_meta(GameData.selected_car_id)
+	emit_signal("car_burst_occurred", str(cmeta.name), int(level_cfg.level))
 
 func _on_finish_crossed() -> void:
 	is_finished = true

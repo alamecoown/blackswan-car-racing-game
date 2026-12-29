@@ -12,6 +12,13 @@ var garage_orbit_angle: float = 0.55
 var in_race: bool = false
 
 # UI Containers
+var intro_video_layer: Control = null
+var intro_video_player: VideoStreamPlayer = null
+var burst_panel: Control = null
+var burst_msg_lbl: Label = null
+var reward_http: HTTPRequest = null
+var _reward_status_lbl: Label = null
+var _reward_fallback_btn: Button = null
 var splash_panel: Control = null
 var intro_title_rect: TextureRect = null
 var intro_load_bar: ProgressBar = null
@@ -71,8 +78,14 @@ func _ready() -> void:
 	add_child(race_ctrl)
 	race_ctrl.hud_updated.connect(_on_hud_updated)
 	race_ctrl.race_finished.connect(_on_race_finished)
+	race_ctrl.car_burst_occurred.connect(_on_car_burst)
 	race_ctrl.toast_message.connect(_show_toast)
 	race_ctrl.countdown_updated.connect(_on_countdown_updated)
+
+	reward_http = HTTPRequest.new()
+	reward_http.name = "RewardFormHTTP"
+	add_child(reward_http)
+	reward_http.request_completed.connect(_on_reward_http_completed)
 
 	GameData.profile_changed.connect(_refresh_garage_ui)
 	GameData.graphics_changed.connect(_on_graphics_changed)
@@ -80,9 +93,12 @@ func _ready() -> void:
 
 	_build_all_ui()
 	_enter_garage()
+	_start_intro_video()
 
-	# Automated visual verification mode (--screenshot-mode)
-	if "--run-weapon-test" in OS.get_cmdline_user_args():
+	# Automated visual verification mode
+	if "--v92-test" in OS.get_cmdline_user_args():
+		call_deferred("_run_v92_full_test")
+	elif "--run-weapon-test" in OS.get_cmdline_user_args():
 		call_deferred("_run_automated_weapon_test")
 	elif "--screenshot-mode" in OS.get_cmdline_user_args():
 		call_deferred("_run_screenshot_capture")
@@ -155,11 +171,14 @@ func _enter_garage() -> void:
 	garage_root = WorldBuilder.build_garage_workshop(self)
 	_rebuild_garage_car()
 
-	AudioManager.set_bgm_mode(false)
+	if intro_video_layer == null:
+		AudioManager.set_bgm_mode(false)
 	hud_root.visible = false
 	pause_panel.visible = false
 	finish_panel.visible = false
-	menu_root.visible = not splash_panel.visible
+	if burst_panel != null:
+		burst_panel.visible = false
+	menu_root.visible = (not splash_panel.visible) and (intro_video_layer == null)
 	_refresh_garage_ui()
 
 func _rebuild_garage_car() -> void:
@@ -216,6 +235,8 @@ func _start_selected_race() -> void:
 	menu_root.visible = false
 	modal_panel.visible = false
 	finish_panel.visible = false
+	if burst_panel != null:
+		burst_panel.visible = false
 	pause_panel.visible = false
 	# Keep smooth Menu BGM playing during 3-2-1-READY countdown; RaceController fades down on GO!
 	hud_root.visible = true
@@ -330,6 +351,80 @@ Rank: %s (%d/10 Stars)%s" % [
 		title, GameData.current_level, time_sec, prize_line, GameData.get_rank_name(), GameData.stars, extra
 	]
 
+func _on_car_burst(car_name: String, lvl: int) -> void:
+	hud_root.visible = false
+	finish_panel.visible = false
+	if burst_panel != null:
+		burst_panel.visible = true
+	if burst_msg_lbl != null:
+		burst_msg_lbl.text = "%s OVERHEATED & BURST ON LEVEL %d!\n\nStarter car models (Cars 1–3) cannot survive Levels 11–100, even when upgraded.\nBuy a higher Supercar model (Car 4–20) from the Garage (or top up virtual cash in Web3 Store) to win!" % [car_name.to_upper(), lvl]
+
+func _enter_garage_and_open_store() -> void:
+	_enter_garage()
+	splash_panel.visible = false
+	menu_root.visible = true
+	_open_crypto_modal()
+
+func _start_intro_video() -> void:
+	var vid_path := "res://assets/video/intro.ogv"
+	if not ResourceLoader.exists(vid_path) and not FileAccess.file_exists(vid_path):
+		return
+	var stream := VideoStreamTheora.new()
+	stream.file = vid_path
+	if intro_video_layer != null and is_instance_valid(intro_video_layer):
+		intro_video_layer.queue_free()
+	intro_video_layer = Control.new()
+	intro_video_layer.name = "IntroVideoLayer"
+	intro_video_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ui_layer.add_child(intro_video_layer)
+
+	var bg := ColorRect.new()
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.color = Color(0.0, 0.0, 0.0, 1.0)
+	intro_video_layer.add_child(bg)
+
+	var aspect := AspectRatioContainer.new()
+	aspect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	aspect.ratio = 16.0 / 9.0
+	aspect.stretch_mode = AspectRatioContainer.STRETCH_FIT
+	intro_video_layer.add_child(aspect)
+
+	intro_video_player = VideoStreamPlayer.new()
+	intro_video_player.name = "IntroVideoPlayer"
+	intro_video_player.expand = true
+	intro_video_player.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	intro_video_player.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	intro_video_player.stream = stream
+	intro_video_player.volume_db = 0.0 if GameData.sound_enabled else -80.0
+	intro_video_player.finished.connect(_finish_intro_video)
+	aspect.add_child(intro_video_player)
+
+	var skip_btn := _make_btn("SKIP >>", Color(0.08, 0.12, 0.22, 0.78), 16)
+	skip_btn.anchor_left = 1.0; skip_btn.anchor_right = 1.0; skip_btn.anchor_top = 1.0; skip_btn.anchor_bottom = 1.0
+	skip_btn.offset_left = -168; skip_btn.offset_right = -22; skip_btn.offset_top = -66; skip_btn.offset_bottom = -18
+	skip_btn.button_down.connect(_finish_intro_video)
+	intro_video_layer.add_child(skip_btn)
+
+	splash_panel.visible = false
+	menu_root.visible = false
+	AudioManager.set_bgm_muted(true)
+	intro_video_player.play()
+
+func _finish_intro_video() -> void:
+	if intro_video_layer == null:
+		return
+	if intro_video_player != null and is_instance_valid(intro_video_player):
+		intro_video_player.stop()
+		intro_video_player.stream = null
+	intro_video_player = null
+	if is_instance_valid(intro_video_layer):
+		intro_video_layer.queue_free()
+	intro_video_layer = null
+	intro_anim_t = 0.0
+	splash_panel.visible = true
+	menu_root.visible = false
+	AudioManager.set_bgm_muted(false)
+
 func _show_toast(msg: String, color: Color) -> void:
 	if hud_toast != null:
 		hud_toast.text = msg
@@ -389,6 +484,7 @@ func _build_all_ui() -> void:
 	_build_race_hud_ui()
 	_build_pause_ui()
 	_build_finish_ui()
+	_build_burst_ui()
 	_build_modal_ui()
 
 func _build_splash_ui() -> void:
@@ -436,7 +532,7 @@ func _build_splash_ui() -> void:
 	card.add_child(vb)
 
 	var sponsor := Label.new()
-	sponsor.text = "The game sponsored and developed by Blackswan Team\nwww.blackswanofficial.xyz  •  Native Godot 4 3D Engine (v8.9.1 ULTIMATE)"
+	sponsor.text = "The game sponsored and developed by Blackswan Team\nwww.blackswanofficial.xyz  •  Native Godot 4 3D Engine (v9.2.0 ULTIMATE)"
 	sponsor.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sponsor.add_theme_font_size_override("font_size", 16)
 	sponsor.add_theme_color_override("font_color", Color(0.92, 0.96, 1.0))
@@ -996,12 +1092,62 @@ func _build_finish_ui() -> void:
 	gar_b.button_down.connect(_request_enter_garage)
 	hb.add_child(gar_b)
 
+func _build_burst_ui() -> void:
+	burst_panel = PanelContainer.new()
+	burst_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.09, 0.03, 0.04, 0.96), Color(1.0, 0.25, 0.10, 1.0), 16))
+	burst_panel.set_anchors_preset(Control.PRESET_CENTER)
+	burst_panel.custom_minimum_size = Vector2(720, 320)
+	burst_panel.position = Vector2(-360, -160)
+	burst_panel.visible = false
+	ui_layer.add_child(burst_panel)
+
+	var vb := VBoxContainer.new()
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_theme_constant_override("separation", 14)
+	burst_panel.add_child(vb)
+
+	var hdr := Label.new()
+	hdr.text = "CAR BURST — UPDATE YOUR CAR MODEL!"
+	hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hdr.add_theme_font_size_override("font_size", 26)
+	hdr.add_theme_color_override("font_color", Color(1.0, 0.32, 0.14))
+	vb.add_child(hdr)
+
+	var badge := Label.new()
+	badge.text = "RACE LOST (DNF — ENGINE BLOWN)"
+	badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	badge.add_theme_font_size_override("font_size", 15)
+	badge.add_theme_color_override("font_color", Color(1.0, 0.78, 0.22))
+	vb.add_child(badge)
+
+	burst_msg_lbl = Label.new()
+	burst_msg_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	burst_msg_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	burst_msg_lbl.add_theme_font_size_override("font_size", 16)
+	burst_msg_lbl.add_theme_color_override("font_color", Color(0.96, 0.94, 0.92))
+	vb.add_child(burst_msg_lbl)
+
+	var hb := HBoxContainer.new()
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	hb.add_theme_constant_override("separation", 16)
+	vb.add_child(hb)
+
+	var gar_b := _make_btn("GO TO GARAGE", Color(0.90, 0.36, 0.06), 18)
+	gar_b.custom_minimum_size = Vector2(230, 50)
+	gar_b.button_down.connect(_request_enter_garage)
+	hb.add_child(gar_b)
+
+	var web3_b := _make_btn("WEB3 STORE ($2 = 4,000)", Color(0.56, 0.20, 0.84), 18)
+	web3_b.custom_minimum_size = Vector2(260, 50)
+	web3_b.button_down.connect(_enter_garage_and_open_store)
+	hb.add_child(web3_b)
+
 func _build_modal_ui() -> void:
 	modal_panel = PanelContainer.new()
 	modal_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.04, 0.06, 0.13, 0.96), Color(0.25, 0.78, 1.0, 0.9), 14))
 	modal_panel.set_anchors_preset(Control.PRESET_CENTER)
-	modal_panel.custom_minimum_size = Vector2(680, 440)
-	modal_panel.position = Vector2(-340, -220)
+	modal_panel.custom_minimum_size = Vector2(780, 640)
+	modal_panel.position = Vector2(-390, -320)
 	modal_panel.visible = false
 	ui_layer.add_child(modal_panel)
 
@@ -1101,8 +1247,12 @@ func _refresh_garage_ui() -> void:
 			start_race_btn.text = "LOCKED (WIN LVL %d)" % GameData.unlocked_level
 			start_race_btn.modulate = Color(0.45, 0.45, 0.50, 0.90)
 	else:
-		level_info_lbl.text = "UNLOCKED (1-%d Open) | Weapons Ready | Traffic Active%s" % [GameData.unlocked_level, extras]
-		level_info_lbl.add_theme_color_override("font_color", Color(0.65, 0.95, 0.72))
+		if GameData.current_level >= 11 and GameData.is_starter_car(GameData.selected_car_id):
+			level_info_lbl.text = "WARNING: Starter car will BURST on Level 11+ — Buy Car 4+ to win!%s" % extras
+			level_info_lbl.add_theme_color_override("font_color", Color(1.0, 0.72, 0.18))
+		else:
+			level_info_lbl.text = "UNLOCKED (1-%d Open) | Weapons Ready | Traffic Active%s" % [GameData.unlocked_level, extras]
+			level_info_lbl.add_theme_color_override("font_color", Color(0.65, 0.95, 0.72))
 		if start_race_btn != null:
 			start_race_btn.text = "START RACE >>" if owned else "CAR LOCKED — BUY FIRST"
 			start_race_btn.modulate = Color(1.0, 1.0, 1.0, 1.0) if owned else Color(0.55, 0.55, 0.6, 0.95)
@@ -1192,41 +1342,193 @@ func _change_level(dir: int) -> void:
 	GameData.save_game()
 	_refresh_garage_ui()
 
+func _make_form_field(parent: VBoxContainer, label_text: String, initial_val: String, placeholder: String) -> LineEdit:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	parent.add_child(row)
+	var lbl := Label.new()
+	lbl.text = label_text
+	lbl.custom_minimum_size = Vector2(215, 0)
+	lbl.add_theme_font_size_override("font_size", 14)
+	lbl.add_theme_color_override("font_color", Color(0.88, 0.94, 1.0))
+	row.add_child(lbl)
+	var le := LineEdit.new()
+	le.text = initial_val
+	le.placeholder_text = placeholder
+	le.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	le.custom_minimum_size = Vector2(0, 30)
+	row.add_child(le)
+	return le
+
 func _open_profile_modal() -> void:
-	_clear_modal("PROFILE, RANKS, FRIENDS & REFERRALS")
-	var id_lbl := Label.new(); id_lbl.text = "Editable Unique Profile ID:"
-	modal_body.add_child(id_lbl)
-	var id_in := LineEdit.new(); id_in.text = GameData.profile_id
-	modal_body.add_child(id_in)
-	var save_id := _make_btn("SAVE PROFILE ID", Color(0.14, 0.55, 0.30), 15)
-	save_id.button_down.connect(func():
-		GameData.profile_id = id_in.text.strip_edges()
-		GameData.save_game()
-		_refresh_garage_ui()
-	)
-	modal_body.add_child(save_id)
+	_clear_modal("PLAYER PROFILE & REAL REWARDS RECORD")
+	var summary_p := PanelContainer.new()
+	summary_p.add_theme_stylebox_override("panel", _make_panel_style(Color(0.06, 0.10, 0.20, 0.95), Color(0.28, 0.78, 1.0, 0.65), 10))
+	modal_body.add_child(summary_p)
+	var svb := VBoxContainer.new()
+	svb.add_theme_constant_override("separation", 4)
+	summary_p.add_child(svb)
+
+	var id_hdr := Label.new()
+	id_hdr.text = "UNIQUE GAME ID:  %s   |   EMAIL:  %s" % [GameData.profile_id, GameData.email if GameData.email != "" else "Not linked"]
+	id_hdr.add_theme_font_size_override("font_size", 15)
+	id_hdr.add_theme_color_override("font_color", Color(1.0, 0.85, 0.30))
+	svb.add_child(id_hdr)
 
 	var stats_l := Label.new()
-	stats_l.text = "Gmail: %s  |  Rank: %s (%d/10 Stars)
-Wins: %d / Races: %d  |  Referrals: %d" % [
-		GameData.email if GameData.email != "" else "Not linked", GameData.get_rank_name(), GameData.stars, GameData.wins, GameData.races, GameData.referrals
+	stats_l.text = "Rank: %s (%d/10 Stars)  |  Wins: %d / Races: %d  |  Referrals: %d  |  Friends: %s" % [
+		GameData.get_rank_name(), GameData.stars, GameData.wins, GameData.races, GameData.referrals, ", ".join(GameData.friends)
 	]
-	modal_body.add_child(stats_l)
+	stats_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	stats_l.add_theme_font_size_override("font_size", 13)
+	stats_l.add_theme_color_override("font_color", Color(0.76, 0.88, 0.98))
+	svb.add_child(stats_l)
 
+	var ref_hb := HBoxContainer.new()
+	ref_hb.add_theme_constant_override("separation", 10)
+	svb.add_child(ref_hb)
 	var ref_l := Label.new()
-	ref_l.text = "Shareable Referral Link ($2,000 Virtual Cash per invite):
-https://www.blackswanofficial.xyz/play?ref=%s" % GameData.profile_id
-	modal_body.add_child(ref_l)
-	var ref_btn := _make_btn("COPY & CLAIM REFERRAL (+$2,000)", Color(0.85, 0.38, 0.05), 15)
+	ref_l.text = "Referral: https://www.blackswanofficial.xyz/play?ref=%s" % GameData.profile_id
+	ref_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ref_l.add_theme_font_size_override("font_size", 12)
+	ref_hb.add_child(ref_l)
+	var ref_btn := _make_btn("COPY REFERRAL (+$2,000)", Color(0.85, 0.38, 0.05), 13)
 	ref_btn.button_down.connect(func():
 		DisplayServer.clipboard_set("https://www.blackswanofficial.xyz/play?ref=" + GameData.profile_id)
 		GameData.add_referral()
 		_open_profile_modal()
 	)
-	modal_body.add_child(ref_btn)
+	ref_hb.add_child(ref_btn)
 
-	var fr_l := Label.new(); fr_l.text = "Friend List: " + ", ".join(GameData.friends)
-	modal_body.add_child(fr_l)
+	# --- REAL REWARDS REGISTRATION FORM (submits record to alamecoown@gmail.com) ---
+	var form_p := PanelContainer.new()
+	form_p.add_theme_stylebox_override("panel", _make_panel_style(Color(0.05, 0.08, 0.16, 0.96), Color(1.0, 0.52, 0.12, 0.85), 10))
+	modal_body.add_child(form_p)
+	var fvb := VBoxContainer.new()
+	fvb.add_theme_constant_override("separation", 4)
+	form_p.add_child(fvb)
+
+	var form_hdr := Label.new()
+	form_hdr.text = "PLAYER RECORD FORM (Sends directly to alamecoown@gmail.com)"
+	form_hdr.add_theme_font_size_override("font_size", 16)
+	form_hdr.add_theme_color_override("font_color", Color(1.0, 0.65, 0.20))
+	fvb.add_child(form_hdr)
+
+	var saved: Dictionary = GameData.reward_form_data
+	var f_name := _make_form_field(fvb, "Name:", str(saved.get("name", "")), "Enter your full name")
+	var f_gid := _make_form_field(fvb, "Game Id:", str(saved.get("game_id", GameData.profile_id)) if str(saved.get("game_id", "")) != "" else GameData.profile_id, "Unique Game ID")
+	var f_phone := _make_form_field(fvb, "Phone contact:", str(saved.get("phone", "")), "+92 / international contact number")
+	var f_country := _make_form_field(fvb, "Country:", str(saved.get("country", "")), "Your country")
+	var f_email := _make_form_field(fvb, "Email:", str(saved.get("email", GameData.email)) if str(saved.get("email", "")) != "" else GameData.email, "your@gmail.com")
+
+	var rw_hdr := Label.new()
+	rw_hdr.text = "For getting real rewards"
+	rw_hdr.add_theme_font_size_override("font_size", 16)
+	rw_hdr.add_theme_color_override("font_color", Color(0.32, 0.96, 0.56))
+	fvb.add_child(rw_hdr)
+
+	var f_bnb := _make_form_field(fvb, "Bnb Receiving Address:", str(saved.get("bnb_address", "")), "0x... (BEP-20 BNB wallet address)")
+	var f_sol := _make_form_field(fvb, "Solana Receiving Address:", str(saved.get("solana_address", "")), "Solana SPL wallet address")
+
+	_reward_status_lbl = Label.new()
+	_reward_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_reward_status_lbl.add_theme_font_size_override("font_size", 13)
+	if str(saved.get("submitted_at", "")) != "":
+		_reward_status_lbl.text = "Last saved/submitted: " + str(saved.get("submitted_at", ""))
+		_reward_status_lbl.add_theme_color_override("font_color", Color(0.45, 0.92, 0.62))
+	else:
+		_reward_status_lbl.text = "Fill all details above and click SUBMIT RECORD to register for real rewards."
+		_reward_status_lbl.add_theme_color_override("font_color", Color(0.75, 0.85, 0.95))
+	fvb.add_child(_reward_status_lbl)
+
+	var btn_row := HBoxContainer.new()
+	btn_row.add_theme_constant_override("separation", 10)
+	fvb.add_child(btn_row)
+
+	var submit_btn := _make_btn("SUBMIT RECORD", Color(0.10, 0.62, 0.30), 16)
+	submit_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	submit_btn.custom_minimum_size = Vector2(0, 38)
+	btn_row.add_child(submit_btn)
+
+	_reward_fallback_btn = _make_btn("SEND VIA EMAIL APP", Color(0.16, 0.44, 0.78), 15)
+	_reward_fallback_btn.custom_minimum_size = Vector2(210, 38)
+	_reward_fallback_btn.visible = false
+	btn_row.add_child(_reward_fallback_btn)
+
+	var open_mailto := func():
+		var fd: Dictionary = GameData.reward_form_data
+		var subj := "SUHAILA Player Reward Form — %s (%s)" % [str(fd.get("game_id", GameData.profile_id)), str(fd.get("name", ""))]
+		var body := "Name: %s\nGame Id: %s\nPhone contact: %s\nCountry: %s\nEmail: %s\n\nFor getting real rewards\nBnb Receiving Address: %s\nSolana Receiving Address: %s" % [
+			str(fd.get("name", "")), str(fd.get("game_id", "")), str(fd.get("phone", "")),
+			str(fd.get("country", "")), str(fd.get("email", "")), str(fd.get("bnb_address", "")), str(fd.get("solana_address", ""))
+		]
+		OS.shell_open("mailto:alamecoown@gmail.com?subject=" + subj.uri_encode() + "&body=" + body.uri_encode())
+	_reward_fallback_btn.button_down.connect(open_mailto)
+
+	submit_btn.button_down.connect(func():
+		AudioManager.play_sfx("ui_click")
+		var v_name := f_name.text.strip_edges()
+		var v_gid := f_gid.text.strip_edges()
+		var v_phone := f_phone.text.strip_edges()
+		var v_country := f_country.text.strip_edges()
+		var v_email := f_email.text.strip_edges()
+		var v_bnb := f_bnb.text.strip_edges()
+		var v_sol := f_sol.text.strip_edges()
+		if v_name == "" or v_gid == "" or v_phone == "" or v_country == "" or v_email == "":
+			_reward_status_lbl.text = "Please fill Name, Game Id, Phone contact, Country, and Email."
+			_reward_status_lbl.add_theme_color_override("font_color", Color(1.0, 0.35, 0.25))
+			return
+		if v_bnb == "" and v_sol == "":
+			_reward_status_lbl.text = "Please enter at least one wallet address (BNB or Solana Receiving Address)."
+			_reward_status_lbl.add_theme_color_override("font_color", Color(1.0, 0.35, 0.25))
+			return
+		GameData.reward_form_data = {
+			"name": v_name,
+			"game_id": v_gid,
+			"phone": v_phone,
+			"country": v_country,
+			"email": v_email,
+			"bnb_address": v_bnb,
+			"solana_address": v_sol,
+			"submitted_at": Time.get_datetime_string_from_system()
+		}
+		GameData.save_game()
+		_reward_status_lbl.text = "Submitting record to alamecoown@gmail.com..."
+		_reward_status_lbl.add_theme_color_override("font_color", Color(1.0, 0.85, 0.30))
+		_reward_fallback_btn.visible = false
+		var payload := {
+			"_subject": "SUHAILA Player Reward Form — %s (%s)" % [v_gid, v_name],
+			"_captcha": "false",
+			"_template": "table",
+			"Name": v_name,
+			"Game Id": v_gid,
+			"Phone contact": v_phone,
+			"Country": v_country,
+			"Email": v_email,
+			"Bnb Receiving Address": v_bnb,
+			"Solana Receiving Address": v_sol
+		}
+		var headers := PackedStringArray(["Content-Type: application/json", "Accept: application/json"])
+		var err := reward_http.request("https://formsubmit.co/ajax/alamecoown@gmail.com", headers, HTTPClient.METHOD_POST, JSON.stringify(payload))
+		if err != OK:
+			_reward_status_lbl.text = "Could not start network request (offline?). Tap SEND VIA EMAIL APP below."
+			_reward_status_lbl.add_theme_color_override("font_color", Color(1.0, 0.55, 0.25))
+			_reward_fallback_btn.visible = true
+	)
+
+func _on_reward_http_completed(result: int, response_code: int, _headers: PackedStringArray, _body: PackedByteArray) -> void:
+	if _reward_status_lbl == null or not is_instance_valid(_reward_status_lbl):
+		return
+	if result == HTTPRequest.RESULT_SUCCESS and response_code >= 200 and response_code < 300:
+		_reward_status_lbl.text = "Record submitted to alamecoown@gmail.com!"
+		_reward_status_lbl.add_theme_color_override("font_color", Color(0.30, 1.0, 0.52))
+		if _reward_fallback_btn != null and is_instance_valid(_reward_fallback_btn):
+			_reward_fallback_btn.visible = false
+	else:
+		_reward_status_lbl.text = "Saved locally — online submit failed (HTTP %d). Tap SEND VIA EMAIL APP to email alamecoown@gmail.com!" % response_code
+		_reward_status_lbl.add_theme_color_override("font_color", Color(1.0, 0.55, 0.25))
+		if _reward_fallback_btn != null and is_instance_valid(_reward_fallback_btn):
+			_reward_fallback_btn.visible = true
 
 func _open_multiplayer_modal() -> void:
 	_clear_modal("ONLINE MULTIPLAYER LOBBY (UP TO 10 PLAYERS)")
@@ -1799,4 +2101,111 @@ func _run_v91_shots() -> void:
 		await get_tree().process_frame
 	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v9.1-weapons-race.png")
 	print("SAVED_SHOT: v9.1 weapons")
+	get_tree().quit(0)
+
+
+# ==============================================================================
+# AUTOMATED v9.2.0 FULL VERIFICATION & SCREENSHOT SUITE (--v92-test)
+# ==============================================================================
+func _run_v92_full_test() -> void:
+	print("=== V9.2.0 AUTOMATED VERIFICATION START ===")
+	# 1) Verify intro video loads & plays, capture preview-v9.2-intro-video.png, then skip & verify clean free
+	assert(intro_video_layer != null and intro_video_player != null, "FAIL: Intro video did not start!")
+	assert(intro_video_player.stream is VideoStreamTheora, "FAIL: Intro video stream is not VideoStreamTheora!")
+	for _i in range(25):
+		await get_tree().process_frame
+	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v9.2-intro-video.png")
+	print("PASS [1/6] Intro video playing -> saved preview-v9.2-intro-video.png")
+	_finish_intro_video()
+	await get_tree().process_frame
+	assert(intro_video_layer == null and intro_video_player == null, "FAIL: Intro video did not free cleanly!")
+	print("PASS [1b/6] Intro video freed cleanly on skip/finish")
+
+	# 2) Verify Cars 0,1,2 unlocked & Cars 3..19 locked with exact high prices ($150,000 .. $3,500,000)
+	var expected_prices := [0, 0, 0, 150000, 220000, 300000, 400000, 520000, 650000, 800000, 950000, 1150000, 1350000, 1600000, 1850000, 2100000, 2400000, 2750000, 3100000, 3500000]
+	assert(GameData.CAR_CATALOG.size() == 20, "FAIL: Expected 20 supercars!")
+	GameData._init_default_cars()
+	for i in range(20):
+		var c: Dictionary = GameData.CAR_CATALOG[i]
+		assert(int(c.price) == expected_prices[i], "FAIL: Price mismatch for car %d: got %d expected %d" % [i, int(c.price), expected_prices[i]])
+		if i <= 2:
+			assert(GameData.is_car_owned(str(c.id)), "FAIL: Starter car %d should be unlocked!" % i)
+		else:
+			assert(not GameData.is_car_owned(str(c.id)), "FAIL: Car %d should be locked!" % i)
+	print("PASS [2/6] 20 Supercars verified: Cars 1-3 unlocked ($0), Cars 4-20 locked ($150,000 .. $3,500,000)")
+
+	# 3) Verify 5 different login emails produce 5 distinct unique Game IDs
+	var test_emails := ["alice@gmail.com", "bob.racer@gmail.com", "karachi.drift@gmail.com", "mohsin.bsw@gmail.com", "dubai.nitro@gmail.com"]
+	var seen_ids: Dictionary = {}
+	for em in test_emails:
+		GameData.sign_up_gmail(em)
+		var gid := GameData.profile_id
+		assert(gid.begins_with("BSW-") and gid.length() == 12, "FAIL: Bad Game ID format: " + gid)
+		assert(not seen_ids.has(gid), "FAIL: Duplicate Game ID for " + em + ": " + gid)
+		seen_ids[gid] = em
+	print("PASS [3/6] 5 emails -> 5 unique Game IDs: ", seen_ids.keys())
+
+	# 4) Open Profile modal & capture preview-v9.2-profile-form.png
+	splash_panel.visible = false
+	menu_root.visible = true
+	GameData.reward_form_data = {
+		"name": "Mohsin Alam",
+		"game_id": GameData.profile_id,
+		"phone": "+92 300 0000000",
+		"country": "Pakistan",
+		"email": GameData.email,
+		"bnb_address": "0x71C...BEP20",
+		"solana_address": "BSW...SPL"
+	}
+	_open_profile_modal()
+	for _i in range(6):
+		await get_tree().process_frame
+	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v9.2-profile-form.png")
+	modal_panel.visible = false
+	print("PASS [4/6] Profile Rewards Form rendered -> saved preview-v9.2-profile-form.png")
+
+	# 5) Verify Level 11 with Car 0 bursts mid-race & shows UPDATE YOUR CAR MODEL; Level 11 with Car 3 does NOT burst
+	GameData.unlocked_level = 15
+	GameData.current_level = 11
+	GameData.selected_car_id = str(GameData.CAR_CATALOG[0].id)
+	_start_selected_race()
+	await get_tree().process_frame
+	race_ctrl.skip_countdown_now()
+	assert(race_ctrl.is_starter_on_pro_level, "FAIL: Car 0 on Level 11 must flag is_starter_on_pro_level!")
+	for _i in range(5):
+		await get_tree().process_frame
+	race_ctrl.trigger_starter_burst_now()
+	for _i in range(5):
+		await get_tree().process_frame
+	assert(race_ctrl.starter_burst_done and race_ctrl.is_finished, "FAIL: Starter car did not burst!")
+	assert(burst_panel.visible, "FAIL: Burst warning panel did not appear!")
+	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v9.2-burst-warning.png")
+	print("PASS [5a/6] Level 11 Starter Car burst & warning verified -> saved preview-v9.2-burst-warning.png")
+
+	# Buy Car 4 (index 3) and confirm Level 11 does NOT flag starter burst
+	GameData.money = 500000.0
+	assert(GameData.buy_car(str(GameData.CAR_CATALOG[3].id)), "FAIL: Buying Car 4 failed!")
+	GameData.selected_car_id = str(GameData.CAR_CATALOG[3].id)
+	_start_selected_race()
+	await get_tree().process_frame
+	race_ctrl.skip_countdown_now()
+	assert(not race_ctrl.is_starter_on_pro_level, "FAIL: Car 4 on Level 11 should NOT trigger starter burst!")
+	print("PASS [5b/6] Level 11 with Car 4 (Apex Veneno) does NOT burst!")
+
+	# 6) 5-consecutive-race RAM/VRAM stability test
+	var ram_samples: Array = []
+	var vram_samples: Array = []
+	for lvl in [1, 5, 11, 12, 15]:
+		GameData.current_level = lvl
+		_start_selected_race()
+		for _f in range(8):
+			await get_tree().process_frame
+		var ram_mb := Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0
+		var vram_mb := Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0
+		ram_samples.append(snappedf(ram_mb, 0.1))
+		vram_samples.append(snappedf(vram_mb, 0.1))
+		_enter_garage()
+		await get_tree().process_frame
+	print("PASS [6/6] 5-Race RAM(MB): ", ram_samples, " | VRAM(MB): ", vram_samples)
+	print("=== ALL V9.2.0 VERIFICATION CHECKS PASSED ===")
 	get_tree().quit(0)

@@ -60,43 +60,43 @@ const PAINT_PALETTE := [
 const CAR_CATALOG := [
 	{"id": "diablo_v12", "name": "Diablo V12", "tier": "STARTER", "free": true, "price": 0, "default_color": 0, "model": "sport", "spoiler": 0,
 		"base_torque": 62, "base_top_speed": 68, "base_avg_speed": 64, "base_booster": 66, "desc": "Flagship silver & orange twin-jet hypercar."},
-	{"id": "shadow_phantom", "name": "Shadow Phantom", "tier": "PRO", "free": false, "price": 15000, "default_color": 4, "model": "coupe", "spoiler": 1,
+	{"id": "shadow_phantom", "name": "Shadow Phantom", "tier": "STARTER", "free": true, "price": 0, "default_color": 4, "model": "coupe", "spoiler": 1,
 		"base_torque": 70, "base_top_speed": 66, "base_avg_speed": 68, "base_booster": 62, "desc": "Stealth matte coupe built for police chases."},
-	{"id": "valkyrie_gtr", "name": "Valkyrie GT-R", "tier": "PRO", "free": false, "price": 22000, "default_color": 1, "model": "sport", "spoiler": 2,
+	{"id": "valkyrie_gtr", "name": "Valkyrie GT-R", "tier": "STARTER", "free": true, "price": 0, "default_color": 1, "model": "sport", "spoiler": 2,
 		"base_torque": 68, "base_top_speed": 70, "base_avg_speed": 67, "base_booster": 64, "desc": "Midnight blue track interceptor with razor handling."},
-	{"id": "apex_veneno", "name": "Apex Veneno", "tier": "PRO", "free": false, "price": 30000, "default_color": 3, "model": "sport", "spoiler": 1,
+	{"id": "apex_veneno", "name": "Apex Veneno", "tier": "PRO", "free": false, "price": 150000, "default_color": 3, "model": "sport", "spoiler": 1,
 		"base_torque": 66, "base_top_speed": 73, "base_avg_speed": 65, "base_booster": 70, "desc": "Venom lime aero-blade with wild boost."},
-	{"id": "solaris_huracan", "name": "Solaris Huracan", "tier": "PRO", "free": false, "price": 40000, "default_color": 7, "model": "coupe", "spoiler": 0,
+	{"id": "solaris_huracan", "name": "Solaris Huracan", "tier": "PRO", "free": false, "price": 220000, "default_color": 7, "model": "coupe", "spoiler": 0,
 		"base_torque": 72, "base_top_speed": 71, "base_avg_speed": 70, "base_booster": 68, "desc": "Solar gold V10 screamer with relentless pull."},
-	{"id": "blackswan_hyperion", "name": "Blackswan Hyperion", "tier": "ELITE", "free": false, "price": 52000, "default_color": 5, "model": "sport", "spoiler": 2,
+	{"id": "blackswan_hyperion", "name": "Blackswan Hyperion", "tier": "ELITE", "free": false, "price": 300000, "default_color": 5, "model": "sport", "spoiler": 2,
 		"base_torque": 70, "base_top_speed": 76, "base_avg_speed": 69, "base_booster": 74, "desc": "Royal violet hypercar from the Blackswan works."},
-	{"id": "cobra_venom_f5", "name": "Cobra Venom F5", "tier": "ELITE", "free": false, "price": 66000, "default_color": 2, "model": "coupe", "spoiler": 2,
+	{"id": "cobra_venom_f5", "name": "Cobra Venom F5", "tier": "ELITE", "free": false, "price": 400000, "default_color": 2, "model": "coupe", "spoiler": 2,
 		"base_torque": 76, "base_top_speed": 78, "base_avg_speed": 72, "base_booster": 70, "desc": "Crimson top-speed monster with twin turbines."},
-	{"id": "mirage_jesko", "name": "Mirage Jesko", "tier": "ELITE", "free": false, "price": 82000, "default_color": 6, "model": "sport", "spoiler": 0,
+	{"id": "mirage_jesko", "name": "Mirage Jesko", "tier": "ELITE", "free": false, "price": 520000, "default_color": 6, "model": "sport", "spoiler": 0,
 		"base_torque": 74, "base_top_speed": 80, "base_avg_speed": 75, "base_booster": 73, "desc": "Pearl white aero king of the long straights."},
-	{"id": "obsidian_chiron", "name": "Obsidian Chiron", "tier": "ELITE", "free": false, "price": 100000, "default_color": 4, "model": "coupe", "spoiler": 1,
+	{"id": "obsidian_chiron", "name": "Obsidian Chiron", "tier": "ELITE", "free": false, "price": 650000, "default_color": 4, "model": "coupe", "spoiler": 1,
 		"base_torque": 82, "base_top_speed": 77, "base_avg_speed": 76, "base_booster": 72, "desc": "Quad-turbo torque titan in obsidian black."},
-	{"id": "vortex_aventador", "name": "Vortex Aventador", "tier": "ELITE", "free": false, "price": 120000, "default_color": 0, "model": "sport", "spoiler": 1,
+	{"id": "vortex_aventador", "name": "Vortex Aventador", "tier": "ELITE", "free": false, "price": 800000, "default_color": 0, "model": "sport", "spoiler": 1,
 		"base_torque": 78, "base_top_speed": 81, "base_avg_speed": 74, "base_booster": 78, "desc": "Sharp-edged V12 with howling jet thrust."},
-	{"id": "titan_mclaren_p1", "name": "Titan McLaren P1", "tier": "LEGEND", "free": false, "price": 145000, "default_color": 1, "model": "coupe", "spoiler": 0,
+	{"id": "titan_mclaren_p1", "name": "Titan McLaren P1", "tier": "LEGEND", "free": false, "price": 950000, "default_color": 1, "model": "coupe", "spoiler": 0,
 		"base_torque": 80, "base_top_speed": 82, "base_avg_speed": 80, "base_booster": 79, "desc": "Hybrid hypercar with instant electric torque."},
-	{"id": "kestrel_pagani_zonda", "name": "Kestrel Pagani Zonda", "tier": "LEGEND", "free": false, "price": 175000, "default_color": 5, "model": "sport", "spoiler": 2,
+	{"id": "kestrel_pagani_zonda", "name": "Kestrel Pagani Zonda", "tier": "LEGEND", "free": false, "price": 1150000, "default_color": 5, "model": "sport", "spoiler": 2,
 		"base_torque": 83, "base_top_speed": 80, "base_avg_speed": 79, "base_booster": 77, "desc": "Hand-built V12 art with quad exhausts."},
-	{"id": "eclipse_laferrari", "name": "Eclipse LaFerrari", "tier": "LEGEND", "free": false, "price": 210000, "default_color": 2, "model": "sport", "spoiler": 0,
+	{"id": "eclipse_laferrari", "name": "Eclipse LaFerrari", "tier": "LEGEND", "free": false, "price": 1350000, "default_color": 2, "model": "sport", "spoiler": 0,
 		"base_torque": 81, "base_top_speed": 84, "base_avg_speed": 81, "base_booster": 82, "desc": "Crimson hybrid legend with active aero."},
-	{"id": "inferno_gt40", "name": "Inferno GT40", "tier": "LEGEND", "free": false, "price": 250000, "default_color": 7, "model": "coupe", "spoiler": 1,
+	{"id": "inferno_gt40", "name": "Inferno GT40", "tier": "LEGEND", "free": false, "price": 1600000, "default_color": 7, "model": "coupe", "spoiler": 1,
 		"base_torque": 86, "base_top_speed": 79, "base_avg_speed": 82, "base_booster": 76, "desc": "Le Mans endurance brute with brutal torque."},
-	{"id": "tempest_rimac", "name": "Tempest Rimac", "tier": "LEGEND", "free": false, "price": 290000, "default_color": 1, "model": "sport", "spoiler": 1,
+	{"id": "tempest_rimac", "name": "Tempest Rimac", "tier": "LEGEND", "free": false, "price": 1850000, "default_color": 1, "model": "sport", "spoiler": 1,
 		"base_torque": 88, "base_top_speed": 83, "base_avg_speed": 80, "base_booster": 85, "desc": "Electric hypercar with lightning launch."},
-	{"id": "aether_koenigsegg", "name": "Aether Koenigsegg", "tier": "MYTHIC", "free": false, "price": 330000, "default_color": 6, "model": "coupe", "spoiler": 2,
+	{"id": "aether_koenigsegg", "name": "Aether Koenigsegg", "tier": "HYPER", "free": false, "price": 2100000, "default_color": 6, "model": "coupe", "spoiler": 2,
 		"base_torque": 84, "base_top_speed": 88, "base_avg_speed": 83, "base_booster": 84, "desc": "Megacar built to chase 400+ KM/H."},
-	{"id": "falcon_porsche_gt2", "name": "Falcon Porsche GT2", "tier": "MYTHIC", "free": false, "price": 365000, "default_color": 3, "model": "sport", "spoiler": 2,
+	{"id": "falcon_porsche_gt2", "name": "Falcon Porsche GT2", "tier": "HYPER", "free": false, "price": 2400000, "default_color": 3, "model": "sport", "spoiler": 2,
 		"base_torque": 85, "base_top_speed": 86, "base_avg_speed": 86, "base_booster": 82, "desc": "Rear-engine widowmaker tuned for corners."},
-	{"id": "nyx_aston_vulcan", "name": "Nyx Aston Vulcan", "tier": "MYTHIC", "free": false, "price": 395000, "default_color": 4, "model": "coupe", "spoiler": 0,
+	{"id": "nyx_aston_vulcan", "name": "Nyx Aston Vulcan", "tier": "HYPER", "free": false, "price": 2750000, "default_color": 4, "model": "coupe", "spoiler": 0,
 		"base_torque": 87, "base_top_speed": 85, "base_avg_speed": 85, "base_booster": 86, "desc": "Track-only V12 with a giant swan-neck wing."},
-	{"id": "suhaila_sovereign", "name": "Suhaila Sovereign", "tier": "MYTHIC", "free": false, "price": 425000, "default_color": 7, "model": "sport", "spoiler": 1,
+	{"id": "suhaila_sovereign", "name": "Suhaila Sovereign", "tier": "HYPER", "free": false, "price": 3100000, "default_color": 7, "model": "sport", "spoiler": 1,
 		"base_torque": 89, "base_top_speed": 88, "base_avg_speed": 86, "base_booster": 88, "desc": "Royal gold Suhaila flagship with quad jets."},
-	{"id": "blackswan_omega_x", "name": "Blackswan Omega X", "tier": "MYTHIC", "free": false, "price": 450000, "default_color": 5, "model": "coupe", "spoiler": 2,
+	{"id": "blackswan_omega_x", "name": "Blackswan Omega X", "tier": "MYTHIC", "free": false, "price": 3500000, "default_color": 5, "model": "coupe", "spoiler": 2,
 		"base_torque": 90, "base_top_speed": 90, "base_avg_speed": 88, "base_booster": 90, "desc": "Ultimate Blackswan prototype. Nothing faster."}
 ]
 
@@ -196,7 +196,9 @@ var weapons: Array = []
 # Persistent user state
 var email: String = ""
 var signed_up: bool = false
-var profile_id: String = "BSW-770100"
+var profile_id: String = ""
+var email_id_map: Dictionary = {}
+var reward_form_data: Dictionary = {}
 var money: float = 20000.0
 var unlocked_level: int = 10 # Levels 1..10 open by default; Levels 11..100 unlock strictly by winning!
 var highest_won_level: int = 0
@@ -220,6 +222,8 @@ func _ready() -> void:
 	_build_weapons_catalog()
 	_init_default_cars()
 	load_save()
+	if profile_id == "" or profile_id == "BSW-770100":
+		profile_id = generate_unique_game_id(email)
 	apply_graphics_quality(graphics_quality)
 
 func _build_weapons_catalog() -> void:
@@ -292,6 +296,15 @@ func _init_default_cars() -> void:
 			"upgrades": {"speed": 0, "engine": 0, "body": 0, "transmission": 0},
 			"damage": 0.0
 		}
+
+func get_car_index(car_id: String) -> int:
+	for i in range(CAR_CATALOG.size()):
+		if CAR_CATALOG[i].id == car_id:
+			return i
+	return 0
+
+func is_starter_car(car_id: String) -> bool:
+	return get_car_index(car_id) <= 2
 
 func get_car_meta(car_id: String) -> Dictionary:
 	for c in CAR_CATALOG:
@@ -489,8 +502,38 @@ func format_money(val: float) -> String:
 			out = "," + out
 	return ("-$" if n < 0 else "$") + out
 
+func generate_unique_game_id(user_email: String) -> String:
+	var norm := user_email.strip_edges().to_lower()
+	if norm == "":
+		var guest_seed := "GUEST_%d_%d" % [Time.get_unix_time_from_system(), randi()]
+		var ctx_g := HashingContext.new()
+		ctx_g.start(HashingContext.HASH_SHA256)
+		ctx_g.update(guest_seed.to_utf8_buffer())
+		return "BSW-G" + ctx_g.finish().hex_encode().substr(0, 7).to_upper()
+	if email_id_map.has(norm):
+		return str(email_id_map[norm])
+	var salt := 0
+	var gid := ""
+	while true:
+		var payload := "SUHAILA_BSW_V92:" + norm + ("" if salt == 0 else (":" + str(salt)))
+		var ctx := HashingContext.new()
+		ctx.start(HashingContext.HASH_SHA256)
+		ctx.update(payload.to_utf8_buffer())
+		gid = "BSW-" + ctx.finish().hex_encode().substr(0, 8).to_upper()
+		var collision := false
+		for k in email_id_map.keys():
+			if str(email_id_map[k]) == gid and str(k) != norm:
+				collision = true
+				break
+		if not collision:
+			break
+		salt += 1
+	email_id_map[norm] = gid
+	return gid
+
 func sign_up_gmail(user_email: String) -> void:
 	email = user_email.strip_edges()
+	profile_id = generate_unique_game_id(email)
 	if not signed_up:
 		signed_up = true
 		money += 20000.0
@@ -567,7 +610,10 @@ func save_game() -> void:
 		"steer_sensitivity": steer_sensitivity,
 		"sound_enabled": sound_enabled,
 		"car_states": car_states,
-		"car_lock_v91": true
+		"email_id_map": email_id_map,
+		"reward_form_data": reward_form_data,
+		"car_lock_v91": true,
+		"car_lock_v92": true
 	}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
@@ -605,36 +651,26 @@ func load_save() -> void:
 	control_mode = str(parsed.get("control_mode", control_mode))
 	steer_sensitivity = str(parsed.get("steer_sensitivity", steer_sensitivity))
 	sound_enabled = bool(parsed.get("sound_enabled", sound_enabled))
+	if parsed.has("email_id_map") and typeof(parsed.email_id_map) == TYPE_DICTIONARY:
+		email_id_map = parsed.email_id_map
+	if parsed.has("reward_form_data") and typeof(parsed.reward_form_data) == TYPE_DICTIONARY:
+		reward_form_data = parsed.reward_form_data
 	if parsed.has("car_states") and typeof(parsed.car_states) == TYPE_DICTIONARY:
 		for k in parsed.car_states.keys():
 			if car_states.has(k):
 				car_states[k] = parsed.car_states[k]
-	# v9.1.0 STRICT CAR LOCK migration (runs once): only Car #1 stays a free default.
-	# Old free starter defaults (#2 Apex GT-R, #3 Venom Hyper-S -> mapped below) get locked unless purchased.
-	if not bool(parsed.get("car_lock_v91", false)):
-		var saved_states: Dictionary = parsed.get("car_states", {}) if typeof(parsed.get("car_states", {})) == TYPE_DICTIONARY else {}
-		for legacy_paid in [["solaris_gtx", "solaris_huracan"], ["blackswan_apex", "blackswan_hyperion"]]:
-			if saved_states.has(legacy_paid[0]) and bool(saved_states[legacy_paid[0]].get("owned", false)):
-				car_states[legacy_paid[1]]["owned"] = true
-				car_states[legacy_paid[1]]["purchased"] = true
-		if saved_states.has("shadow_phantom") and bool(saved_states["shadow_phantom"].get("owned", false)):
-			car_states["shadow_phantom"]["purchased"] = true
-		for legacy_id in ["apex_gtr", "venom_hyper"]:
-			if saved_states.has(legacy_id) and bool(saved_states[legacy_id].get("purchased", false)):
-				var mapped := "valkyrie_gtr" if legacy_id == "apex_gtr" else "cobra_venom_f5"
-				car_states[mapped]["owned"] = true
-		for i in range(1, CAR_CATALOG.size()):
+	# v9.2.0: Cars 1-3 (indices 0, 1, 2) are ALWAYS unlocked starter models; Cars 4-20 stay locked unless purchased!
+	if not bool(parsed.get("car_lock_v92", false)):
+		for i in range(3, CAR_CATALOG.size()):
 			var cid: String = CAR_CATALOG[i].id
 			if not bool(car_states[cid].get("purchased", false)):
 				car_states[cid]["owned"] = false
-		car_states[CAR_CATALOG[0].id]["owned"] = true
-		if not is_car_owned(selected_car_id):
-			selected_car_id = str(CAR_CATALOG[0].id)
-		save_game()
-	else:
-		car_states[CAR_CATALOG[0].id]["owned"] = true
-		if not car_states.has(selected_car_id):
-			selected_car_id = str(CAR_CATALOG[0].id)
+	for si in range(3):
+		car_states[CAR_CATALOG[si].id]["owned"] = true
+	if not car_states.has(selected_car_id) or not is_car_owned(selected_car_id):
+		selected_car_id = str(CAR_CATALOG[0].id)
+	if email != "" and (profile_id == "" or profile_id == "BSW-770100"):
+		profile_id = generate_unique_game_id(email)
 
 func get_steer_multiplier() -> float:
 	match steer_sensitivity:
