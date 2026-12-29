@@ -199,6 +199,7 @@ var signed_up: bool = false
 var profile_id: String = ""
 var email_id_map: Dictionary = {}
 var reward_form_data: Dictionary = {}
+var credited_tx_hashes: Dictionary = {}
 var money: float = 20000.0
 var unlocked_level: int = 10 # Levels 1..10 open by default; Levels 11..100 unlock strictly by winning!
 var highest_won_level: int = 0
@@ -546,10 +547,28 @@ func add_referral() -> void:
 	save_game()
 	emit_signal("profile_changed")
 
-func credit_crypto_usd(usd_amount: float) -> float:
-	# Exact rate: $2 = 4,000 virtual dollars => $1 = 2,000 virtual dollars
-	var virtual_dollars := usd_amount * 2000.0
+func is_tx_credited(tx_hash: String) -> bool:
+	var key := tx_hash.strip_edges().to_lower()
+	if key == "":
+		return false
+	return credited_tx_hashes.has(key)
+
+func credit_verified_deposit(chain: String, tx_hash: String, usd_amount: float) -> float:
+	# Real on-chain verified deposit only! Minimum $0.50 USD, replay-protected by tx_hash.
+	# Exact rate: $2 USD = 4,000 Virtual Dollars ($1 = 2,000 Virtual Dollars, proportional).
+	var key := tx_hash.strip_edges().to_lower()
+	if key == "" or usd_amount < 0.50:
+		return 0.0
+	if credited_tx_hashes.has(key):
+		return 0.0
+	var virtual_dollars := float(int(round(usd_amount * 2000.0)))
 	money += virtual_dollars
+	credited_tx_hashes[key] = {
+		"chain": chain,
+		"usd": snappedf(usd_amount, 0.01),
+		"virtual_cash": virtual_dollars,
+		"ts": int(Time.get_unix_time_from_system())
+	}
 	save_game()
 	emit_signal("profile_changed")
 	return virtual_dollars
@@ -612,6 +631,7 @@ func save_game() -> void:
 		"car_states": car_states,
 		"email_id_map": email_id_map,
 		"reward_form_data": reward_form_data,
+		"credited_tx_hashes": credited_tx_hashes,
 		"car_lock_v91": true,
 		"car_lock_v92": true
 	}
@@ -655,6 +675,8 @@ func load_save() -> void:
 		email_id_map = parsed.email_id_map
 	if parsed.has("reward_form_data") and typeof(parsed.reward_form_data) == TYPE_DICTIONARY:
 		reward_form_data = parsed.reward_form_data
+	if parsed.has("credited_tx_hashes") and typeof(parsed.credited_tx_hashes) == TYPE_DICTIONARY:
+		credited_tx_hashes = parsed.credited_tx_hashes
 	if parsed.has("car_states") and typeof(parsed.car_states) == TYPE_DICTIONARY:
 		for k in parsed.car_states.keys():
 			if car_states.has(k):

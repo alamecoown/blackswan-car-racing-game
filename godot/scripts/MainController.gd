@@ -19,6 +19,28 @@ var burst_msg_lbl: Label = null
 var reward_http: HTTPRequest = null
 var _reward_status_lbl: Label = null
 var _reward_fallback_btn: Button = null
+var _reward_attempt: int = 0
+var _reward_last_payload: String = ""
+
+# Web3 Real Wallet Connect & On-Chain Verification (v9.3.0)
+var web3_http: HTTPRequest = null
+var web3_price_http: HTTPRequest = null
+var web3_poll_timer: Timer = null
+var web3_selected_chain: String = "bnb"
+var web3_prices: Dictionary = {"BNB": 460.0, "SOL": 60.0, "TRX": 0.28, "ETH": 1550.0}
+var web3_prices_loaded: bool = false
+var pending_deposit_network: String = ""
+var pending_deposit_usd: float = 2.0
+var pending_deposit_started_unix: int = 0
+var pending_baseline_wei: Dictionary = {}
+var pending_baseline_block: Dictionary = {}
+var _web3_verifying: bool = false
+var _web3_status_lbl: Label = null
+var _web3_tx_input: LineEdit = null
+var _web3_usd_input: LineEdit = null
+var _web3_addr_lbl: Label = null
+var _web3_preview_lbl: Label = null
+var _web3_modal_open: bool = false
 var splash_panel: Control = null
 var intro_title_rect: TextureRect = null
 var intro_load_bar: ProgressBar = null
@@ -84,8 +106,26 @@ func _ready() -> void:
 
 	reward_http = HTTPRequest.new()
 	reward_http.name = "RewardFormHTTP"
+	reward_http.timeout = 15.0
 	add_child(reward_http)
 	reward_http.request_completed.connect(_on_reward_http_completed)
+
+	web3_http = HTTPRequest.new()
+	web3_http.name = "Web3ChainHTTP"
+	web3_http.timeout = 12.0
+	add_child(web3_http)
+
+	web3_price_http = HTTPRequest.new()
+	web3_price_http.name = "Web3PriceHTTP"
+	web3_price_http.timeout = 10.0
+	add_child(web3_price_http)
+
+	web3_poll_timer = Timer.new()
+	web3_poll_timer.name = "Web3PollTimer"
+	web3_poll_timer.wait_time = 8.0
+	web3_poll_timer.one_shot = false
+	add_child(web3_poll_timer)
+	web3_poll_timer.timeout.connect(_on_web3_poll_timeout)
 
 	GameData.profile_changed.connect(_refresh_garage_ui)
 	GameData.graphics_changed.connect(_on_graphics_changed)
@@ -96,12 +136,19 @@ func _ready() -> void:
 	_start_intro_video()
 
 	# Automated visual verification mode
-	if "--v92-test" in OS.get_cmdline_user_args():
+	if "--v93-test" in OS.get_cmdline_user_args():
+		call_deferred("_run_v93_full_test")
+	elif "--v92-test" in OS.get_cmdline_user_args():
 		call_deferred("_run_v92_full_test")
 	elif "--run-weapon-test" in OS.get_cmdline_user_args():
 		call_deferred("_run_automated_weapon_test")
 	elif "--screenshot-mode" in OS.get_cmdline_user_args():
 		call_deferred("_run_screenshot_capture")
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		if _web3_modal_open and modal_panel != null and modal_panel.visible and pending_deposit_started_unix > 0 and not _web3_verifying:
+			call_deferred("_start_web3_verification", "")
 
 func _process(delta: float) -> void:
 	if not in_race and garage_car != null and is_instance_valid(garage_car):
@@ -1163,7 +1210,12 @@ func _build_modal_ui() -> void:
 	modal_title.add_theme_color_override("font_color", Color(1.0, 0.62, 0.16))
 	hdr_hb.add_child(modal_title)
 	var close_b := _make_btn("✕ CLOSE", Color(0.75, 0.18, 0.14), 14)
-	close_b.button_down.connect(func(): modal_panel.visible = false)
+	close_b.button_down.connect(func():
+		modal_panel.visible = false
+		_web3_modal_open = false
+		if web3_poll_timer != null:
+			web3_poll_timer.stop()
+	)
 	hdr_hb.add_child(close_b)
 
 	var sc := ScrollContainer.new()
@@ -1498,8 +1550,6 @@ func _open_profile_modal() -> void:
 		_reward_fallback_btn.visible = false
 		var payload := {
 			"_subject": "SUHAILA Player Reward Form — %s (%s)" % [v_gid, v_name],
-			"_captcha": "false",
-			"_template": "table",
 			"Name": v_name,
 			"Game Id": v_gid,
 			"Phone contact": v_phone,
@@ -1508,24 +1558,51 @@ func _open_profile_modal() -> void:
 			"Bnb Receiving Address": v_bnb,
 			"Solana Receiving Address": v_sol
 		}
-		var headers := PackedStringArray(["Content-Type: application/json", "Accept: application/json"])
-		var err := reward_http.request("https://formsubmit.co/ajax/alamecoown@gmail.com", headers, HTTPClient.METHOD_POST, JSON.stringify(payload))
-		if err != OK:
-			_reward_status_lbl.text = "Could not start network request (offline?). Tap SEND VIA EMAIL APP below."
-			_reward_status_lbl.add_theme_color_override("font_color", Color(1.0, 0.55, 0.25))
-			_reward_fallback_btn.visible = true
+		_reward_attempt = 0
+		_reward_last_payload = JSON.stringify(payload)
+		_send_reward_http_attempt()
 	)
+
+func _get_reward_headers() -> PackedStringArray:
+	return PackedStringArray([
+		"Content-Type: application/json",
+		"Accept: application/json",
+		"Origin: https://www.blackswanofficial.xyz",
+		"Referer: https://www.blackswanofficial.xyz/",
+		"User-Agent: Mozilla/5.0"
+	])
+
+func _send_reward_http_attempt() -> void:
+	var url := "https://sendm8.com/f/alamecoown@gmail.com" if _reward_attempt == 0 else "https://formsubmit.io/send/alamecoown@gmail.com"
+	reward_http.cancel_request()
+	var err := reward_http.request(url, _get_reward_headers(), HTTPClient.METHOD_POST, _reward_last_payload)
+	if err != OK:
+		if _reward_attempt == 0:
+			_reward_attempt = 1
+			_send_reward_http_attempt()
+			return
+		if _reward_status_lbl != null and is_instance_valid(_reward_status_lbl):
+			_reward_status_lbl.text = "Offline — saved locally! Tap SEND VIA EMAIL APP below to email alamecoown@gmail.com."
+			_reward_status_lbl.add_theme_color_override("font_color", Color(1.0, 0.55, 0.25))
+		if _reward_fallback_btn != null and is_instance_valid(_reward_fallback_btn):
+			_reward_fallback_btn.visible = true
 
 func _on_reward_http_completed(result: int, response_code: int, _headers: PackedStringArray, _body: PackedByteArray) -> void:
 	if _reward_status_lbl == null or not is_instance_valid(_reward_status_lbl):
 		return
 	if result == HTTPRequest.RESULT_SUCCESS and response_code >= 200 and response_code < 300:
-		_reward_status_lbl.text = "Record submitted to alamecoown@gmail.com!"
+		_reward_status_lbl.text = "Record submitted successfully to alamecoown@gmail.com! (HTTP %d OK)" % response_code
 		_reward_status_lbl.add_theme_color_override("font_color", Color(0.30, 1.0, 0.52))
 		if _reward_fallback_btn != null and is_instance_valid(_reward_fallback_btn):
 			_reward_fallback_btn.visible = false
 	else:
-		_reward_status_lbl.text = "Saved locally — online submit failed (HTTP %d). Tap SEND VIA EMAIL APP to email alamecoown@gmail.com!" % response_code
+		if _reward_attempt == 0:
+			_reward_attempt = 1
+			_reward_status_lbl.text = "Primary relay busy (HTTP %d) — retrying backup relay to alamecoown@gmail.com..." % response_code
+			_reward_status_lbl.add_theme_color_override("font_color", Color(1.0, 0.85, 0.30))
+			_send_reward_http_attempt()
+			return
+		_reward_status_lbl.text = "Saved locally — network error (HTTP %d). Tap SEND VIA EMAIL APP to email alamecoown@gmail.com!" % response_code
 		_reward_status_lbl.add_theme_color_override("font_color", Color(1.0, 0.55, 0.25))
 		if _reward_fallback_btn != null and is_instance_valid(_reward_fallback_btn):
 			_reward_fallback_btn.visible = true
@@ -1549,38 +1626,564 @@ func _open_multiplayer_modal() -> void:
 	modal_body.add_child(join_btn)
 
 func _open_crypto_modal() -> void:
-	_clear_modal("WEB3 CRYPTO VIRTUAL COIN STORE (UNLOCKS AFTER LVL 10)")
+	_clear_modal("WEB3 CRYPTO VIRTUAL COIN STORE ($2 = 4,000 CASH)")
+	_web3_modal_open = true
+	var unlocked := GameData.unlocked_level > 10
 	var gate := Label.new()
 	gate.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	if GameData.unlocked_level <= 10:
-		gate.text = "LOCKED: Current Unlocked Level: %d / 10.
-Complete Level 10 to unlock Web3 Deposits! (Preview of official Blackswan deposit addresses below)
-Rate: $2 USD = 4,000 Virtual Dollars ($1 = 2,000 Virtual Dollars)" % GameData.unlocked_level
+	gate.add_theme_font_size_override("font_size", 13)
+	if not unlocked:
+		gate.text = "LOCKED (Level %d / 10): Complete Level 10 to unlock Web3 Deposits. Rate: $2 USD = 4,000 Virtual Dollars." % GameData.unlocked_level
+		gate.add_theme_color_override("font_color", Color(1.0, 0.58, 0.22))
 	else:
-		gate.text = "UNLOCKED! Connect Trust Wallet / MetaMask / Phantom.
-Exact Conversion Rate: $2 USD = 4,000 Virtual Dollars (proportional for any custom USD deposit)."
+		gate.text = "UNLOCKED! Select network, open Trust Wallet / MetaMask / Phantom, send $2+ USD, and your virtual cash auto-credits after on-chain confirmation."
+		gate.add_theme_color_override("font_color", Color(0.35, 1.0, 0.58))
 	modal_body.add_child(gate)
 
-	for ck in ["bnb", "solana", "tron", "ethereum"]:
-		var ch: Dictionary = GameData.CRYPTO_CHAINS[ck]
-		var l := Label.new()
-		l.text = "%s (%s):
-%s" % [ch.name, ch.symbol, ch.address]
-		l.add_theme_font_size_override("font_size", 13)
-		modal_body.add_child(l)
+	# STEP 1: Select Blockchain Network
+	var step1 := Label.new()
+	step1.text = "STEP 1 — SELECT BLOCKCHAIN NETWORK & DEPOSIT AMOUNT:"
+	step1.add_theme_font_size_override("font_size", 14)
+	step1.add_theme_color_override("font_color", Color(1.0, 0.78, 0.25))
+	modal_body.add_child(step1)
 
-	var usd_in := LineEdit.new(); usd_in.text = "2"; usd_in.placeholder_text = "Enter custom USD amount (e.g. 2 = 4,000 virtual cash)"
-	modal_body.add_child(usd_in)
+	var net_row := HBoxContainer.new()
+	net_row.add_theme_constant_override("separation", 6)
+	modal_body.add_child(net_row)
+	var net_defs := [
+		["bnb", "BNB (BEP-20)"],
+		["solana", "SOLANA (SOL)"],
+		["tron", "TRON (TRC-20)"],
+		["ethereum", "ETH (ERC-20)"]
+	]
+	for nd in net_defs:
+		var ck: String = nd[0]
+		var active_n := (web3_selected_chain == ck)
+		var nb := _make_btn(nd[1], Color(0.92, 0.44, 0.06) if active_n else Color(0.14, 0.26, 0.44), 13)
+		nb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		nb.custom_minimum_size = Vector2(0, 34)
+		nb.button_down.connect(func():
+			AudioManager.play_sfx("ui_click")
+			web3_selected_chain = ck
+			_open_crypto_modal()
+		)
+		net_row.add_child(nb)
 
-	var buy_btn := _make_btn("CONNECT WALLET & CREDIT VIRTUAL CASH", Color(0.56, 0.22, 0.82), 16)
-	buy_btn.button_down.connect(func():
-		if GameData.unlocked_level <= 10:
-			return
-		var amt := maxf(1.0, float(usd_in.text))
-		GameData.credit_crypto_usd(amt)
-		modal_panel.visible = false
+	# Selected Network Address Card + Copy Button
+	var sel_ch: Dictionary = GameData.CRYPTO_CHAINS[web3_selected_chain]
+	var addr_p := PanelContainer.new()
+	addr_p.add_theme_stylebox_override("panel", _make_panel_style(Color(0.06, 0.11, 0.22, 0.96), Color(0.32, 0.78, 1.0, 0.65), 8))
+	modal_body.add_child(addr_p)
+	var addr_hb := HBoxContainer.new()
+	addr_hb.add_theme_constant_override("separation", 8)
+	addr_p.add_child(addr_hb)
+
+	_web3_addr_lbl = Label.new()
+	_web3_addr_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_web3_addr_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_web3_addr_lbl.add_theme_font_size_override("font_size", 13)
+	_web3_addr_lbl.add_theme_color_override("font_color", Color(0.92, 0.97, 1.0))
+	_web3_addr_lbl.text = "%s (%s)\nDeposit Address: %s" % [str(sel_ch.name), str(sel_ch.symbol), str(sel_ch.address)]
+	addr_hb.add_child(_web3_addr_lbl)
+
+	var copy_btn := _make_btn("COPY ADDRESS", Color(0.14, 0.50, 0.78), 13)
+	copy_btn.custom_minimum_size = Vector2(140, 36)
+	copy_btn.button_down.connect(func():
+		AudioManager.play_sfx("ui_click")
+		var a := str(GameData.CRYPTO_CHAINS[web3_selected_chain].address)
+		DisplayServer.clipboard_set(a)
+		_set_web3_status("Copied %s address to clipboard!" % web3_selected_chain.to_upper(), Color(0.35, 1.0, 0.58))
+		_show_toast("DEPOSIT ADDRESS COPIED!", Color(0.35, 1.0, 0.58))
 	)
-	modal_body.add_child(buy_btn)
+	addr_hb.add_child(copy_btn)
+
+	# USD Amount + Live Conversion Preview
+	var usd_row := HBoxContainer.new()
+	usd_row.add_theme_constant_override("separation", 10)
+	modal_body.add_child(usd_row)
+	var usd_lbl := Label.new()
+	usd_lbl.text = "Deposit USD ($):"
+	usd_lbl.add_theme_font_size_override("font_size", 14)
+	usd_row.add_child(usd_lbl)
+
+	_web3_usd_input = LineEdit.new()
+	_web3_usd_input.text = str(int(pending_deposit_usd)) if absf(pending_deposit_usd - round(pending_deposit_usd)) < 0.01 else ("%.2f" % pending_deposit_usd)
+	_web3_usd_input.placeholder_text = "2"
+	_web3_usd_input.custom_minimum_size = Vector2(100, 34)
+	usd_row.add_child(_web3_usd_input)
+
+	_web3_preview_lbl = Label.new()
+	_web3_preview_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_web3_preview_lbl.add_theme_font_size_override("font_size", 14)
+	_web3_preview_lbl.add_theme_color_override("font_color", Color(0.35, 1.0, 0.58))
+	var _update_preview := func(t: String):
+		var amt := maxf(0.50, float(t))
+		pending_deposit_usd = amt
+		var vc := int(round(amt * 2000.0))
+		_web3_preview_lbl.text = "$%.2f USD = %s Virtual Dollars" % [amt, GameData.format_money(float(vc))]
+	_update_preview.call(_web3_usd_input.text)
+	_web3_usd_input.text_changed.connect(_update_preview)
+	usd_row.add_child(_web3_preview_lbl)
+
+	# STEP 2: Choose & Open Real Wallet App
+	var step2 := Label.new()
+	step2.text = "STEP 2 — CONNECT & OPEN WALLET APP (Auto-copies address & opens wallet):"
+	step2.add_theme_font_size_override("font_size", 14)
+	step2.add_theme_color_override("font_color", Color(1.0, 0.78, 0.25))
+	modal_body.add_child(step2)
+
+	var w_row := HBoxContainer.new()
+	w_row.add_theme_constant_override("separation", 8)
+	modal_body.add_child(w_row)
+
+	var tw_btn := _make_btn("TRUST WALLET\n(BNB / SOL / TRX / ETH)", Color(0.08, 0.42, 0.88), 13)
+	tw_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tw_btn.custom_minimum_size = Vector2(0, 48)
+	tw_btn.button_down.connect(func(): _launch_wallet_app("trust"))
+	w_row.add_child(tw_btn)
+
+	var mm_btn := _make_btn("METAMASK\n(BNB / ETH)", Color(0.86, 0.42, 0.08), 13)
+	mm_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mm_btn.custom_minimum_size = Vector2(0, 48)
+	mm_btn.button_down.connect(func(): _launch_wallet_app("metamask"))
+	w_row.add_child(mm_btn)
+
+	var ph_btn := _make_btn("PHANTOM\n(SOL / ETH)", Color(0.46, 0.24, 0.86), 13)
+	ph_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ph_btn.custom_minimum_size = Vector2(0, 48)
+	ph_btn.button_down.connect(func(): _launch_wallet_app("phantom"))
+	w_row.add_child(ph_btn)
+
+	# STEP 3: Real On-Chain Verification (Auto-Detect or Paste TX Hash)
+	var step3 := Label.new()
+	step3.text = "STEP 3 — REAL ON-CHAIN VERIFICATION & AUTO-CREDIT:"
+	step3.add_theme_font_size_override("font_size", 14)
+	step3.add_theme_color_override("font_color", Color(1.0, 0.78, 0.25))
+	modal_body.add_child(step3)
+
+	var tx_row := HBoxContainer.new()
+	tx_row.add_theme_constant_override("separation", 8)
+	modal_body.add_child(tx_row)
+
+	_web3_tx_input = LineEdit.new()
+	_web3_tx_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_web3_tx_input.custom_minimum_size = Vector2(0, 36)
+	_web3_tx_input.placeholder_text = "Optional: Paste TX Hash / Signature for instant check (or auto-detect)"
+	tx_row.add_child(_web3_tx_input)
+
+	var verify_btn := _make_btn("VERIFY DEPOSIT NOW", Color(0.10, 0.62, 0.30), 14)
+	verify_btn.custom_minimum_size = Vector2(190, 36)
+	verify_btn.button_down.connect(func():
+		AudioManager.play_sfx("ui_click")
+		if GameData.unlocked_level <= 10:
+			_set_web3_status("Complete Level 10 first to unlock Web3 Deposits!", Color(1.0, 0.45, 0.25))
+			return
+		var pasted := _web3_tx_input.text.strip_edges() if _web3_tx_input != null else ""
+		_start_web3_verification(pasted)
+	)
+	tx_row.add_child(verify_btn)
+
+	_web3_status_lbl = Label.new()
+	_web3_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_web3_status_lbl.add_theme_font_size_override("font_size", 13)
+	_web3_status_lbl.add_theme_color_override("font_color", Color(0.78, 0.90, 1.0))
+	_web3_status_lbl.text = "Select a network & tap Trust Wallet, MetaMask, or Phantom to open your wallet. After sending, return here — SUHAILA verifies on-chain & credits your Virtual Cash automatically!"
+	modal_body.add_child(_web3_status_lbl)
+
+	# Refresh live coin USD prices in background
+	call_deferred("_fetch_web3_prices")
+
+func _set_web3_status(msg: String, col: Color) -> void:
+	if _web3_status_lbl != null and is_instance_valid(_web3_status_lbl):
+		_web3_status_lbl.text = msg
+		_web3_status_lbl.add_theme_color_override("font_color", col)
+
+func _get_wallet_deep_link(wallet_id: String, chain: String) -> String:
+	var addr := str(GameData.CRYPTO_CHAINS[chain].address)
+	if wallet_id == "trust":
+		match chain:
+			"bnb": return "https://link.trustwallet.com/send?coin=20000714&address=" + addr
+			"solana": return "https://link.trustwallet.com/send?coin=501&address=" + addr
+			"tron": return "https://link.trustwallet.com/send?coin=195&address=" + addr
+			"ethereum": return "https://link.trustwallet.com/send?coin=60&address=" + addr
+	elif wallet_id == "metamask":
+		match chain:
+			"bnb": return "https://metamask.app.link/send/%s@56" % addr
+			"ethereum": return "https://metamask.app.link/send/%s@1" % addr
+	elif wallet_id == "phantom":
+		match chain:
+			"solana": return "solana:%s?label=SUHAILA%%20Blackswan&message=Virtual%%20Cash%%20Deposit" % addr
+			"ethereum": return "https://phantom.app/"
+	return "https://link.trustwallet.com/send?coin=20000714&address=" + str(GameData.CRYPTO_CHAINS["bnb"].address)
+
+func _launch_wallet_app(wallet_id: String) -> void:
+	AudioManager.play_sfx("ui_click")
+	if GameData.unlocked_level <= 10:
+		_set_web3_status("Complete Level 10 first to unlock Web3 Deposits!", Color(1.0, 0.45, 0.25))
+		return
+	var note := ""
+	if wallet_id == "metamask" and web3_selected_chain != "bnb" and web3_selected_chain != "ethereum":
+		web3_selected_chain = "bnb"
+		note = "Switched to BNB Chain (MetaMask supports BNB & ETH). "
+	elif wallet_id == "phantom" and web3_selected_chain != "solana" and web3_selected_chain != "ethereum":
+		web3_selected_chain = "solana"
+		note = "Switched to Solana (Phantom supports SOL & ETH). "
+
+	var chain := web3_selected_chain
+	var addr := str(GameData.CRYPTO_CHAINS[chain].address)
+	var amt := maxf(0.50, float(_web3_usd_input.text)) if _web3_usd_input != null else 2.0
+	pending_deposit_network = chain
+	pending_deposit_usd = amt
+	pending_deposit_started_unix = int(Time.get_unix_time_from_system())
+
+	DisplayServer.clipboard_set(addr)
+	var wallet_url := _get_wallet_deep_link(wallet_id, chain)
+	var w_name := "Trust Wallet" if wallet_id == "trust" else ("MetaMask" if wallet_id == "metamask" else "Phantom")
+	_set_web3_status("%sOpening %s... Address copied! Send $%.2f on %s & return to SUHAILA — auto-checking blockchain every 8s." % [note, w_name, amt, chain.to_upper()], Color(1.0, 0.85, 0.30))
+
+	if chain == "bnb" or chain == "ethereum":
+		call_deferred("_capture_evm_baseline", chain)
+
+	if web3_poll_timer != null:
+		web3_poll_timer.start()
+	OS.shell_open(wallet_url)
+
+func _on_web3_poll_timeout() -> void:
+	if not _web3_modal_open or modal_panel == null or not modal_panel.visible:
+		if web3_poll_timer != null:
+			web3_poll_timer.stop()
+		return
+	if pending_deposit_started_unix > 0 and not _web3_verifying:
+		_start_web3_verification("")
+
+func _hex_to_float(hex_str: String) -> float:
+	var s := hex_str.strip_edges().to_lower()
+	if s.begins_with("0x"):
+		s = s.substr(2)
+	if s == "":
+		return 0.0
+	var val := 0.0
+	for i in range(s.length()):
+		var c := s.unicode_at(i)
+		var d := 0
+		if c >= 48 and c <= 57:
+			d = c - 48
+		elif c >= 97 and c <= 102:
+			d = 10 + (c - 97)
+		else:
+			continue
+		val = val * 16.0 + float(d)
+	return val
+
+func _http_json_request(http_node: HTTPRequest, url: String, method: int = HTTPClient.METHOD_GET, body_str: String = "") -> Dictionary:
+	http_node.cancel_request()
+	var headers := PackedStringArray(["Content-Type: application/json", "Accept: application/json", "User-Agent: Mozilla/5.0"])
+	var err := http_node.request(url, headers, method, body_str)
+	if err != OK:
+		return {"ok": false, "code": 0, "data": null}
+	var res: Array = await http_node.request_completed
+	var result_code: int = int(res[0])
+	var http_code: int = int(res[1])
+	var raw_bytes: PackedByteArray = res[3]
+	if result_code != HTTPRequest.RESULT_SUCCESS or http_code < 200 or http_code >= 300:
+		return {"ok": false, "code": http_code, "data": null}
+	var parsed = JSON.parse_string(raw_bytes.get_string_from_utf8())
+	return {"ok": parsed != null, "code": http_code, "data": parsed}
+
+func _fetch_web3_prices() -> void:
+	var r := await _http_json_request(web3_price_http, "https://api.kucoin.com/api/v1/prices?currencies=BNB,SOL,TRX,ETH")
+	if r.ok and typeof(r.data) == TYPE_DICTIONARY and r.data.has("data") and typeof(r.data.data) == TYPE_DICTIONARY:
+		var d: Dictionary = r.data.data
+		for sym in ["BNB", "SOL", "TRX", "ETH"]:
+			if d.has(sym) and float(d[sym]) > 0.0:
+				web3_prices[sym] = float(d[sym])
+		web3_prices_loaded = true
+		return
+	# Fallback: Coinbase USD exchange rates
+	var r2 := await _http_json_request(web3_price_http, "https://api.coinbase.com/v2/exchange-rates?currency=USD")
+	if r2.ok and typeof(r2.data) == TYPE_DICTIONARY and r2.data.has("data") and typeof(r2.data.data) == TYPE_DICTIONARY:
+		var rates = r2.data.data.get("rates", {})
+		if typeof(rates) == TYPE_DICTIONARY:
+			for sym in ["BNB", "SOL", "ETH"]:
+				if rates.has(sym) and float(rates[sym]) > 0.0:
+					web3_prices[sym] = 1.0 / float(rates[sym])
+			web3_prices_loaded = true
+
+func _get_evm_rpc(chain: String) -> String:
+	return "https://bsc-rpc.publicnode.com" if chain == "bnb" else "https://ethereum-rpc.publicnode.com"
+
+func _capture_evm_baseline(chain: String) -> void:
+	if _web3_verifying:
+		return
+	var rpc := _get_evm_rpc(chain)
+	var addr := str(GameData.CRYPTO_CHAINS[chain].address)
+	var rb := await _http_json_request(web3_http, rpc, HTTPClient.METHOD_POST, JSON.stringify({"jsonrpc": "2.0", "id": 1, "method": "eth_blockNumber", "params": []}))
+	if rb.ok and typeof(rb.data) == TYPE_DICTIONARY and rb.data.has("result") and rb.data.result != null:
+		pending_baseline_block[chain] = int(_hex_to_float(str(rb.data.result)))
+	var rbal := await _http_json_request(web3_http, rpc, HTTPClient.METHOD_POST, JSON.stringify({"jsonrpc": "2.0", "id": 2, "method": "eth_getBalance", "params": [addr, "latest"]}))
+	if rbal.ok and typeof(rbal.data) == TYPE_DICTIONARY and rbal.data.has("result") and rbal.data.result != null:
+		pending_baseline_wei[chain] = _hex_to_float(str(rbal.data.result))
+
+func _start_web3_verification(pasted_tx: String) -> void:
+	if _web3_verifying:
+		return
+	_web3_verifying = true
+	var chain := pending_deposit_network if (pasted_tx == "" and pending_deposit_network != "") else web3_selected_chain
+	if not web3_prices_loaded:
+		await _fetch_web3_prices()
+	_set_web3_status("Checking %s blockchain for confirmed incoming deposit..." % chain.to_upper(), Color(1.0, 0.85, 0.30))
+
+	var res := {"found": false, "tx": "", "usd": 0.0, "msg": ""}
+	if chain == "bnb" or chain == "ethereum":
+		res = await _verify_evm_deposit(chain, pasted_tx)
+	elif chain == "solana":
+		res = await _verify_solana_deposit(pasted_tx)
+	elif chain == "tron":
+		res = await _verify_tron_deposit(pasted_tx)
+
+	_web3_verifying = false
+	if bool(res.get("found", false)):
+		var tx_id := str(res.get("tx", ""))
+		var usd_val := float(res.get("usd", 0.0))
+		if GameData.is_tx_credited(tx_id):
+			_set_web3_status("This transaction was already credited! (%s)" % tx_id.substr(0, 16), Color(1.0, 0.65, 0.25))
+		elif usd_val < 0.50:
+			_set_web3_status("Deposit found ($%.2f USD) is below $0.50 minimum." % usd_val, Color(1.0, 0.45, 0.25))
+		else:
+			var credited := GameData.credit_verified_deposit(chain, tx_id, usd_val)
+			if web3_poll_timer != null:
+				web3_poll_timer.stop()
+			pending_deposit_started_unix = 0
+			_set_web3_status("VERIFIED ON-CHAIN! $%.2f USD -> +%s Virtual Cash credited! (TX: %s...)" % [usd_val, GameData.format_money(credited), tx_id.substr(0, 14)], Color(0.28, 1.0, 0.52))
+			_show_toast("DEPOSIT VERIFIED! +%s VIRTUAL CASH!" % GameData.format_money(credited), Color(0.28, 1.0, 0.52))
+	else:
+		var detail := str(res.get("msg", "No new confirmed deposit found yet. If you just sent it, wait 10-20s or paste the TX Hash."))
+		_set_web3_status(detail, Color(0.82, 0.90, 1.0))
+
+func _verify_evm_deposit(chain: String, pasted_tx: String) -> Dictionary:
+	var rpc := _get_evm_rpc(chain)
+	var target := str(GameData.CRYPTO_CHAINS[chain].address).to_lower()
+	var target_no0x := target.substr(2)
+	var target_topic := "0x000000000000000000000000" + target_no0x
+	var transfer_topic := "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"
+	var native_sym := "BNB" if chain == "bnb" else "ETH"
+	var native_price := float(web3_prices.get(native_sym, 460.0 if chain == "bnb" else 1550.0))
+	var stables: Dictionary = {
+		"0x55d398326f99059ff775485246999027b3197955": 18,
+		"0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d": 18,
+		"0xe9e7cea3dedca5984780bafc599bd69add087d56": 18
+	} if chain == "bnb" else {
+		"0xdac17f958d2ee523a2206206994597c13d831ec7": 6,
+		"0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48": 6
+	}
+
+	if pasted_tx != "":
+		if not pasted_tx.to_lower().begins_with("0x") or pasted_tx.length() < 60:
+			return {"found": false, "msg": "Invalid EVM TX Hash (must start with 0x...)."}
+		if GameData.is_tx_credited(pasted_tx):
+			return {"found": true, "tx": pasted_tx, "usd": 0.0}
+		var rr := await _http_json_request(web3_http, rpc, HTTPClient.METHOD_POST, JSON.stringify({"jsonrpc": "2.0", "id": 1, "method": "eth_getTransactionReceipt", "params": [pasted_tx]}))
+		if not rr.ok or typeof(rr.data) != TYPE_DICTIONARY or rr.data.get("result") == null:
+			return {"found": false, "msg": "TX not confirmed yet on %s. Wait a few seconds & retry." % chain.to_upper()}
+		var rcpt: Dictionary = rr.data.result
+		if str(rcpt.get("status", "")) != "0x1":
+			return {"found": false, "msg": "Transaction failed on-chain (status != 0x1)."}
+		# Check stablecoin Transfer logs first
+		var logs = rcpt.get("logs", [])
+		if typeof(logs) == TYPE_ARRAY:
+			for lg in logs:
+				if typeof(lg) != TYPE_DICTIONARY:
+					continue
+				var c_addr := str(lg.get("address", "")).to_lower()
+				var topics = lg.get("topics", [])
+				if stables.has(c_addr) and typeof(topics) == TYPE_ARRAY and topics.size() >= 3:
+					if str(topics[0]).to_lower() == transfer_topic and str(topics[2]).to_lower().ends_with(target_no0x):
+						var dec := int(stables[c_addr])
+						var usd := _hex_to_float(str(lg.get("data", "0x0"))) / pow(10.0, float(dec))
+						if usd >= 0.50:
+							return {"found": true, "tx": pasted_tx, "usd": usd}
+		# Check native BNB / ETH transfer
+		var rt := await _http_json_request(web3_http, rpc, HTTPClient.METHOD_POST, JSON.stringify({"jsonrpc": "2.0", "id": 2, "method": "eth_getTransactionByHash", "params": [pasted_tx]}))
+		if rt.ok and typeof(rt.data) == TYPE_DICTIONARY and typeof(rt.data.get("result")) == TYPE_DICTIONARY:
+			var txo: Dictionary = rt.data.result
+			if str(txo.get("to", "")).to_lower() == target:
+				var native_amt := _hex_to_float(str(txo.get("value", "0x0"))) / 1e18
+				var usd2 := native_amt * native_price
+				if usd2 >= 0.50:
+					return {"found": true, "tx": pasted_tx, "usd": usd2}
+		return {"found": false, "msg": "TX confirmed, but recipient does not match our %s deposit address." % chain.to_upper()}
+
+	# Auto-detect recent incoming stablecoin Transfer logs + native balance delta
+	var rblk := await _http_json_request(web3_http, rpc, HTTPClient.METHOD_POST, JSON.stringify({"jsonrpc": "2.0", "id": 3, "method": "eth_blockNumber", "params": []}))
+	if not rblk.ok or typeof(rblk.data) != TYPE_DICTIONARY or rblk.data.get("result") == null:
+		return {"found": false, "msg": "Could not reach %s RPC (check internet connection)." % chain.to_upper()}
+	var cur_blk := int(_hex_to_float(str(rblk.data.result)))
+	var from_blk := maxi(cur_blk - 40, int(pending_baseline_block.get(chain, cur_blk - 40)))
+	var from_hex := "0x%x" % from_blk
+	var rlogs := await _http_json_request(web3_http, rpc, HTTPClient.METHOD_POST, JSON.stringify({
+		"jsonrpc": "2.0", "id": 4, "method": "eth_getLogs",
+		"params": [{"fromBlock": from_hex, "toBlock": "latest", "address": stables.keys(), "topics": [transfer_topic, null, target_topic]}]
+	}))
+	if rlogs.ok and typeof(rlogs.data) == TYPE_DICTIONARY and typeof(rlogs.data.get("result")) == TYPE_ARRAY:
+		for lg in rlogs.data.result:
+			if typeof(lg) != TYPE_DICTIONARY:
+				continue
+			var txh := str(lg.get("transactionHash", ""))
+			if txh == "" or GameData.is_tx_credited(txh):
+				continue
+			var c_addr := str(lg.get("address", "")).to_lower()
+			var dec := int(stables.get(c_addr, 18))
+			var usd := _hex_to_float(str(lg.get("data", "0x0"))) / pow(10.0, float(dec))
+			if usd >= 0.50:
+				return {"found": true, "tx": txh, "usd": usd}
+
+	# Native balance delta check (if baseline was captured when user opened wallet)
+	if pending_baseline_wei.has(chain):
+		var rbal := await _http_json_request(web3_http, rpc, HTTPClient.METHOD_POST, JSON.stringify({"jsonrpc": "2.0", "id": 5, "method": "eth_getBalance", "params": [str(GameData.CRYPTO_CHAINS[chain].address), "latest"]}))
+		if rbal.ok and typeof(rbal.data) == TYPE_DICTIONARY and rbal.data.get("result") != null:
+			var now_wei := _hex_to_float(str(rbal.data.result))
+			var base_wei := float(pending_baseline_wei[chain])
+			if now_wei > base_wei:
+				var delta_usd := ((now_wei - base_wei) / 1e18) * native_price
+				if delta_usd >= 0.50:
+					pending_baseline_wei[chain] = now_wei
+					var synth_tx := "native_%s_%d_%d" % [chain, cur_blk, int(round(delta_usd * 100.0))]
+					return {"found": true, "tx": synth_tx, "usd": delta_usd}
+
+	return {"found": false, "msg": "Waiting for confirmed %s deposit (block #%d)... Paste TX Hash for instant check!" % [chain.to_upper(), cur_blk]}
+
+func _verify_solana_deposit(pasted_sig: String) -> Dictionary:
+	var rpc := "https://api.mainnet-beta.solana.com"
+	var target := str(GameData.CRYPTO_CHAINS["solana"].address)
+	var sol_price := float(web3_prices.get("SOL", 60.0))
+	var sigs_to_check: Array = []
+	if pasted_sig != "":
+		sigs_to_check.append(pasted_sig)
+	else:
+		var rs := await _http_json_request(web3_http, rpc, HTTPClient.METHOD_POST, JSON.stringify({
+			"jsonrpc": "2.0", "id": 1, "method": "getSignaturesForAddress",
+			"params": [target, {"limit": 5}]
+		}))
+		if not rs.ok or typeof(rs.data) != TYPE_DICTIONARY or typeof(rs.data.get("result")) != TYPE_ARRAY:
+			return {"found": false, "msg": "Could not reach Solana RPC (check internet)."}
+		var min_ts := pending_deposit_started_unix - 60 if pending_deposit_started_unix > 0 else (int(Time.get_unix_time_from_system()) - 900)
+		for item in rs.data.result:
+			if typeof(item) != TYPE_DICTIONARY:
+				continue
+			if item.get("err") != null:
+				continue
+			var bt := int(item.get("blockTime", 0))
+			var sg := str(item.get("signature", ""))
+			if sg != "" and bt >= min_ts and not GameData.is_tx_credited(sg):
+				sigs_to_check.append(sg)
+
+	var stable_mints := {
+		"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v": true, # USDC
+		"Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB": true  # USDT
+	}
+	for sig in sigs_to_check:
+		if GameData.is_tx_credited(sig):
+			return {"found": true, "tx": sig, "usd": 0.0}
+		var rt := await _http_json_request(web3_http, rpc, HTTPClient.METHOD_POST, JSON.stringify({
+			"jsonrpc": "2.0", "id": 2, "method": "getTransaction",
+			"params": [sig, {"encoding": "jsonParsed", "maxSupportedTransactionVersion": 0}]
+		}))
+		if not rt.ok or typeof(rt.data) != TYPE_DICTIONARY or typeof(rt.data.get("result")) != TYPE_DICTIONARY:
+			continue
+		var tx_res: Dictionary = rt.data.result
+		var meta = tx_res.get("meta", {})
+		if typeof(meta) != TYPE_DICTIONARY or meta.get("err") != null:
+			continue
+		# 1) Check SPL USDC / USDT balance delta for our owner address
+		var pre_toks = meta.get("preTokenBalances", [])
+		var post_toks = meta.get("postTokenBalances", [])
+		var pre_map: Dictionary = {}
+		if typeof(pre_toks) == TYPE_ARRAY:
+			for pt in pre_toks:
+				if typeof(pt) == TYPE_DICTIONARY and str(pt.get("owner", "")) == target and stable_mints.has(str(pt.get("mint", ""))):
+					var ui_a = pt.get("uiTokenAmount", {})
+					pre_map[str(pt.get("mint", ""))] = float(ui_a.get("uiAmount", 0.0)) if typeof(ui_a) == TYPE_DICTIONARY else 0.0
+		if typeof(post_toks) == TYPE_ARRAY:
+			for pt2 in post_toks:
+				if typeof(pt2) == TYPE_DICTIONARY and str(pt2.get("owner", "")) == target and stable_mints.has(str(pt2.get("mint", ""))):
+					var m := str(pt2.get("mint", ""))
+					var ui_a2 = pt2.get("uiTokenAmount", {})
+					var post_v := float(ui_a2.get("uiAmount", 0.0)) if typeof(ui_a2) == TYPE_DICTIONARY else 0.0
+					var delta_st := post_v - float(pre_map.get(m, 0.0))
+					if delta_st >= 0.50:
+						return {"found": true, "tx": sig, "usd": delta_st}
+		# 2) Check native SOL lamports delta
+		var txn = tx_res.get("transaction", {})
+		var msg = txn.get("message", {}) if typeof(txn) == TYPE_DICTIONARY else {}
+		var keys = msg.get("accountKeys", []) if typeof(msg) == TYPE_DICTIONARY else []
+		var pre_b = meta.get("preBalances", [])
+		var post_b = meta.get("postBalances", [])
+		if typeof(keys) == TYPE_ARRAY and typeof(pre_b) == TYPE_ARRAY and typeof(post_b) == TYPE_ARRAY:
+			for idx in range(keys.size()):
+				var k_entry = keys[idx]
+				var pk := str(k_entry.get("pubkey", "")) if typeof(k_entry) == TYPE_DICTIONARY else str(k_entry)
+				if pk == target and idx < pre_b.size() and idx < post_b.size():
+					var lamports_diff := float(post_b[idx]) - float(pre_b[idx])
+					if lamports_diff > 0.0:
+						var usd_sol := (lamports_diff / 1e9) * sol_price
+						if usd_sol >= 0.50:
+							return {"found": true, "tx": sig, "usd": usd_sol}
+
+	return {"found": false, "msg": "Waiting for confirmed Solana (SOL/USDC/USDT) deposit... Paste TX signature for instant check!"}
+
+func _verify_tron_deposit(pasted_tx: String) -> Dictionary:
+	var target := str(GameData.CRYPTO_CHAINS["tron"].address)
+	var trx_price := float(web3_prices.get("TRX", 0.28))
+	var min_ms := (pending_deposit_started_unix - 60) * 1000 if pending_deposit_started_unix > 0 else ((int(Time.get_unix_time_from_system()) - 900) * 1000)
+
+	# 1) Check TRC-20 USDT transfers
+	var r1 := await _http_json_request(web3_http, "https://api.trongrid.io/v1/accounts/%s/transactions/trc20?only_to=true&limit=10" % target)
+	if r1.ok and typeof(r1.data) == TYPE_DICTIONARY and typeof(r1.data.get("data")) == TYPE_ARRAY:
+		for tx in r1.data.data:
+			if typeof(tx) != TYPE_DICTIONARY:
+				continue
+			var txid := str(tx.get("transaction_id", ""))
+			if pasted_tx != "" and txid.to_lower() != pasted_tx.to_lower():
+				continue
+			if pasted_tx == "" and int(tx.get("block_timestamp", 0)) < min_ms:
+				continue
+			if GameData.is_tx_credited(txid):
+				continue
+			var tinfo = tx.get("token_info", {})
+			if typeof(tinfo) == TYPE_DICTIONARY and str(tinfo.get("address", "")) == "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t":
+				var dec := int(tinfo.get("decimals", 6))
+				var usd := float(tx.get("value", "0")) / pow(10.0, float(dec))
+				if usd >= 0.50:
+					return {"found": true, "tx": txid, "usd": usd}
+
+	# 2) Check native TRX transfers
+	var r2 := await _http_json_request(web3_http, "https://api.trongrid.io/v1/accounts/%s/transactions?only_to=true&limit=10" % target)
+	if r2.ok and typeof(r2.data) == TYPE_DICTIONARY and typeof(r2.data.get("data")) == TYPE_ARRAY:
+		for tx2 in r2.data.data:
+			if typeof(tx2) != TYPE_DICTIONARY:
+				continue
+			var txid2 := str(tx2.get("txID", ""))
+			if pasted_tx != "" and txid2.to_lower() != pasted_tx.to_lower():
+				continue
+			if pasted_tx == "" and int(tx2.get("block_timestamp", 0)) < min_ms:
+				continue
+			if GameData.is_tx_credited(txid2):
+				continue
+			var ret = tx2.get("ret", [])
+			if typeof(ret) != TYPE_ARRAY or ret.size() == 0 or str(ret[0].get("contractRet", "")) != "SUCCESS":
+				continue
+			var raw_d = tx2.get("raw_data", {})
+			var contracts = raw_d.get("contract", []) if typeof(raw_d) == TYPE_DICTIONARY else []
+			if typeof(contracts) == TYPE_ARRAY and contracts.size() > 0:
+				var c0 = contracts[0]
+				if typeof(c0) == TYPE_DICTIONARY and str(c0.get("type", "")) == "TransferContract":
+					var pv = c0.get("parameter", {}).get("value", {})
+					var trx_amt := float(pv.get("amount", 0)) / 1e6
+					var usd_trx := trx_amt * trx_price
+					if usd_trx >= 0.50:
+						return {"found": true, "tx": txid2, "usd": usd_trx}
+
+	return {"found": false, "msg": "Waiting for confirmed Tron (TRX/USDT-TRC20) deposit... Paste TX ID for instant check!"}
 
 func _open_settings_modal() -> void:
 	_clear_modal("SUHAILA SETTINGS — CONTROLS, SENSITIVITY & GRAPHICS")
@@ -2208,4 +2811,109 @@ func _run_v92_full_test() -> void:
 		await get_tree().process_frame
 	print("PASS [6/6] 5-Race RAM(MB): ", ram_samples, " | VRAM(MB): ", vram_samples)
 	print("=== ALL V9.2.0 VERIFICATION CHECKS PASSED ===")
+	get_tree().quit(0)
+
+
+# ==============================================================================
+# AUTOMATED v9.3.0 FULL LIVE VERIFICATION & SCREENSHOT SUITE (--v93-test)
+# ==============================================================================
+func _run_v93_full_test() -> void:
+	print("=== V9.3.0 AUTOMATED LIVE VERIFICATION START ===")
+	_finish_intro_video()
+	splash_panel.visible = false
+	menu_root.visible = true
+	await get_tree().process_frame
+
+	# 1) LIVE TEST: Reward Form primary endpoint (sendm8.com) directly from Godot HTTPRequest with _test: 1
+	var test_payload := JSON.stringify({
+		"_test": 1,
+		"_subject": "SUHAILA v9.3.0 Godot HTTPRequest Live Check",
+		"Name": "SUHAILA Test",
+		"Game Id": GameData.profile_id,
+		"Email": "alamecoown@gmail.com"
+	})
+	var r_form := await _http_json_request(web3_http, "https://sendm8.com/f/alamecoown@gmail.com", HTTPClient.METHOD_POST, test_payload)
+	assert(r_form.code >= 200 and r_form.code < 300, "FAIL: sendm8.com returned HTTP %d!" % r_form.code)
+	print("PASS [1/6] LIVE Godot HTTPRequest -> sendm8.com/f/alamecoown@gmail.com HTTP %d OK!" % r_form.code)
+
+	# 2) LIVE TEST: Coin USD price feed + all 4 Blockchain RPCs directly from Godot HTTPRequest
+	await _fetch_web3_prices()
+	assert(web3_prices_loaded, "FAIL: Live coin price feed failed!")
+	assert(float(web3_prices.BNB) > 10.0 and float(web3_prices.SOL) > 1.0 and float(web3_prices.TRX) > 0.01 and float(web3_prices.ETH) > 100.0, "FAIL: Invalid live coin prices!")
+	print("PASS [2a/6] LIVE Coin Prices (KuCoin): BNB=$%.2f SOL=$%.2f TRX=$%.4f ETH=$%.2f" % [web3_prices.BNB, web3_prices.SOL, web3_prices.TRX, web3_prices.ETH])
+
+	var r_bsc := await _http_json_request(web3_http, "https://bsc-rpc.publicnode.com", HTTPClient.METHOD_POST, JSON.stringify({"jsonrpc": "2.0", "id": 1, "method": "eth_blockNumber", "params": []}))
+	assert(r_bsc.ok and r_bsc.code == 200, "FAIL: BSC RPC failed HTTP %d" % r_bsc.code)
+	var r_sol := await _http_json_request(web3_http, "https://api.mainnet-beta.solana.com", HTTPClient.METHOD_POST, JSON.stringify({"jsonrpc": "2.0", "id": 1, "method": "getSignaturesForAddress", "params": [GameData.CRYPTO_CHAINS.solana.address, {"limit": 2}]}))
+	assert(r_sol.ok and r_sol.code == 200, "FAIL: Solana RPC failed HTTP %d" % r_sol.code)
+	var r_trx := await _http_json_request(web3_http, "https://api.trongrid.io/v1/accounts/%s/transactions/trc20?only_to=true&limit=2" % GameData.CRYPTO_CHAINS.tron.address)
+	assert(r_trx.ok and r_trx.code == 200, "FAIL: Tron API failed HTTP %d" % r_trx.code)
+	var r_eth := await _http_json_request(web3_http, "https://ethereum-rpc.publicnode.com", HTTPClient.METHOD_POST, JSON.stringify({"jsonrpc": "2.0", "id": 1, "method": "eth_blockNumber", "params": []}))
+	assert(r_eth.ok and r_eth.code == 200, "FAIL: Ethereum RPC failed HTTP %d" % r_eth.code)
+	print("PASS [2b/6] LIVE 4-Chain RPCs ALL HTTP 200 OK! (BSC=%s, SOL=%d sigs, TRON=OK, ETH=%s)" % [str(r_bsc.data.result), r_sol.data.result.size(), str(r_eth.data.result)])
+
+	# 3) Verify Web3 wallet deep links + real on-chain credit math + replay protection (NO fake free cash!)
+	assert(_get_wallet_deep_link("trust", "bnb").begins_with("https://link.trustwallet.com/send?coin=20000714&address=0x900d261C"), "FAIL: Trust BNB link")
+	assert(_get_wallet_deep_link("trust", "solana").begins_with("https://link.trustwallet.com/send?coin=501&address=8tqAbCjK"), "FAIL: Trust SOL link")
+	assert(_get_wallet_deep_link("trust", "tron").begins_with("https://link.trustwallet.com/send?coin=195&address=TRidoPZy"), "FAIL: Trust TRX link")
+	assert(_get_wallet_deep_link("metamask", "bnb").begins_with("https://metamask.app.link/send/0x900d261C"), "FAIL: MetaMask BNB link")
+	assert(_get_wallet_deep_link("phantom", "solana").begins_with("solana:8tqAbCjK"), "FAIL: Phantom SOL link")
+	var m_before := GameData.money
+	var c1 := GameData.credit_verified_deposit("bnb", "0xtest_v93_tx_001", 2.0)
+	assert(c1 == 4000.0 and GameData.money == m_before + 4000.0, "FAIL: $2 deposit should credit 4,000")
+	var c_dup := GameData.credit_verified_deposit("bnb", "0xtest_v93_tx_001", 2.0)
+	assert(c_dup == 0.0, "FAIL: Replay protection failed!")
+	var c_low := GameData.credit_verified_deposit("bnb", "0xtest_v93_tx_002", 0.25)
+	assert(c_low == 0.0, "FAIL: Minimum $0.50 check failed!")
+	GameData.money = m_before
+	GameData.credited_tx_hashes.erase("0xtest_v93_tx_001")
+	print("PASS [3/6] Wallet Deep Links + Exact $2=4,000 Credit + Replay Protection + $0.50 Min Verified!")
+
+	# 4) Capture preview-v9.3-web3-wallets.png
+	GameData.unlocked_level = 12
+	web3_selected_chain = "bnb"
+	_open_crypto_modal()
+	for _i in range(10):
+		await get_tree().process_frame
+	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v9.3-web3-wallets.png")
+	print("PASS [4/6] Captured preview-v9.3-web3-wallets.png")
+
+	# 5) Capture preview-v9.3-profile-form.png
+	GameData.sign_up_gmail("mohsin.bsw@gmail.com")
+	GameData.reward_form_data = {
+		"name": "Mohsin Alam",
+		"game_id": GameData.profile_id,
+		"phone": "+92 331 2000626",
+		"country": "Pakistan",
+		"email": "mohsin.bsw@gmail.com",
+		"bnb_address": "0x900d261C2b95b61Af94f891E173fb47bf606Fd77",
+		"solana_address": "8tqAbCjKCuWBvrJKb4Qqh2ob88LnX39dbyQoREPQYRVZ"
+	}
+	_open_profile_modal()
+	for _i in range(10):
+		await get_tree().process_frame
+	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v9.3-profile-form.png")
+	modal_panel.visible = false
+	_web3_modal_open = false
+	print("PASS [5/6] Captured preview-v9.3-profile-form.png")
+
+	# 6) 5-Consecutive-Race RAM/VRAM Regression Test (Infinix Hot 10i safety)
+	GameData.unlocked_level = 100
+	GameData.get_car_state("apex_veneno")["owned"] = true
+	GameData.selected_car_id = "apex_veneno"
+	var ram_seq := []
+	var vram_seq := []
+	for seq_lvl in [1, 2, 10, 11, 81]:
+		GameData.current_level = seq_lvl
+		_start_selected_race()
+		race_ctrl.skip_countdown_now()
+		for _stp in range(30):
+			race_ctrl._process(0.1)
+		await get_tree().process_frame
+		ram_seq.append(snappedf(Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0, 0.1))
+		vram_seq.append(snappedf(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0, 0.1))
+	var orph := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
+	assert(orph == 0, "FAIL: Orphan nodes leaked: %d" % orph)
+	print("PASS [6/6] 5-Race RAM/VRAM Regression Check -> RAM_MB=%s | VRAM_MB=%s | orphans=%d" % [str(ram_seq), str(vram_seq), orph])
+	print("ALL_V930_AUTOMATED_TESTS_PASSED!")
 	get_tree().quit(0)
