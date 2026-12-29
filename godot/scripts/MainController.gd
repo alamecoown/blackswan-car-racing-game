@@ -14,6 +14,12 @@ var in_race: bool = false
 # UI Containers
 var intro_video_layer: Control = null
 var intro_video_player: VideoStreamPlayer = null
+# v9.5.0 per-email login
+var login_email_in: LineEdit = null
+var login_status_lbl: Label = null
+var home_logout_btn: Button = null
+var modal_close_btn: Button = null
+var profile_logout_btn: Button = null
 var burst_panel: Control = null
 var burst_msg_lbl: Label = null
 var burst_hdr_lbl: Label = null
@@ -145,7 +151,9 @@ func _ready() -> void:
 	_start_intro_video()
 
 	# Automated visual verification mode
-	if "--v94-test" in OS.get_cmdline_user_args():
+	if "--v95-test" in OS.get_cmdline_user_args():
+		call_deferred("_run_v95_full_test")
+	elif "--v94-test" in OS.get_cmdline_user_args():
 		call_deferred("_run_v94_full_test")
 	elif "--v93-test" in OS.get_cmdline_user_args():
 		call_deferred("_run_v93_full_test")
@@ -515,9 +523,67 @@ func _finish_intro_video() -> void:
 		intro_video_layer.queue_free()
 	intro_video_layer = null
 	intro_anim_t = 0.0
-	splash_panel.visible = true
-	menu_root.visible = false
+	_route_after_intro()
 	AudioManager.set_bgm_muted(false)
+
+# v9.5.0: after the intro (fresh app launch only), resume the still-signed-in account's Garage,
+# otherwise show the Home / Gmail Login screen. Never auto-login a logged-out device.
+func _route_after_intro() -> void:
+	if GameData.is_logged_in:
+		splash_panel.visible = false
+		menu_root.visible = true
+		_rebuild_garage_car()
+		_refresh_garage_ui()
+	else:
+		_show_home_login()
+
+func _show_home_login() -> void:
+	if modal_panel != null:
+		modal_panel.visible = false
+	_web3_modal_open = false
+	if web3_poll_timer != null:
+		web3_poll_timer.stop()
+	menu_root.visible = false
+	splash_panel.visible = true
+	if login_email_in != null:
+		login_email_in.text = ""
+		login_email_in.placeholder_text = "Enter your Gmail address..."
+	if login_status_lbl != null:
+		login_status_lbl.text = "Sign in with your own Gmail — your progress is saved to your own Game ID."
+		login_status_lbl.add_theme_color_override("font_color", Color(0.78, 0.88, 1.0))
+
+func _is_valid_login_email(em: String) -> bool:
+	var at := em.find("@")
+	if at <= 0 or at != em.rfind("@"):
+		return false
+	var domain := em.substr(at + 1)
+	return domain.contains(".") and not domain.begins_with(".") and not domain.ends_with(".") and not em.contains(" ")
+
+func _login_from_home() -> void:
+	if login_email_in == null:
+		return
+	var em := login_email_in.text.strip_edges()
+	if not _is_valid_login_email(em):
+		if login_status_lbl != null:
+			login_status_lbl.text = "Please enter a valid Gmail address (e.g. racer@gmail.com)"
+			login_status_lbl.add_theme_color_override("font_color", Color(1.0, 0.38, 0.28))
+		return
+	var res: Dictionary = GameData.login_with_email(em)
+	if not bool(res.get("ok", false)):
+		return
+	splash_panel.visible = false
+	menu_root.visible = true
+	_rebuild_garage_car()
+	_refresh_garage_ui()
+	if bool(res.get("is_new", false)):
+		_show_toast("WELCOME! New account %s — starting fresh from Level 1" % str(res.get("profile_id", "")), Color(0.4, 1.0, 0.6))
+	else:
+		_show_toast("WELCOME BACK %s — your saved progress is restored" % str(res.get("profile_id", "")), Color(0.4, 0.9, 1.0))
+
+func _on_home_logout_pressed() -> void:
+	AudioManager.play_sfx("ui_click")
+	GameData.logout_current_account()
+	_show_home_login() # intro video is NOT replayed
 
 func _show_toast(msg: String, color: Color) -> void:
 	if hud_toast != null:
@@ -650,39 +716,35 @@ func _build_splash_ui() -> void:
 	vb.add_child(intro_load_bar)
 
 	var email_in := LineEdit.new()
-	email_in.placeholder_text = "Enter Gmail to Sign Up & Claim $20,000 Bonus (e.g. racer@gmail.com)"
-	email_in.text = GameData.email
+	email_in.placeholder_text = "Enter your Gmail address..."
+	email_in.text = ""
 	email_in.custom_minimum_size = Vector2(520, 42)
+	email_in.text_submitted.connect(func(_t: String):
+		AudioManager.play_sfx("ui_click")
+		_login_from_home()
+	)
 	vb.add_child(email_in)
+	login_email_in = email_in
+
+	login_status_lbl = Label.new()
+	login_status_lbl.text = "Sign in with your own Gmail — your progress is saved to your own Game ID."
+	login_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	login_status_lbl.add_theme_font_size_override("font_size", 13)
+	login_status_lbl.add_theme_color_override("font_color", Color(0.78, 0.88, 1.0))
+	vb.add_child(login_status_lbl)
 
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 14)
 	vb.add_child(row)
 
-	var signup_btn := _make_btn("GMAIL SIGN UP (+$20,000)", Color(0.88, 0.34, 0.05, 0.95), 18)
-	signup_btn.custom_minimum_size = Vector2(260, 48)
+	var signup_btn := _make_btn("GMAIL LOGIN / SIGN UP ▶", Color(0.88, 0.34, 0.05, 0.95), 18)
+	signup_btn.custom_minimum_size = Vector2(300, 48)
 	signup_btn.button_down.connect(func():
 		AudioManager.play_sfx("ui_click")
-		var em := email_in.text.strip_edges()
-		if em == "":
-			em = "player@gmail.com"
-		GameData.sign_up_gmail(em)
-		splash_panel.visible = false
-		menu_root.visible = true
-		_refresh_garage_ui()
+		_login_from_home()
 	)
 	row.add_child(signup_btn)
-
-	var enter_btn := _make_btn("ENTER 3D GARAGE ▶", Color(0.10, 0.52, 0.85, 0.95), 18)
-	enter_btn.custom_minimum_size = Vector2(230, 48)
-	enter_btn.button_down.connect(func():
-		AudioManager.play_sfx("ui_click")
-		splash_panel.visible = false
-		menu_root.visible = true
-		_refresh_garage_ui()
-	)
-	row.add_child(enter_btn)
 
 func _build_garage_menu_ui() -> void:
 	menu_root = Control.new()
@@ -699,7 +761,7 @@ func _build_garage_menu_ui() -> void:
 	menu_root.add_child(top_bar)
 
 	var top_hb := HBoxContainer.new()
-	top_hb.add_theme_constant_override("separation", 10)
+	top_hb.add_theme_constant_override("separation", 8)
 	top_bar.add_child(top_hb)
 
 	var brand := Label.new()
@@ -715,6 +777,8 @@ func _build_garage_menu_ui() -> void:
 
 	top_profile_lbl = Label.new()
 	top_profile_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_profile_lbl.clip_text = true # v9.5.0: lets the label shrink so the new HOME button fits without overlap
+	top_profile_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	top_profile_lbl.add_theme_font_size_override("font_size", 14)
 	top_profile_lbl.add_theme_color_override("font_color", Color(0.8, 0.9, 1.0))
 	top_hb.add_child(top_profile_lbl)
@@ -734,6 +798,12 @@ func _build_garage_menu_ui() -> void:
 	var set_btn := _make_btn("SETTINGS", Color(0.20, 0.24, 0.32), 14)
 	set_btn.button_down.connect(_open_settings_modal)
 	top_hb.add_child(set_btn)
+
+	# v9.5.0: HOME / LOGOUT — saves this user's progress and returns to the Home / Gmail Login screen
+	home_logout_btn = _make_btn("HOME / LOGOUT", Color(0.62, 0.16, 0.12), 14)
+	home_logout_btn.name = "HomeLogoutBtn"
+	home_logout_btn.button_down.connect(_on_home_logout_pressed)
+	top_hb.add_child(home_logout_btn)
 
 	# --- LEFT PANEL: CAR SELECTOR & 4 LIVE STAT BARS ---
 	var left_p := PanelContainer.new()
@@ -1334,7 +1404,14 @@ func _build_modal_ui() -> void:
 		if web3_poll_timer != null:
 			web3_poll_timer.stop()
 	)
+	# v9.5.0: SWITCH ACCOUNT / LOGOUT (shown only inside the Profile modal, beside CLOSE)
+	profile_logout_btn = _make_btn("SWITCH ACCOUNT / LOGOUT", Color(0.62, 0.16, 0.12), 13)
+	profile_logout_btn.name = "ProfileLogoutBtn"
+	profile_logout_btn.visible = false
+	profile_logout_btn.button_down.connect(_on_home_logout_pressed)
+	hdr_hb.add_child(profile_logout_btn)
 	hdr_hb.add_child(close_b)
+	modal_close_btn = close_b
 
 	var sc := ScrollContainer.new()
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1346,6 +1423,8 @@ func _build_modal_ui() -> void:
 
 func _clear_modal(title: String) -> void:
 	modal_title.text = title
+	if profile_logout_btn != null:
+		profile_logout_btn.visible = false
 	for c in modal_body.get_children():
 		c.queue_free()
 	modal_panel.visible = true
@@ -1533,6 +1612,8 @@ func _make_form_field(parent: VBoxContainer, label_text: String, initial_val: St
 
 func _open_profile_modal() -> void:
 	_clear_modal("PLAYER PROFILE & REAL REWARDS RECORD")
+	if profile_logout_btn != null:
+		profile_logout_btn.visible = true
 	var summary_p := PanelContainer.new()
 	summary_p.add_theme_stylebox_override("panel", _make_panel_style(Color(0.06, 0.10, 0.20, 0.95), Color(0.28, 0.78, 1.0, 0.65), 10))
 	modal_body.add_child(summary_p)
@@ -3273,3 +3354,191 @@ func _v94_collect_text(n: Node) -> String:
 	for c in n.get_children():
 		out += _v94_collect_text(c)
 	return out
+
+# ==============================================================================
+# AUTOMATED v9.5.0 MULTI-ACCOUNT LOGIN & HOME/LOGOUT VERIFICATION (--v95-test)
+# Launch phases (files prepared by the runner between launches):
+#   --phase=fresh    : no session file, legacy global save present -> must land on Home/Login
+#   --phase=resumeA  : session active_email = userA -> must auto-resume User A
+#   --phase=loggedout: after logout -> must land on Home/Login, no auto-login
+# ==============================================================================
+func _v95_phase() -> String:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--phase="):
+			return a.substr(8)
+	return "fresh"
+
+func _v95_owned_indices() -> Array:
+	var out := []
+	for i in range(GameData.CAR_CATALOG.size()):
+		if GameData.is_car_owned(str(GameData.CAR_CATALOG[i].id)):
+			out.append(i)
+	return out
+
+func _v95_login_via_ui(em: String) -> void:
+	login_email_in.text = em
+	_login_from_home()
+	await get_tree().process_frame
+
+func _v95_shot(name: String) -> void:
+	for _i in range(6):
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/" + name)
+	print("SAVED_SHOT: ", name)
+
+func _run_v95_full_test() -> void:
+	var phase := _v95_phase()
+	print("=== V9.5.0 AUTOMATED VERIFICATION START (phase=%s) ===" % phase)
+	await get_tree().process_frame
+	assert(intro_video_layer != null, "FAIL: intro video did not start on app launch")
+	_finish_intro_video()
+	await get_tree().process_frame
+
+	if phase == "resumeA":
+		assert(GameData.is_logged_in and GameData.active_email == "usera@gmail.com", "FAIL: User A session not resumed")
+		assert(not splash_panel.visible and menu_root.visible, "FAIL: resumed session should open Garage")
+		assert(GameData.money == 55000.0 and GameData.unlocked_level == 12, "FAIL: resumed A progress cash=%.0f unlocked=%d" % [GameData.money, GameData.unlocked_level])
+		print("PASS [R1] App relaunch with User A still signed in -> auto-resumes User A in Garage (cash=$55,000, levels 1-12 open, ID %s)" % GameData.profile_id)
+		print("ALL_V950_RESUME_A_PASSED!")
+		get_tree().quit(0)
+		return
+
+	if phase == "loggedout":
+		assert(not GameData.is_logged_in and GameData.active_email == "", "FAIL: logged-out relaunch auto-logged in")
+		assert(splash_panel.visible and not menu_root.visible, "FAIL: logged-out relaunch must show Home/Login")
+		print("PASS [R2] App relaunch after HOME/LOGOUT -> Home / Gmail Login screen, no auto-login")
+		# Legacy owner logs in with the SAME email -> migrated progress
+		await _v95_login_via_ui("  Mohsin.BSW@gmail.com ")
+		assert(GameData.is_logged_in and GameData.active_email == "mohsin.bsw@gmail.com", "FAIL: legacy owner login")
+		assert(GameData.money == 351500.0 and GameData.wins == 34 and GameData.profile_id == "BSW-3500C32A", "FAIL: legacy migration cash=%.0f wins=%d id=%s" % [GameData.money, GameData.wins, GameData.profile_id])
+		print("PASS [R3] Legacy v9.4 save migrated ONLY for its own email (case/space-insensitive): cash=$351,500 wins=34 ID BSW-3500C32A")
+		home_logout_btn.button_down.emit()
+		await get_tree().process_frame
+		assert(not GameData.is_logged_in and splash_panel.visible, "FAIL: logout after legacy")
+		print("ALL_V950_LOGGEDOUT_PASSED!")
+		get_tree().quit(0)
+		return
+
+	# ---------------- phase fresh ----------------
+	assert(not GameData.is_logged_in and GameData.active_email == "", "FAIL: fresh startup auto-logged in (%s)" % GameData.active_email)
+	assert(splash_panel.visible and not menu_root.visible, "FAIL: fresh startup must land on Home/Login screen")
+	assert(intro_video_layer == null, "FAIL: intro not freed")
+	assert(GameData.money != 351500.0, "FAIL: legacy save leaked into logged-out state")
+	print("PASS [1] Fresh startup (no session, legacy save present): is_logged_in=false, Home/Gmail Login screen shown, zero auto-login")
+
+	# Invalid / empty email cannot enter the garage (no guest bypass)
+	await _v95_login_via_ui("")
+	assert(not GameData.is_logged_in and splash_panel.visible and not menu_root.visible, "FAIL: empty email entered garage")
+	await _v95_login_via_ui("notanemail")
+	assert(not GameData.is_logged_in and splash_panel.visible, "FAIL: invalid email entered garage")
+	print("PASS [1b] Empty / invalid email is rejected on Home screen (no guest bypass)")
+
+	# User A signs in (brand-new Gmail)
+	await _v95_login_via_ui("UserA@gmail.com")
+	assert(GameData.is_logged_in and GameData.active_email == "usera@gmail.com", "FAIL: A login")
+	assert(menu_root.visible and not splash_panel.visible, "FAIL: A login did not open Garage")
+	assert(GameData.money == 20000.0, "FAIL: A fresh cash %.0f" % GameData.money)
+	assert(GameData.unlocked_level == 10 and GameData.current_level == 1, "FAIL: A fresh levels")
+	assert(_v95_owned_indices() == [0, 1, 2], "FAIL: A fresh owned %s" % str(_v95_owned_indices()))
+	assert(GameData.wins == 0 and GameData.races == 0 and GameData.stars == 0, "FAIL: A fresh stats")
+	var id_a := GameData.profile_id
+	assert(id_a.begins_with("BSW-") and id_a.length() == 12, "FAIL: A id " + id_a)
+	assert(str(GameData.reward_form_data.get("email", "")) == "usera@gmail.com" and str(GameData.reward_form_data.get("game_id", "")) == id_a, "FAIL: A reward form defaults")
+	assert(FileAccess.file_exists(GameData.get_account_save_path("usera@gmail.com")), "FAIL: A account file missing")
+	print("PASS [2] User A (UserA@gmail.com) new account: cash=$20,000, levels 1-10 open, owned cars=[0,1,2], wins=0, ID %s, file=%s" % [id_a, GameData.get_account_save_path("usera@gmail.com").get_file()])
+
+	# User A plays: wins L1..L11 -> unlocks Level 12, buys upgrades
+	var earned := 0.0
+	for lv in range(1, 12):
+		earned += GameData.complete_level(lv, 1)
+	assert(GameData.unlocked_level == 12 and GameData.wins == 11, "FAIL: A progression unlocked=%d wins=%d" % [GameData.unlocked_level, GameData.wins])
+	var st_a := GameData.get_car_state("diablo_v12")
+	st_a.upgrades["speed"] = 3
+	st_a.upgrades["engine"] = 2
+	GameData.current_level = 12
+	GameData.money = 55000.0
+	GameData.save_game()
+	_refresh_garage_ui()
+	print("PASS [2b] User A won Levels 1-11 (earned $%.0f incl. police bonuses), Level 12 unlocked, upgrades speed=3 engine=2, cash set to $55,000 -> saved to A's file" % earned)
+
+	# HOME / LOGOUT button in Garage
+	assert(home_logout_btn != null and home_logout_btn.is_visible_in_tree(), "FAIL: HOME/LOGOUT button missing")
+	home_logout_btn.button_down.emit()
+	await get_tree().process_frame
+	assert(not GameData.is_logged_in and GameData.active_email == "", "FAIL: logout did not clear session")
+	assert(splash_panel.visible and not menu_root.visible, "FAIL: logout did not return to Home/Login")
+	assert(intro_video_layer == null, "FAIL: intro replayed on logout")
+	assert(login_email_in.text == "", "FAIL: email input not cleared")
+	var sess := GameData._read_json_dict(GameData.SESSION_PATH)
+	assert(str(sess.get("active_email", "x")) == "", "FAIL: session file still has active email")
+	print("PASS [3] HOME / LOGOUT -> Home/Login screen, active_email=\"\", email field cleared, intro NOT replayed")
+	await _v95_shot("preview-v9.5-home-login.png")
+
+	# User B signs in (brand-new Gmail) -> 100% fresh
+	await _v95_login_via_ui("userB@gmail.com")
+	var id_b := GameData.profile_id
+	assert(GameData.is_logged_in and GameData.active_email == "userb@gmail.com", "FAIL: B login")
+	assert(GameData.money == 20000.0, "FAIL: B leaked cash %.0f" % GameData.money)
+	assert(GameData.unlocked_level == 10 and GameData.current_level == 1, "FAIL: B leaked levels unlocked=%d cur=%d" % [GameData.unlocked_level, GameData.current_level])
+	assert(_v95_owned_indices() == [0, 1, 2], "FAIL: B owned %s" % str(_v95_owned_indices()))
+	assert(GameData.wins == 0 and GameData.races == 0, "FAIL: B leaked wins")
+	var up_b: Dictionary = GameData.get_car_state("diablo_v12").upgrades
+	assert(int(up_b.speed) == 0 and int(up_b.engine) == 0, "FAIL: B leaked upgrades")
+	assert(id_b != id_a, "FAIL: B ID equals A ID")
+	assert(GameData.credited_tx_hashes.is_empty(), "FAIL: B leaked tx hashes")
+	assert(top_money_lbl.text == "CASH: $20,000", "FAIL: garage cash label " + top_money_lbl.text)
+	assert(top_profile_lbl.text.contains(id_b), "FAIL: garage ID label " + top_profile_lbl.text)
+	print("PASS [4] User B (userB@gmail.com) starts 100%% FRESH: cash=$20,000, levels 1-10 open, owned=[0,1,2], wins=0, upgrades=0, ID %s != A %s, zero leakage" % [id_b, id_a])
+	await _v95_shot("preview-v9.5-garage-home-btn.png")
+	# top bar overlap check
+	var hb: HBoxContainer = home_logout_btn.get_parent() as HBoxContainer
+	var prev_end := -1.0
+	var rects := []
+	for c in hb.get_children():
+		if c is Control and (c as Control).visible:
+			var rc: Rect2 = (c as Control).get_global_rect()
+			rects.append("%s[%.0f-%.0f]" % [(c as Control).name if not (c is Button) else (c as Button).text, rc.position.x, rc.end.x])
+			assert(rc.position.x >= prev_end - 0.5, "FAIL: top bar overlap at %s" % str(rects))
+			prev_end = rc.end.x
+	var vp_w := get_viewport().get_visible_rect().size.x
+	assert(prev_end <= vp_w - 8.0, "FAIL: top bar overflows viewport %.0f > %.0f" % [prev_end, vp_w])
+	print("PASS [4b] Garage top bar layout no overlap, fits viewport width %.0f: %s" % [vp_w, " ".join(rects)])
+
+	# Profile SWITCH ACCOUNT / LOGOUT
+	_open_profile_modal()
+	await get_tree().process_frame
+	assert(profile_logout_btn.visible, "FAIL: profile logout button hidden in profile")
+	var ptxt := _v94_collect_text(modal_panel)
+	assert(ptxt.contains(id_b) and ptxt.contains("Solana Receiving Address"), "FAIL: profile shows wrong account")
+	profile_logout_btn.button_down.emit()
+	await get_tree().process_frame
+	assert(not GameData.is_logged_in and splash_panel.visible and not modal_panel.visible, "FAIL: profile logout")
+	_open_settings_modal()
+	assert(not profile_logout_btn.visible, "FAIL: profile logout visible in settings")
+	modal_panel.visible = false
+	print("PASS [5] Profile shows B's ID %s + SWITCH ACCOUNT / LOGOUT (only in Profile) -> returns to Home/Login" % id_b)
+
+	# User A signs back in -> exact restore
+	await _v95_login_via_ui("usera@gmail.com")
+	var up_a: Dictionary = GameData.get_car_state("diablo_v12").upgrades
+	assert(GameData.active_email == "usera@gmail.com" and GameData.profile_id == id_a, "FAIL: A restore id %s" % GameData.profile_id)
+	assert(GameData.money == 55000.0, "FAIL: A restore cash %.0f" % GameData.money)
+	assert(GameData.unlocked_level == 12 and GameData.current_level == 12 and GameData.wins == 11, "FAIL: A restore progress unlocked=%d cur=%d wins=%d" % [GameData.unlocked_level, GameData.current_level, GameData.wins])
+	assert(int(up_a.speed) == 3 and int(up_a.engine) == 2, "FAIL: A restore upgrades")
+	assert(top_money_lbl.text == "CASH: $55,000", "FAIL: A garage label " + top_money_lbl.text)
+	print("PASS [6] User A signs back in -> exact progress restored: cash=$55,000, Level 12, wins=11, upgrades speed=3 engine=2, ID %s" % id_a)
+
+	# Direct switch A -> B without logout saves A first
+	GameData.money = 56000.0
+	GameData.login_with_email("userB@gmail.com")
+	assert(GameData.money == 20000.0 and GameData.profile_id == id_b, "FAIL: direct switch to B")
+	GameData.login_with_email("usera@gmail.com")
+	assert(GameData.money == 56000.0, "FAIL: direct switch did not save A (%.0f)" % GameData.money)
+	GameData.money = 55000.0
+	GameData.save_game()
+	print("PASS [6b] Direct account switch saves outgoing account to its own file first")
+
+	# Leave User A signed in for the relaunch-resume phase
+	print("ALL_V950_FRESH_PHASE_PASSED!")
+	get_tree().quit(0)

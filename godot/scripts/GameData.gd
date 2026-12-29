@@ -4,7 +4,12 @@ signal profile_changed
 signal graphics_changed(quality: String)
 signal controls_changed
 
-const SAVE_PATH := "user://blackswan_save_v7.json"
+const LEGACY_SAVE_PATH := "user://blackswan_save_v7.json" # v9.4 and older single global save (migrated once per matching email)
+const SESSION_PATH := "user://suhaila_session.json" # device-level session pointer + device preferences
+
+# v9.5.0: strict per-email isolated accounts
+var active_email: String = "" # normalized (lowercased, trimmed); "" when logged out
+var is_logged_in: bool = false
 
 const CRYPTO_CHAINS := {
 	"bnb": {
@@ -222,9 +227,20 @@ var mp_players: Array = []
 func _ready() -> void:
 	_build_weapons_catalog()
 	_init_default_cars()
-	load_save()
-	if profile_id == "" or profile_id == "BSW-770100":
-		profile_id = generate_unique_game_id(email)
+	_load_session()
+	# Auto-resume ONLY the account that is still signed in on this device.
+	# Logged out / fresh install -> stay logged out (Home / Gmail Login screen). Never auto-load the legacy global save.
+	if active_email != "" and FileAccess.file_exists(get_account_save_path(active_email)):
+		_reset_account_memory()
+		_load_account_from_path(get_account_save_path(active_email))
+		email = active_email
+		is_logged_in = true
+		if profile_id == "" or profile_id == "BSW-770100":
+			profile_id = generate_unique_game_id(email)
+	else:
+		active_email = ""
+		is_logged_in = false
+		_reset_account_memory()
 	apply_graphics_quality(graphics_quality)
 
 func _build_weapons_catalog() -> void:
@@ -543,13 +559,8 @@ func generate_unique_game_id(user_email: String) -> String:
 	return gid
 
 func sign_up_gmail(user_email: String) -> void:
-	email = user_email.strip_edges()
-	profile_id = generate_unique_game_id(email)
-	if not signed_up:
-		signed_up = true
-		money += 20000.0
-	save_game()
-	emit_signal("profile_changed")
+	# v9.5.0: kept for compatibility — routes into the isolated per-email login.
+	login_with_email(user_email)
 
 func add_referral() -> void:
 	referrals += 1
@@ -619,9 +630,160 @@ func apply_graphics_quality(quality: String) -> void:
 		vp.msaa_3d = Viewport.MSAA_DISABLED
 	emit_signal("graphics_changed", quality)
 
-func save_game() -> void:
+func _normalize_email(raw_email: String) -> String:
+	return raw_email.strip_edges().to_lower()
+
+func get_account_save_path(norm_email: String) -> String:
+	return "user://suhaila_acct_" + norm_email.sha256_text().substr(0, 16) + ".json"
+
+func _is_android() -> bool:
+	return OS.has_feature("android") or OS.get_name() == "Android"
+
+func _migrate_gfx(q: String) -> String:
+	# Auto-migrate legacy saved ULTRA -> HIGH on Android (prevents old saves from triggering heavy effects!)
+	if _is_android() and q == "ULTRA":
+		return "HIGH"
+	return q
+
+func _read_json_dict(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return {}
+	var parsed = JSON.parse_string(f.get_as_text())
+	f.close()
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return {}
+	return parsed
+
+func _save_session() -> void:
 	var data := {
-		"email": email,
+		"active_email": active_email,
+		"graphics_quality": graphics_quality,
+		"sound_enabled": sound_enabled,
+		"control_mode": control_mode,
+		"steer_sensitivity": steer_sensitivity,
+		"session_v95": true
+	}
+	var f := FileAccess.open(SESSION_PATH, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(data))
+		f.close()
+
+func _load_session() -> void:
+	var parsed := _read_json_dict(SESSION_PATH)
+	if parsed.is_empty():
+		# First launch of v9.5 on this device: carry over DEVICE preferences only from the legacy save
+		# (never its account progress, and never its login — the player must sign in with their own Gmail).
+		var legacy := _read_json_dict(LEGACY_SAVE_PATH)
+		if not legacy.is_empty():
+			graphics_quality = _migrate_gfx(str(legacy.get("graphics_quality", "HIGH")))
+			control_mode = str(legacy.get("control_mode", control_mode))
+			steer_sensitivity = str(legacy.get("steer_sensitivity", steer_sensitivity))
+			sound_enabled = bool(legacy.get("sound_enabled", sound_enabled))
+		active_email = ""
+		_save_session()
+		return
+	active_email = _normalize_email(str(parsed.get("active_email", "")))
+	graphics_quality = _migrate_gfx(str(parsed.get("graphics_quality", "HIGH")))
+	control_mode = str(parsed.get("control_mode", control_mode))
+	steer_sensitivity = str(parsed.get("steer_sensitivity", steer_sensitivity))
+	sound_enabled = bool(parsed.get("sound_enabled", sound_enabled))
+
+# Reset ONLY per-account in-memory state to fresh defaults (device preferences are untouched).
+func _reset_account_memory() -> void:
+	email = ""
+	signed_up = false
+	profile_id = ""
+	email_id_map = {}
+	reward_form_data = {}
+	credited_tx_hashes = {}
+	money = 20000.0
+	unlocked_level = 10
+	highest_won_level = 0
+	current_level = 1
+	stars = 0
+	wins = 0
+	races = 0
+	referrals = 0
+	friends = ["ApexRacer99", "KarachiDrift", "DubaiNitro"]
+	selected_car_id = "diablo_v12"
+	multiplayer_mode = false
+	multiplayer_room = "GLOBAL-01"
+	last_prize_breakdown = {}
+	_init_default_cars()
+
+func reset_to_fresh_account(norm_email: String) -> void:
+	_reset_account_memory()
+	email = norm_email
+	signed_up = true
+	money = 20000.0 # $20,000 initial bonus
+	unlocked_level = 10 # Levels 1-10 open, 11-100 locked
+	current_level = 1
+	profile_id = generate_unique_game_id(norm_email)
+	reward_form_data = {"email": norm_email, "game_id": profile_id}
+	active_email = norm_email
+	is_logged_in = true
+	save_game()
+	_save_session()
+
+func login_with_email(raw_email: String) -> Dictionary:
+	var norm_email := _normalize_email(raw_email)
+	if norm_email == "":
+		return {"is_new": false, "email": "", "profile_id": "", "ok": false}
+	# Safely persist the outgoing account into ITS OWN file before switching.
+	if active_email != "" and is_logged_in:
+		save_game()
+	var path := get_account_save_path(norm_email)
+	var is_new := false
+	if FileAccess.file_exists(path):
+		# Returning user: restore THEIR exact progress
+		_reset_account_memory()
+		_load_account_from_path(path)
+		email = norm_email
+		signed_up = true
+		active_email = norm_email
+		is_logged_in = true
+		if profile_id == "" or profile_id == "BSW-770100":
+			profile_id = generate_unique_game_id(norm_email)
+		_save_session()
+	else:
+		var migrated := false
+		# ONE legacy migration case: the old global save belongs to exactly this email.
+		var legacy := _read_json_dict(LEGACY_SAVE_PATH)
+		if not legacy.is_empty() and _normalize_email(str(legacy.get("email", ""))) == norm_email:
+			_reset_account_memory()
+			_load_account_from_path(LEGACY_SAVE_PATH)
+			email = norm_email
+			signed_up = true
+			active_email = norm_email
+			is_logged_in = true
+			if profile_id == "" or profile_id == "BSW-770100":
+				profile_id = generate_unique_game_id(norm_email)
+			save_game()
+			migrated = true
+		if not migrated:
+			reset_to_fresh_account(norm_email)
+			is_new = true
+	emit_signal("profile_changed")
+	return {"is_new": is_new, "email": norm_email, "profile_id": profile_id, "ok": true}
+
+func logout_current_account() -> void:
+	if active_email != "" and is_logged_in:
+		save_game() # keep this user's exact progress in their own file
+	active_email = ""
+	is_logged_in = false
+	_save_session()
+	_reset_account_memory()
+	emit_signal("profile_changed")
+
+func save_game() -> void:
+	_save_session()
+	if active_email == "" or not is_logged_in:
+		return # logged out: never write account data anywhere
+	var data := {
+		"email": active_email,
 		"signed_up": signed_up,
 		"profile_id": profile_id,
 		"money": money,
@@ -645,20 +807,21 @@ func save_game() -> void:
 		"car_lock_v91": true,
 		"car_lock_v92": true
 	}
-	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	var f := FileAccess.open(get_account_save_path(active_email), FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(data))
 		f.close()
 
 func load_save() -> void:
-	if not FileAccess.file_exists(SAVE_PATH):
-		return
-	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
-	if not f:
-		return
-	var parsed = JSON.parse_string(f.get_as_text())
-	f.close()
-	if typeof(parsed) != TYPE_DICTIONARY:
+	# v9.5.0 compatibility shim: reload the ACTIVE account only (never the legacy global save).
+	if active_email != "" and FileAccess.file_exists(get_account_save_path(active_email)):
+		_reset_account_memory()
+		_load_account_from_path(get_account_save_path(active_email))
+		email = active_email
+
+func _load_account_from_path(path: String) -> void:
+	var parsed := _read_json_dict(path)
+	if parsed.is_empty():
 		return
 	email = str(parsed.get("email", email))
 	signed_up = bool(parsed.get("signed_up", signed_up))
@@ -674,13 +837,7 @@ func load_save() -> void:
 	if parsed.has("friends") and typeof(parsed.friends) == TYPE_ARRAY:
 		friends = parsed.friends
 	selected_car_id = str(parsed.get("selected_car_id", selected_car_id))
-	graphics_quality = str(parsed.get("graphics_quality", "HIGH"))
-	# Auto-migrate legacy saved ULTRA -> HIGH on Android (prevents old saves from triggering heavy effects!)
-	if (OS.has_feature("android") or OS.get_name() == "Android") and graphics_quality == "ULTRA":
-		graphics_quality = "HIGH"
-	control_mode = str(parsed.get("control_mode", control_mode))
-	steer_sensitivity = str(parsed.get("steer_sensitivity", steer_sensitivity))
-	sound_enabled = bool(parsed.get("sound_enabled", sound_enabled))
+	# Device preferences (graphics / controls / sound) live in SESSION_PATH and are NOT overridden by account files.
 	if parsed.has("email_id_map") and typeof(parsed.email_id_map) == TYPE_DICTIONARY:
 		email_id_map = parsed.email_id_map
 	if parsed.has("reward_form_data") and typeof(parsed.reward_form_data) == TYPE_DICTIONARY:
@@ -701,8 +858,6 @@ func load_save() -> void:
 		car_states[CAR_CATALOG[si].id]["owned"] = true
 	if not car_states.has(selected_car_id) or not is_car_owned(selected_car_id):
 		selected_car_id = str(CAR_CATALOG[0].id)
-	if email != "" and (profile_id == "" or profile_id == "BSW-770100"):
-		profile_id = generate_unique_game_id(email)
 
 func get_steer_multiplier() -> float:
 	match steer_sensitivity:
