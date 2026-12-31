@@ -58,22 +58,22 @@ static func setup_environment(world_env: WorldEnvironment, sun: DirectionalLight
 	if ResourceLoader.exists(hdr_path):
 		sky_mat.panorama = load(hdr_path)
 	if is_showroom:
-		sky_mat.energy_multiplier = 1.45
+		sky_mat.energy_multiplier = 0.85
 	else:
-		sky_mat.energy_multiplier = float(biome.get("sky_energy", 1.25)) * (0.98 if not is_night else 0.90)
+		sky_mat.energy_multiplier = float(biome.get("sky_energy", 1.08)) * (0.96 if not is_night else 0.90)
 	sky.sky_material = sky_mat
 	env.sky = sky
 
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	if is_showroom:
-		env.ambient_light_energy = 1.08
+		env.ambient_light_energy = 0.55
 	elif is_night:
-		env.ambient_light_energy = 0.72
+		env.ambient_light_energy = 0.68
 	else:
-		env.ambient_light_energy = 0.88
+		env.ambient_light_energy = 0.58
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.10 if is_showroom else (1.06 if not is_night else 1.12)
+	env.tonemap_exposure = 1.05 if is_showroom else (1.02 if not is_night else 1.10)
 	env.tonemap_white = 5.4
 
 	# Adaptive 4-Tier Quality:
@@ -99,7 +99,7 @@ static func setup_environment(world_env: WorldEnvironment, sun: DirectionalLight
 
 	sun.light_color = biome.get("sun_color", Color(1.0, 0.97, 0.92))
 	if is_showroom:
-		sun.light_energy = 1.68
+		sun.light_energy = 1.45
 	elif is_night:
 		sun.light_energy = 0.95
 	else:
@@ -170,7 +170,7 @@ static func build_race_track(parent: Node3D, level_cfg: Dictionary, quality: Str
 		road_mat.roughness = 0.48 if is_night else 0.88
 	else:
 		road_mat.roughness = 0.46 if is_night else 0.72
-	road_mat.albedo_color = Color(0.84, 0.88, 0.96) if is_night else Color(0.98, 0.98, 1.0)
+	road_mat.albedo_color = Color(0.68, 0.72, 0.80) if is_night else Color(0.76, 0.78, 0.82)
 	road_mat.metallic = 0.24 if is_night else 0.08
 	road_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	road_mesh.material_override = road_mat
@@ -284,6 +284,7 @@ static func build_race_track(parent: Node3D, level_cfg: Dictionary, quality: Str
 	var verge_mat := StandardMaterial3D.new()
 	if not is_desert and ResourceLoader.exists("res://assets/textures/grass_2026_diff.jpg"):
 		verge_mat.albedo_texture = load("res://assets/textures/grass_2026_diff.jpg")
+		verge_mat.albedo_color = Color(0.72, 0.80, 0.64)
 		if ResourceLoader.exists("res://assets/textures/grass_2026_nor.jpg"):
 			verge_mat.normal_enabled = true; verge_mat.normal_texture = load("res://assets/textures/grass_2026_nor.jpg"); verge_mat.normal_scale = 0.95
 	elif ResourceLoader.exists("res://assets/textures/terrain_sand_diff.jpg"):
@@ -403,6 +404,7 @@ static func _build_coastal_cliffs(parent: Node3D, track_len: float, seed_val: fl
 	var mat := StandardMaterial3D.new()
 	if not is_desert and ResourceLoader.exists("res://assets/textures/grass_2026_diff.jpg"):
 		mat.albedo_texture = load("res://assets/textures/grass_2026_diff.jpg")
+		mat.albedo_color = Color(0.74, 0.80, 0.68)
 		if ResourceLoader.exists("res://assets/textures/grass_2026_nor.jpg"):
 			mat.normal_enabled = true
 			mat.normal_texture = load("res://assets/textures/grass_2026_nor.jpg")
@@ -939,21 +941,37 @@ static func _build_steel_truss_gantry(parent: Node3D, z_local: float, banner_tex
 			g.add_child(lamp)
 
 static func _build_grandstand_complex(parent: Node3D, z_pos: float, x_center: float, banner_text: String, is_night: bool = false, both_sides: bool = true, quality: String = "HIGH") -> void:
-	# 2026 STEPPED 3D CONCRETE STADIUM PAVILIONS WITH REAL 3D VOLUMETRIC SPECTATORS!
+	# v10.2.0 SLEEK ARCHITECTURAL GLASS-AND-STEEL FIA GRANDSTANDS (ZERO blocky Lego figures!)
 	var grp := Node3D.new()
 	grp.position = Vector3(x_center, 0.0, z_pos)
 	parent.add_child(grp)
 
 	var steel_mat := StandardMaterial3D.new()
-	steel_mat.albedo_color = Color(0.56, 0.62, 0.70); steel_mat.metallic = 0.88; steel_mat.roughness = 0.24
+	steel_mat.albedo_color = Color(0.18, 0.21, 0.26); steel_mat.metallic = 0.88; steel_mat.roughness = 0.26
+
+	var trim_mat := StandardMaterial3D.new()
+	trim_mat.albedo_color = Color(0.68, 0.72, 0.78); trim_mat.metallic = 0.85; trim_mat.roughness = 0.22
 
 	var concrete_mat := StandardMaterial3D.new()
 	if ResourceLoader.exists("res://assets/textures/concrete_2026_diff.jpg"):
 		concrete_mat.albedo_texture = load("res://assets/textures/concrete_2026_diff.jpg")
-		concrete_mat.uv1_scale = Vector3(4.0, 1.5, 1.0)
+		concrete_mat.uv1_scale = Vector3(5.0, 1.8, 1.0)
 	if ResourceLoader.exists("res://assets/textures/concrete_2026_nor.jpg"):
 		concrete_mat.normal_enabled = true; concrete_mat.normal_texture = load("res://assets/textures/concrete_2026_nor.jpg")
-	concrete_mat.albedo_color = Color(0.76, 0.78, 0.82); concrete_mat.roughness = 0.76
+	concrete_mat.albedo_color = Color(0.46, 0.49, 0.54); concrete_mat.roughness = 0.78
+
+	var vip_glass_mat := StandardMaterial3D.new()
+	vip_glass_mat.albedo_color = Color(0.06, 0.10, 0.16, 0.88)
+	vip_glass_mat.metallic = 0.65; vip_glass_mat.roughness = 0.08
+	vip_glass_mat.clearcoat_enabled = true; vip_glass_mat.clearcoat = 1.0
+
+	# Realistic subtle dark-toned seated crowd slope under shaded canopy (natural depth, ZERO neon blocks!)
+	var crowd_mat := StandardMaterial3D.new()
+	if ResourceLoader.exists("res://assets/textures/grandstand_crowd_2026.jpg"):
+		crowd_mat.albedo_texture = load("res://assets/textures/grandstand_crowd_2026.jpg")
+		crowd_mat.uv1_scale = Vector3(6.0, 2.2, 1.0)
+	crowd_mat.albedo_color = Color(0.56, 0.58, 0.64) if not is_night else Color(0.46, 0.50, 0.60)
+	crowd_mat.roughness = 0.88
 
 	var fence_mat := StandardMaterial3D.new()
 	if ResourceLoader.exists("res://assets/textures/catch_fence_2026.png"):
@@ -964,140 +982,116 @@ static func _build_grandstand_complex(parent: Node3D, z_pos: float, x_center: fl
 	fence_mat.metallic = 0.78; fence_mat.roughness = 0.28; fence_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 
 	var flood_mat := StandardMaterial3D.new()
-	flood_mat.albedo_color = Color(1.0, 0.98, 0.94); flood_mat.emission_enabled = true
-	flood_mat.emission = Color(0.95, 0.97, 1.0); flood_mat.emission_energy_multiplier = 4.8 if is_night else 2.2
+	flood_mat.albedo_color = Color(1.0, 0.96, 0.90); flood_mat.emission_enabled = true
+	flood_mat.emission = Color(1.0, 0.95, 0.88); flood_mat.emission_energy_multiplier = 4.2 if is_night else 1.6
+
+	var sponsor_mat := StandardMaterial3D.new()
+	sponsor_mat.albedo_color = Color(0.08, 0.11, 0.17); sponsor_mat.metallic = 0.45; sponsor_mat.roughness = 0.35
 
 	_build_steel_truss_gantry(grp, 0.0, banner_text, is_night, false)
 
 	var flag_palette := [
-		Color(0.92, 0.14, 0.14), Color(0.06, 0.52, 0.22), Color(0.96, 0.97, 0.99),
-		Color(0.10, 0.36, 0.88), Color(0.98, 0.78, 0.10), Color(0.96, 0.42, 0.06),
-		Color(0.12, 0.76, 0.88), Color(0.88, 0.16, 0.48)
+		Color(0.84, 0.12, 0.12), Color(0.06, 0.46, 0.20), Color(0.92, 0.93, 0.96),
+		Color(0.08, 0.30, 0.78), Color(0.92, 0.70, 0.10), Color(0.88, 0.36, 0.06),
+		Color(0.10, 0.64, 0.78), Color(0.76, 0.14, 0.40)
 	]
-	var shirt_palette := [
-		Color(0.92, 0.16, 0.16), Color(0.98, 0.80, 0.12), Color(0.95, 0.96, 0.98),
-		Color(0.12, 0.42, 0.92), Color(0.10, 0.68, 0.36), Color(0.96, 0.45, 0.08),
-		Color(0.18, 0.20, 0.26), Color(0.86, 0.18, 0.52), Color(0.14, 0.78, 0.88),
-		Color(0.55, 0.24, 0.86)
-	]
-	var skin_palette := [
-		Color(0.94, 0.76, 0.62), Color(0.84, 0.63, 0.48), Color(0.68, 0.48, 0.34),
-		Color(0.48, 0.32, 0.22), Color(0.96, 0.82, 0.70)
-	]
-
-	var body_mesh := _build_spectator_body_mesh()
-	var head_mesh := SphereMesh.new(); head_mesh.radius = 0.17; head_mesh.height = 0.34; head_mesh.radial_segments = 8; head_mesh.rings = 5
-	var rng := RandomNumberGenerator.new(); rng.seed = int(absf(z_pos)) + 901
 
 	var sides: Array = [1.0, -1.0] if both_sides else [1.0]
 	var stand_len := 64.0
-	var rows := 8
-	var cols_per_row := 18 if quality == "LOW" else (24 if quality == "MEDIUM" else (28 if quality == "HIGH" else 42))
-
-	var body_xforms: Array[Transform3D] = []
-	var body_cols: Array[Color] = []
-	var head_xforms: Array[Transform3D] = []
-	var head_cols: Array[Color] = []
+	var rows := 6
 
 	for side_val in sides:
 		var side_f: float = float(side_val)
 		var front_x := side_f * 16.0
 
+		# Clean architectural concrete podium & sponsor fascia wall
+		var base_wall := MeshInstance3D.new()
+		var bwm := BoxMesh.new(); bwm.size = Vector3(1.1, 2.2, stand_len)
+		base_wall.mesh = bwm; base_wall.material_override = sponsor_mat
+		base_wall.position = Vector3(front_x, 1.1, 0.0)
+		grp.add_child(base_wall)
+
+		# Shaded tiered concrete seating deck + subtle photographic crowd plane angled cleanly under canopy
 		for ri in range(rows):
-			var tier_x := front_x + side_f * (float(ri) * 1.15 + 0.55)
-			var tier_h := 1.45 + float(ri) * 0.92
+			var tier_x := front_x + side_f * (float(ri) * 1.45 + 0.95)
+			var tier_h := 2.1 + float(ri) * 0.95
 			var step := MeshInstance3D.new()
-			var sm := BoxMesh.new(); sm.size = Vector3(1.18, tier_h, stand_len)
+			var sm := BoxMesh.new(); sm.size = Vector3(1.48, 0.42, stand_len)
 			step.mesh = sm; step.material_override = concrete_mat
-			step.position = Vector3(tier_x, tier_h * 0.5, 0.0)
+			step.position = Vector3(tier_x, tier_h, 0.0)
 			grp.add_child(step)
 
-			var face_yaw := -PI * 0.5 if side_f > 0.0 else PI * 0.5
-			for ci in range(cols_per_row):
-				if rng.randf() < 0.08:
-					continue
-				var sz := -stand_len * 0.47 + (float(ci) + rng.randf_range(-0.22, 0.22)) * (stand_len * 0.94 / float(cols_per_row))
-				var sy := tier_h
-				var sx_p := tier_x - side_f * 0.08
-				var sc_y := rng.randf_range(0.90, 1.14)
-				var sc_x := rng.randf_range(0.90, 1.12)
-				var yaw := face_yaw + rng.randf_range(-0.28, 0.28)
-				var b := Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3(sc_x, sc_y, sc_x))
-				body_xforms.append(Transform3D(b, Vector3(sx_p, sy, sz)))
-				body_cols.append(shirt_palette[rng.randi() % shirt_palette.size()])
-				head_xforms.append(Transform3D(Basis.from_scale(Vector3.ONE * sc_y), Vector3(sx_p, sy + 1.28 * sc_y, sz)))
-				head_cols.append(skin_palette[rng.randi() % skin_palette.size()])
+		var slope := MeshInstance3D.new()
+		var slm := PlaneMesh.new(); slm.size = Vector2(stand_len - 1.2, 9.8)
+		slope.mesh = slm; slope.material_override = crowd_mat
+		slope.position = Vector3(front_x + side_f * 4.8, 4.95, 0.0)
+		slope.rotation_degrees = Vector3(0.0, -90.0 if side_f > 0.0 else 90.0, 0.0)
+		slope.rotate_object_local(Vector3.RIGHT, deg_to_rad(56.0))
+		grp.add_child(slope)
 
+		# Glass-and-steel VIP Paddock Skybox above the upper tier!
+		var skybox := MeshInstance3D.new()
+		var sbm := BoxMesh.new(); sbm.size = Vector3(2.8, 2.8, stand_len - 2.0)
+		skybox.mesh = sbm; skybox.material_override = vip_glass_mat
+		skybox.position = Vector3(front_x + side_f * 9.6, 9.1, 0.0)
+		grp.add_child(skybox)
+
+		# Steel support columns along the back & front edge
+		for ci in range(5):
+			var cz := -stand_len * 0.46 + float(ci) * (stand_len * 0.92 / 4.0)
+			var col_m := MeshInstance3D.new()
+			var cm := BoxMesh.new(); cm.size = Vector3(0.45, 11.4, 0.45)
+			col_m.mesh = cm; col_m.material_override = steel_mat
+			col_m.position = Vector3(front_x + side_f * 10.6, 5.7, cz)
+			grp.add_child(col_m)
+
+		# Brushed steel guardrail along front podium
 		var rail := MeshInstance3D.new()
-		var rlm := BoxMesh.new(); rlm.size = Vector3(0.10, 0.10, stand_len)
-		rail.mesh = rlm; rail.material_override = steel_mat
-		rail.position = Vector3(front_x - side_f * 0.05, 2.35, 0.0)
+		var rlm := BoxMesh.new(); rlm.size = Vector3(0.12, 0.14, stand_len)
+		rail.mesh = rlm; rail.material_override = trim_mat
+		rail.position = Vector3(front_x - side_f * 0.35, 2.45, 0.0)
 		grp.add_child(rail)
 
-		var back := MeshInstance3D.new()
-		var bkm := BoxMesh.new(); bkm.size = Vector3(0.9, 10.6, stand_len)
-		back.mesh = bkm; back.material_override = concrete_mat
-		back.position = Vector3(front_x + side_f * (float(rows) * 1.15 + 0.5), 5.3, 0.0)
-		grp.add_child(back)
-
-		var roof_cx := front_x + side_f * 4.8
+		# Sleek cantilevered architectural steel canopy roof + LED fascia
 		var roof := MeshInstance3D.new()
-		var rfm := BoxMesh.new(); rfm.size = Vector3(11.4, 0.48, stand_len + 2.0)
+		var rfm := BoxMesh.new(); rfm.size = Vector3(12.2, 0.44, stand_len + 2.0)
 		roof.mesh = rfm; roof.material_override = steel_mat
-		roof.position = Vector3(roof_cx, 11.4, 0.0)
-		roof.rotation_degrees = Vector3(0, 0, side_f * 7.5)
+		roof.position = Vector3(front_x + side_f * 5.2, 11.4, 0.0)
+		roof.rotation_degrees = Vector3(0, 0, side_f * 7.0)
 		grp.add_child(roof)
 
 		var fascia := MeshInstance3D.new()
-		var fsm := BoxMesh.new(); fsm.size = Vector3(0.28, 0.48, stand_len + 2.0)
+		var fsm := BoxMesh.new(); fsm.size = Vector3(0.24, 0.38, stand_len + 2.0)
 		fascia.mesh = fsm; fascia.material_override = flood_mat
-		fascia.position = Vector3(front_x - side_f * 0.6, 10.65, 0.0)
+		fascia.position = Vector3(front_x - side_f * 0.8, 10.7, 0.0)
 		grp.add_child(fascia)
 
+		# Trackside catch fence
 		var fence := MeshInstance3D.new()
-		var fnm := PlaneMesh.new(); fnm.size = Vector2(stand_len, 3.2)
+		var fnm := PlaneMesh.new(); fnm.size = Vector2(stand_len, 3.0)
 		fence.mesh = fnm; fence.material_override = fence_mat
-		fence.position = Vector3(side_f * 14.5, 2.6, 0.0)
+		fence.position = Vector3(side_f * 14.5, 2.5, 0.0)
 		fence.rotation_degrees = Vector3(0.0, 90.0, 0.0)
 		fence.rotate_object_local(Vector3.RIGHT, deg_to_rad(90.0))
 		grp.add_child(fence)
 
+		# International racing flags along roof
 		for fi in range(8):
 			var fz := -stand_len * 0.42 + float(fi) * (stand_len * 0.84 / 7.0)
 			var pole := MeshInstance3D.new()
-			var plm := CylinderMesh.new(); plm.top_radius = 0.06; plm.bottom_radius = 0.09; plm.height = 5.4; plm.radial_segments = 6
-			pole.mesh = plm; pole.material_override = steel_mat
-			pole.position = Vector3(front_x + side_f * 9.5, 13.8, fz)
+			var plm := CylinderMesh.new(); plm.top_radius = 0.05; plm.bottom_radius = 0.08; plm.height = 5.0; plm.radial_segments = 6
+			pole.mesh = plm; pole.material_override = trim_mat
+			pole.position = Vector3(front_x + side_f * 9.8, 13.7, fz)
 			grp.add_child(pole)
 
 			var flag := MeshInstance3D.new()
-			var flm := BoxMesh.new(); flm.size = Vector3(0.06, 1.35, 2.35)
+			var flm := BoxMesh.new(); flm.size = Vector3(0.05, 1.25, 2.20)
 			var flmat := StandardMaterial3D.new()
 			flmat.albedo_color = flag_palette[(fi + (0 if side_f > 0.0 else 3)) % flag_palette.size()]
-			flmat.roughness = 0.55
+			flmat.roughness = 0.58
 			flag.mesh = flm; flag.material_override = flmat
-			flag.position = Vector3(front_x + side_f * 9.5, 15.6, fz - 1.15)
+			flag.position = Vector3(front_x + side_f * 9.8, 15.4, fz - 1.08)
 			grp.add_child(flag)
-
-	if body_xforms.size() > 0:
-		var b_mm := MultiMesh.new(); b_mm.transform_format = MultiMesh.TRANSFORM_3D; b_mm.use_colors = true
-		b_mm.mesh = body_mesh; b_mm.instance_count = body_xforms.size()
-		var h_mm := MultiMesh.new(); h_mm.transform_format = MultiMesh.TRANSFORM_3D; h_mm.use_colors = true
-		h_mm.mesh = head_mesh; h_mm.instance_count = head_xforms.size()
-		for i in range(body_xforms.size()):
-			b_mm.set_instance_transform(i, body_xforms[i]); b_mm.set_instance_color(i, body_cols[i])
-			h_mm.set_instance_transform(i, head_xforms[i]); h_mm.set_instance_color(i, head_cols[i])
-
-		var spec_mat := StandardMaterial3D.new()
-		spec_mat.vertex_color_use_as_albedo = true; spec_mat.roughness = 0.72
-
-		var b_mmi := MultiMeshInstance3D.new(); b_mmi.name = "Spectators3DBodies"; b_mmi.multimesh = b_mm; b_mmi.material_override = spec_mat
-		b_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		grp.add_child(b_mmi)
-
-		var h_mmi := MultiMeshInstance3D.new(); h_mmi.name = "Spectators3DHeads"; h_mmi.multimesh = h_mm; h_mmi.material_override = spec_mat
-		h_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		grp.add_child(h_mmi)
 
 static func _build_starting_grid_markings(parent: Node3D) -> void:
 	var white_st := SurfaceTool.new(); white_st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -1135,11 +1129,12 @@ static func _build_starting_grid_markings(parent: Node3D) -> void:
 	_build_steel_truss_gantry(parent, -56.0, "SUHAILA  •  BLACKSWAN GRAND PRIX", false, true)
 
 static func build_garage_workshop(parent: Node3D) -> Node3D:
-	# 2026 BRIGHT, WELL-LIT LUXURY FERRARI / PORSCHE DEALERSHIP SHOWROOM (ZERO darkness!)
+	# v10.2.0 BALANCED FORZA / GT7 DARK-GRAPHITE LUXURY SHOWROOM (ZERO blown-out white glare, ZERO dark cave!)
 	var showroom := Node3D.new()
 	showroom.name = "GarageWorkshop"
 	parent.add_child(showroom)
 
+	# Medium-dark satin slate-grey porcelain floor
 	var floor_m := MeshInstance3D.new()
 	var fm := PlaneMesh.new(); fm.size = Vector2(36.0, 36.0)
 	floor_m.mesh = fm
@@ -1147,49 +1142,54 @@ static func build_garage_workshop(parent: Node3D) -> Node3D:
 	if ResourceLoader.exists("res://assets/textures/showroom_floor_2026.jpg"):
 		flmat.albedo_texture = load("res://assets/textures/showroom_floor_2026.jpg")
 		flmat.uv1_scale = Vector3(8.0, 8.0, 1.0)
-	flmat.albedo_color = Color(0.80, 0.83, 0.88)
-	flmat.metallic = 0.16
-	flmat.roughness = 0.18
+	flmat.albedo_color = Color(0.14, 0.16, 0.20)
+	flmat.metallic = 0.24
+	flmat.roughness = 0.22
 	flmat.clearcoat_enabled = true
-	flmat.clearcoat = 0.85
-	flmat.clearcoat_roughness = 0.08
+	flmat.clearcoat = 0.72
+	flmat.clearcoat_roughness = 0.10
 	floor_m.material_override = flmat
 	showroom.add_child(floor_m)
 
+	# Sleek dark brushed-graphite display turntable
 	var tt_mat := StandardMaterial3D.new()
-	tt_mat.albedo_color = Color(0.62, 0.66, 0.72)
-	tt_mat.metallic = 0.60; tt_mat.roughness = 0.22; tt_mat.clearcoat_enabled = true; tt_mat.clearcoat = 0.85
+	tt_mat.albedo_color = Color(0.11, 0.13, 0.17)
+	tt_mat.metallic = 0.72; tt_mat.roughness = 0.18; tt_mat.clearcoat_enabled = true; tt_mat.clearcoat = 0.85
 
 	var turntable := MeshInstance3D.new()
 	var ttm := CylinderMesh.new(); ttm.top_radius = 3.25; ttm.bottom_radius = 3.45; ttm.height = 0.14; ttm.radial_segments = 48
 	turntable.mesh = ttm; turntable.material_override = tt_mat; turntable.position = Vector3(0, 0.07, 0)
 	showroom.add_child(turntable)
 
+	# Subtle soft studio reflection ring under the turntable (tasteful, NOT blinding!)
 	var ring_mat := StandardMaterial3D.new()
-	ring_mat.albedo_color = Color(0.10, 0.78, 1.0); ring_mat.emission_enabled = true
-	ring_mat.emission = Color(0.10, 0.78, 1.0); ring_mat.emission_energy_multiplier = 2.6
+	ring_mat.albedo_color = Color(0.16, 0.72, 0.96); ring_mat.emission_enabled = true
+	ring_mat.emission = Color(0.14, 0.68, 0.95); ring_mat.emission_energy_multiplier = 1.45
 	var ring := MeshInstance3D.new()
-	var rm := TorusMesh.new(); rm.inner_radius = 3.30; rm.outer_radius = 3.40; rm.rings = 48; rm.ring_segments = 8
+	var rm := TorusMesh.new(); rm.inner_radius = 3.30; rm.outer_radius = 3.38; rm.rings = 48; rm.ring_segments = 8
 	ring.mesh = rm; ring.material_override = ring_mat; ring.position = Vector3(0, 0.05, 0)
 	showroom.add_child(ring)
 
+	# Clean dark architectural concrete/slate walls & smoked glass panels
 	var wall_mat := StandardMaterial3D.new()
-	wall_mat.albedo_color = Color(0.78, 0.81, 0.86); wall_mat.metallic = 0.10; wall_mat.roughness = 0.42
+	wall_mat.albedo_color = Color(0.12, 0.14, 0.18); wall_mat.metallic = 0.14; wall_mat.roughness = 0.52
 
 	var metal_mat := StandardMaterial3D.new()
-	metal_mat.albedo_color = Color(0.62, 0.66, 0.73); metal_mat.metallic = 0.86; metal_mat.roughness = 0.22
+	metal_mat.albedo_color = Color(0.24, 0.27, 0.33); metal_mat.metallic = 0.88; metal_mat.roughness = 0.24
 
 	var glass_win_mat := StandardMaterial3D.new()
-	glass_win_mat.albedo_color = Color(0.95, 0.98, 1.0); glass_win_mat.emission_enabled = true
-	glass_win_mat.emission = Color(0.92, 0.96, 1.0); glass_win_mat.emission_energy_multiplier = 1.20
+	glass_win_mat.albedo_color = Color(0.06, 0.08, 0.12)
+	glass_win_mat.metallic = 0.58; glass_win_mat.roughness = 0.08
+	glass_win_mat.clearcoat_enabled = true; glass_win_mat.clearcoat = 0.95
 
 	var accent_gold := StandardMaterial3D.new()
-	accent_gold.albedo_color = Color(1.0, 0.60, 0.14); accent_gold.emission_enabled = true
-	accent_gold.emission = Color(1.0, 0.54, 0.10); accent_gold.emission_energy_multiplier = 2.0
+	accent_gold.albedo_color = Color(0.95, 0.55, 0.12); accent_gold.emission_enabled = true
+	accent_gold.emission = Color(0.95, 0.50, 0.10); accent_gold.emission_energy_multiplier = 1.35
 
+	# Crisp horizontal overhead studio softbox strips (reflect cleanly off car hood & roof!)
 	var softbox_mat := StandardMaterial3D.new()
-	softbox_mat.albedo_color = Color(1.0, 1.0, 1.0); softbox_mat.emission_enabled = true
-	softbox_mat.emission = Color(0.98, 0.99, 1.0); softbox_mat.emission_energy_multiplier = 2.8
+	softbox_mat.albedo_color = Color(0.96, 0.98, 1.0); softbox_mat.emission_enabled = true
+	softbox_mat.emission = Color(0.96, 0.98, 1.0); softbox_mat.emission_energy_multiplier = 1.85
 
 	for wz in [-8.2, 8.2]:
 		var wall := MeshInstance3D.new()
@@ -1223,51 +1223,50 @@ static func build_garage_workshop(parent: Node3D) -> Node3D:
 			showroom.add_child(pil)
 			if absf(px) > 0.1:
 				var strip := MeshInstance3D.new()
-				var stm := BoxMesh.new(); stm.size = Vector3(0.08, 7.6, 0.08)
+				var stm := BoxMesh.new(); stm.size = Vector3(0.06, 6.8, 0.06)
 				strip.mesh = stm; strip.material_override = ring_mat if absf(px) > 5.0 else accent_gold
 				strip.position = Vector3(px, 4.2, wz_p * 0.955)
 				showroom.add_child(strip)
 
+	# Sleek dark ceiling + crisp horizontal overhead studio softboxes
+	var ceil_m := MeshInstance3D.new()
+	var clm := PlaneMesh.new(); clm.size = Vector2(26.0, 22.0)
+	ceil_m.mesh = clm; ceil_m.material_override = wall_mat; ceil_m.position = Vector3(0, 6.2, 0); ceil_m.rotation_degrees = Vector3(180, 0, 0)
+	showroom.add_child(ceil_m)
+
 	for si in range(-2, 3):
 		var frame := MeshInstance3D.new()
-		var frm := BoxMesh.new(); frm.size = Vector3(1.15, 0.12, 9.2)
+		var frm := BoxMesh.new(); frm.size = Vector3(0.85, 0.12, 9.2)
 		frame.mesh = frm; frame.material_override = metal_mat; frame.position = Vector3(float(si) * 2.1, 5.55, -0.4)
 		showroom.add_child(frame)
 
 		var panel := MeshInstance3D.new()
-		var pnm := BoxMesh.new(); pnm.size = Vector3(0.95, 0.06, 8.8)
+		var pnm := BoxMesh.new(); pnm.size = Vector3(0.58, 0.06, 8.8)
 		panel.mesh = pnm; panel.material_override = softbox_mat; panel.position = Vector3(float(si) * 2.1, 5.46, -0.4)
 		showroom.add_child(panel)
 
 	for mz_cfg in [[-7.45, 0.0], [7.45, 180.0]]:
 		var m_bg := MeshInstance3D.new()
 		var m_bm := BoxMesh.new(); m_bm.size = Vector3(11.0, 1.05, 0.12)
-		var m_mat := StandardMaterial3D.new(); m_mat.albedo_color = Color(0.08, 0.11, 0.18); m_mat.metallic = 0.6; m_mat.roughness = 0.25
+		var m_mat := StandardMaterial3D.new(); m_mat.albedo_color = Color(0.06, 0.08, 0.13); m_mat.metallic = 0.65; m_mat.roughness = 0.24
 		m_bg.mesh = m_bm; m_bg.material_override = m_mat; m_bg.position = Vector3(0, 4.2, float(mz_cfg[0]))
 		showroom.add_child(m_bg)
 
 		var marquee := Label3D.new()
 		marquee.text = "SUHAILA MOTORSPORT  •  BLACKSWAN 2026"
 		marquee.font_size = 54
-		marquee.modulate = Color(1.0, 0.90, 0.62)
+		marquee.modulate = Color(1.0, 0.86, 0.52)
 		marquee.position = Vector3(0, 4.2, float(mz_cfg[0]) + (0.12 if float(mz_cfg[1]) == 0.0 else -0.12))
 		marquee.rotation_degrees = Vector3(0, float(mz_cfg[1]), 0)
 		showroom.add_child(marquee)
 
-	var fill_front := DirectionalLight3D.new()
-	fill_front.name = "ShowroomFrontFill"
-	fill_front.light_color = Color(0.95, 0.98, 1.0)
-	fill_front.light_energy = 0.95
-	fill_front.shadow_enabled = false
-	fill_front.rotation_degrees = Vector3(-22.0, -135.0, 0.0)
-	showroom.add_child(fill_front)
-
+	# Balanced 3-point lighting: Main warm key (1.45 via sun) + Cool rim fill (0.85)
 	var fill_rim := DirectionalLight3D.new()
 	fill_rim.name = "ShowroomRimFill"
-	fill_rim.light_color = Color(1.0, 0.96, 0.88)
-	fill_rim.light_energy = 0.80
+	fill_rim.light_color = Color(0.84, 0.92, 1.0)
+	fill_rim.light_energy = 0.85
 	fill_rim.shadow_enabled = false
-	fill_rim.rotation_degrees = Vector3(-28.0, 145.0, 0.0)
+	fill_rim.rotation_degrees = Vector3(-24.0, -142.0, 0.0)
 	showroom.add_child(fill_rim)
 
 	var sparks := Node3D.new()

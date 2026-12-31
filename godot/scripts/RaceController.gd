@@ -86,6 +86,21 @@ var countdown_t: float = 0.0
 var _countdown_step: int = -1
 var _go_banner_t: float = 0.0
 var _last_fire_ms: int = -1000
+# v10.2.0 Need for Speed Audio State
+var _current_gear: int = 1
+var _virtual_rpm: float = 0.15
+var _was_boosting: bool = false
+var _last_horn_ms: int = -1000
+var _last_near_miss_ms: int = -1000
+var _last_traffic_honk_ms: int = -1000
+var _police_chase_state: int = 0 # 0=none, 1=active, 2=escalated
+var _prev_nearest_police_dist: float = 999.0
+var _police_closing_vel: float = 0.0
+var _nearest_police_dist: float = 999.0
+var _car_side_rubbing: bool = false
+var _last_steer_audio: float = 0.0
+var _last_throttle_audio: float = 0.0
+var _last_drift_audio: float = 0.0
 
 func start_race(lvl: int, env_node: WorldEnvironment, sun_node: DirectionalLight3D, cam_node: Camera3D) -> void:
 	if not GameData.is_level_unlocked(lvl):
@@ -172,6 +187,15 @@ func start_race(lvl: int, env_node: WorldEnvironment, sun_node: DirectionalLight
 func clear_race() -> void:
 	is_running = false
 	is_finished = false
+	_current_gear = 1
+	_virtual_rpm = 0.15
+	_was_boosting = false
+	_police_chase_state = 0
+	_prev_nearest_police_dist = 999.0
+	_nearest_police_dist = 999.0
+	_police_closing_vel = 0.0
+	_car_side_rubbing = false
+	AudioManager.set_race_music_intensity(false)
 	AudioManager.stop_all_loops()
 	rivals.clear()
 	traffic_cars.clear()
@@ -433,8 +457,24 @@ func trigger_power_booster() -> void:
 		return
 	if nitro_fuel >= 18.0 and boost_timer <= 0.1:
 		boost_timer = 10.0 # 3X speed for 10 seconds with fast gas drain
-		AudioManager.play_sfx("jet_ignition", -2.0)
+		AudioManager.play_nitro_whoosh()
+		AudioManager.play_sfx("jet_ignition", -3.0)
 		emit_signal("toast_message", "3X POWER BOOSTER ENGAGED!", Color(0.25, 0.88, 1.0))
+
+func trigger_horn() -> void:
+	if not is_running or is_finished or is_paused:
+		return
+	var now_ms := Time.get_ticks_msec()
+	if now_ms - _last_horn_ms < 220:
+		return
+	_last_horn_ms = now_ms
+	AudioManager.play_player_horn()
+	# Nearby civilian traffic reacts to horn!
+	for tc in traffic_cars:
+		var dz := player_z - float(tc.z)
+		if dz > -8.0 and dz < 42.0 and absf(float(tc.lane_x) - player_lane_x) < 4.5:
+			var push_dir := 1.0 if float(tc.lane_x) >= player_lane_x else -1.0
+			tc.lane_x = clampf(float(tc.lane_x) + push_dir * 0.9, -8.2, 8.2)
 
 func trigger_fire_action() -> void:
 	if not is_running or is_paused or is_finished or countdown_active:
@@ -555,7 +595,7 @@ func _spawn_explosion(pos: Vector3, scale_val: float = 1.0) -> void:
 		var oldest = explosions.pop_front()
 		if oldest != null and is_instance_valid(oldest.node):
 			oldest.node.queue_free()
-	AudioManager.play_sfx("explosion", -1.5, randf_range(0.88, 1.12))
+	AudioManager.play_explosion(scale_val)
 	camera_shake = maxf(camera_shake, 0.65)
 	var exp_node := Node3D.new()
 	exp_node.position = pos
@@ -589,7 +629,7 @@ func _process(delta: float) -> void:
 		_update_player_transform(delta)
 		_update_rivals_grid_positions()
 		# Slight dramatic grid pan so player sees all 9 sleek rival supercars lined up ahead!
-		AudioManager.update_loop("engine_v12", true, -11.0, 0.72 + sin(countdown_t * 6.0) * 0.04)
+		AudioManager.update_engine_rpm(0.10 + absf(sin(countdown_t * 5.0)) * 0.08, 0.0, 0.0, true)
 		if camera != null and player_car != null:
 			camera.global_position = camera.global_position.lerp(Vector3(0.0, 3.85, 5.2), clampf(delta * 8.0, 0.0, 1.0))
 			camera.look_at(Vector3(0.0, 1.4, -26.0), Vector3.UP)
@@ -626,6 +666,8 @@ func _process(delta: float) -> void:
 		throttle = 1.0
 	elif Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
 		throttle = -0.8
+	if Input.is_key_pressed(KEY_H):
+		trigger_horn()
 	steer = clampf(steer, -1.0, 1.0)
 
 	# Auto-Align weapon steers smoothly around hurdles & centers on curves
@@ -648,7 +690,11 @@ func _process(delta: float) -> void:
 	var boost_mult := 1.0
 	if boost_pressed and nitro_fuel >= 10.0 and boost_timer <= 0.1:
 		boost_timer = 10.0
-	if boost_timer > 0.0 and nitro_fuel > 0.0:
+	var boosting_now := (boost_timer > 0.0 and nitro_fuel > 0.0)
+	if boosting_now and not _was_boosting:
+		AudioManager.play_nitro_whoosh()
+	_was_boosting = boosting_now
+	if boosting_now:
 		boost_timer = maxf(0.0, boost_timer - delta)
 		nitro_fuel = maxf(0.0, nitro_fuel - delta * 10.0) # 100% -> 0% in 10s
 		boost_mult = 2.15 # Dramatic visual & gameplay surge (~3X feel in KM/H HUD!)
@@ -668,6 +714,10 @@ func _process(delta: float) -> void:
 	var curv := WorldBuilder.get_road_curvature(player_z, float(level_cfg.curve_seed), float(level_cfg.curve_amp), int(level_cfg.get("curve_style", 0)))
 	var drift_push := 0.0 if is_auto_align else clampf(-curv * player_speed * 0.24, -8.5, 8.5)
 	player_lane_x = clampf(player_lane_x + (steer * steer_spd + drift_push) * delta, -9.4, 9.4)
+	_last_steer_audio = steer
+	_last_throttle_audio = throttle
+	_last_drift_audio = drift_push
+	_car_side_rubbing = false
 
 	# Sky Wings vertical flight altitude
 	var is_flying: bool = (not active_weapon.is_empty() and _is_flying_now())
@@ -692,7 +742,7 @@ func _process(delta: float) -> void:
 		return # v9.4.0: helicopter bomb burst ended the race
 	_update_dropped_traps(delta)
 	_update_targeting()
-	_update_audio_loops()
+	_update_audio_loops(delta)
 
 	# v9.4.0 MANDATORY CAR TIER RULE (Levels 11-100, new tier every 5 levels):
 	# Any car below the level's required tier CANNOT win even when fully upgraded — it overheats & BURSTS mid-race!
@@ -830,14 +880,29 @@ func _update_rivals(delta: float) -> void:
 		r.node.rotation = Vector3(0.0, ryaw, 0.0)
 		CarBuilder.spin_wheels(r.node, spd * delta * 2.2)
 
+		# High-speed Near-Miss Doppler Whoosh when passing rival closely!
+		var kmh_now := player_speed * (3.9 if boost_timer > 0.0 else 2.85)
+		if kmh_now > 140.0 and prev_player_z > float(r.z) and player_z <= float(r.z):
+			var lat_d := float(r.lane_x) - player_lane_x
+			if absf(lat_d) >= 2.0 and absf(lat_d) <= 4.8:
+				var now_nm := Time.get_ticks_msec()
+				if now_nm - _last_near_miss_ms > 420:
+					_last_near_miss_ms = now_nm
+					AudioManager.play_near_miss(1.0 if lat_d > 0.0 else -1.0, kmh_now)
+
+		# Side-by-side car rubbing scrape detection
+		if not is_ghost and not is_flying and absf(float(r.z) - player_z) < 4.8 and absf(float(r.lane_x) - player_lane_x) < 2.65:
+			_car_side_rubbing = true
+
 		# Collision with player
 		if not is_ghost and not is_flying:
 			if absf(float(r.z) - player_z) < 4.2 and absf(float(r.lane_x) - player_lane_x) < 2.0:
 				if _mech() == "ram":
 					_push_side(r, 6.0)
 					r.slowed_t = 3.0
+					AudioManager.play_collision(maxf(35.0, player_speed))
 					continue
-				_apply_player_damage(8.0, false)
+				_apply_player_damage(8.0, false, maxf(18.0, absf(player_speed - spd) * 1.45 + 16.0))
 				player_lane_x += (2.4 if player_lane_x >= float(r.lane_x) else -2.4)
 
 func _update_police(delta: float) -> void:
@@ -846,6 +911,7 @@ func _update_police(delta: float) -> void:
 	var is_flying: bool = (not active_weapon.is_empty() and _is_flying_now())
 
 	var _pi := -1
+	var best_pol_dist := 999.0
 	for p in police_cars:
 		_pi += 1
 		var pc: Node3D = p.node
@@ -888,9 +954,15 @@ func _update_police(delta: float) -> void:
 		pc.rotation = Vector3(0.0, pyaw, 0.0)
 		CarBuilder.spin_wheels(pc, spd * delta * 2.2)
 
+		var p_dz := float(p.z) - player_z
+		var p_dx := float(p.lane_x) - player_lane_x
+		best_pol_dist = minf(best_pol_dist, sqrt(p_dz * p_dz + p_dx * p_dx))
+		if not is_ghost and not is_flying and absf(p_dz) < 4.8 and absf(p_dx) < 2.7:
+			_car_side_rubbing = true
+
 		if not is_ghost and not is_flying:
-			if absf(float(p.z) - player_z) < 4.2 and absf(float(p.lane_x) - player_lane_x) < 2.1:
-				_apply_player_damage(12.0, false)
+			if absf(p_dz) < 4.2 and absf(p_dx) < 2.1:
+				_apply_player_damage(12.0, false, maxf(40.0, player_speed * 0.95))
 				if boss_level:
 					# Boss rams slow the player hard and keep the interceptor alongside (boxing in)
 					player_speed *= 0.70
@@ -901,6 +973,25 @@ func _update_police(delta: float) -> void:
 			elif boss_level and absf(float(p.z) - player_z) < 12.0 and absf(float(p.lane_x) - player_lane_x) < 5.5:
 				# Aggressive side pressure while flanking close
 				player_speed = maxf(18.0, player_speed - delta * 9.0)
+
+	# v10.2.0 Doppler Police Siren & Radio Dispatch state machine
+	if police_cars.size() > 0 and best_pol_dist < 900.0:
+		if _prev_nearest_police_dist < 900.0 and delta > 0.0001:
+			_police_closing_vel = lerpf(_police_closing_vel, (_prev_nearest_police_dist - best_pol_dist) / delta, clampf(delta * 6.0, 0.0, 1.0))
+		_prev_nearest_police_dist = best_pol_dist
+		_nearest_police_dist = best_pol_dist
+		if _police_chase_state == 0 and best_pol_dist < 68.0:
+			_police_chase_state = 1
+			AudioManager.play_police_radio("start")
+		elif _police_chase_state == 1 and (best_pol_dist < 18.0 or busted_meter > 22.0):
+			_police_chase_state = 2
+			AudioManager.play_police_radio("escalate")
+		elif _police_chase_state >= 1 and best_pol_dist > 105.0:
+			_police_chase_state = 0
+			AudioManager.play_police_radio("escape")
+	else:
+		_nearest_police_dist = 999.0
+		_police_closing_vel = 0.0
 
 	if boss_level and not is_finished:
 		_update_boss_busted(delta)
@@ -1021,7 +1112,7 @@ func _clear_active_weapon() -> void:
 	active_weapon = {}
 	weapon_timer = 0.0
 
-func _apply_player_damage(amount: float, barrel_roll: bool) -> void:
+func _apply_player_damage(amount: float, barrel_roll: bool, impact_speed: float = -1.0) -> void:
 	var m := _mech()
 	if m == "stasis":
 		return
@@ -1039,7 +1130,8 @@ func _apply_player_damage(amount: float, barrel_roll: bool) -> void:
 	player_hp = maxf(10.0, player_hp - amount)
 	var st := GameData.get_car_state(GameData.selected_car_id)
 	st.damage = minf(100.0, float(st.damage) + amount * 0.85)
-	AudioManager.play_sfx("crash_metal", -2.0)
+	var eff_impact := impact_speed if impact_speed >= 0.0 else (64.0 if barrel_roll else clampf(player_speed * 0.85, 16.0, 75.0))
+	AudioManager.play_collision(eff_impact)
 	camera_shake = 0.85
 	if barrel_roll and barrel_roll_timer <= 0.0:
 		barrel_roll_timer = 0.85
@@ -1186,13 +1278,53 @@ func _update_targeting() -> void:
 			locked_target_node = r.node
 			locked_target_name = str(r.name)
 
-func _update_audio_loops() -> void:
-	var rpm_pitch := clampf(0.75 + (player_speed / max_base_speed) * 1.35, 0.75, 2.35)
-	AudioManager.update_loop("engine_v12", true, -8.0, rpm_pitch)
-	AudioManager.update_loop("nitro_roar", boost_timer > 0.0, -4.0, 1.15)
-	AudioManager.update_loop("fire_burn", player_hp < 45.0, -6.0, 1.0)
-	AudioManager.update_loop("police_siren", police_cars.size() > 0, -11.0, 1.0)
+func _update_audio_loops(delta: float = 0.016) -> void:
+	# 1. Virtual 6-speed gearbox & layered V10/V12 RPM blending
+	var spd_ratio := clampf(player_speed / maxf(10.0, max_base_speed), 0.0, 1.85)
+	var target_gear := clampi(int(floor(spd_ratio * 3.85)) + 1, 1, 6)
+	if target_gear > _current_gear and player_speed > 16.0:
+		_current_gear = target_gear
+		AudioManager.play_gear_shift(true) # crisp turbo blow-off valve!
+	elif target_gear < _current_gear:
+		_current_gear = target_gear
+		AudioManager.play_gear_shift(false) # punchy exhaust backfire pop!
+
+	var gear_low := float(_current_gear - 1) / 3.85
+	var gear_span := 1.0 / 3.85
+	var gear_prog := clampf((spd_ratio - gear_low) / maxf(0.05, gear_span), 0.0, 1.0)
+	var target_rpm := clampf(0.24 + gear_prog * 0.72 + (0.14 if boost_timer > 0.0 else 0.0), 0.12, 1.0)
+	_virtual_rpm = lerpf(_virtual_rpm, target_rpm, clampf(delta * 10.0, 0.0, 1.0))
+	AudioManager.update_engine_rpm(_virtual_rpm, _last_throttle_audio, spd_ratio, true)
+
+	# 2. Drift / Asphalt Tire Screech vs. Off-Track Gravel/Grass Shoulder
+	var is_airborne := player_y > 0.35
+	var off_track := (absf(player_lane_x) > 8.2) and (not is_airborne) and player_speed > 14.0
+	var slip_amt := clampf(absf(_last_steer_audio) * 0.75 + absf(_last_drift_audio) * 0.14 + (0.65 if _last_throttle_audio < -0.2 else 0.0), 0.0, 1.4)
+	var screeching := (not off_track) and (not is_airborne) and player_speed > 24.0 and slip_amt > 0.52
+	if screeching:
+		var sc_db := lerpf(-15.0, -4.5, clampf((slip_amt - 0.52) * 1.15, 0.0, 1.0))
+		var sc_pitch := clampf(0.86 + spd_ratio * 0.28 + slip_amt * 0.10, 0.85, 1.38)
+		AudioManager.update_loop("tire_screech_loop", true, sc_db, sc_pitch)
+	else:
+		AudioManager.update_loop("tire_screech_loop", false)
+
+	if off_track:
+		var gr_db := lerpf(-13.0, -4.0, clampf(spd_ratio * 0.85, 0.0, 1.0))
+		AudioManager.update_loop("offtrack_gravel_loop", true, gr_db, clampf(0.85 + spd_ratio * 0.35, 0.85, 1.45))
+	else:
+		AudioManager.update_loop("offtrack_gravel_loop", false)
+
+	# 3. Continuous Metallic Guardrail / Car-to-Car Grinding Scrape
+	var rail_rub := (absf(player_lane_x) >= 9.15) and (not is_airborne) and player_speed > 16.0
+	var scraping := (rail_rub or _car_side_rubbing) and player_speed > 14.0
+	AudioManager.update_loop("metal_scrape_loop", scraping, -5.5, clampf(0.88 + spd_ratio * 0.32, 0.85, 1.40))
+
+	# 4. Nitro, Damage Fire, Doppler Police Siren, Helicopter Rotor & Dynamic Race Music Intensity
+	AudioManager.update_loop("nitro_roar", boost_timer > 0.0, -4.5, 1.18)
+	AudioManager.update_loop("fire_burn", player_hp < 45.0, -6.5, 1.0)
+	AudioManager.update_police_siren(police_cars.size() > 0, _nearest_police_dist, _police_closing_vel)
 	AudioManager.update_loop("heli_rotor", police_heli != null and is_instance_valid(police_heli), -9.0, 1.0)
+	AudioManager.set_race_music_intensity(boost_timer > 0.0 or _police_chase_state >= 1)
 
 func _compute_player_position() -> int:
 	var pos := 1
@@ -1431,6 +1563,7 @@ func _step_countdown(delta: float) -> void:
 
 func skip_countdown_now() -> void:
 	countdown_active = false
+	AudioManager.set_bgm_mode(true)
 	_go_banner_t = 0.0
 	emit_signal("countdown_updated", "", Color.WHITE, false)
 	player_speed = max_base_speed * 0.82
@@ -1528,10 +1661,28 @@ func _update_civilian_traffic(delta: float) -> void:
 		tc.node.position = Vector3(rx + float(tc.lane_x), 0.0, float(tc.z))
 		tc.node.rotation = Vector3(0.0, yaw, 0.0)
 
+		# AI Traffic Honk when player swerves close in front/approaching!
+		var t_dz := player_z - float(tc.z)
+		var t_lat := float(tc.lane_x) - player_lane_x
+		if t_dz > 3.0 and t_dz < 24.0 and absf(t_lat) < 2.9 and absf(_last_steer_audio) > 0.25:
+			var now_th := Time.get_ticks_msec()
+			if now_th - _last_traffic_honk_ms > 900:
+				_last_traffic_honk_ms = now_th
+				AudioManager.play_traffic_honk(1.0 if t_lat > 0.0 else -1.0)
+
+		# High-speed Near-Miss Doppler Whoosh when blasting past civilian traffic!
+		var t_kmh := player_speed * (3.9 if boost_timer > 0.0 else 2.85)
+		if t_kmh > 140.0 and prev_player_z > float(tc.z) and player_z <= float(tc.z):
+			if absf(t_lat) >= 2.0 and absf(t_lat) <= 4.8:
+				var now_tnm := Time.get_ticks_msec()
+				if now_tnm - _last_near_miss_ms > 420:
+					_last_near_miss_ms = now_tnm
+					AudioManager.play_near_miss(1.0 if t_lat > 0.0 else -1.0, t_kmh)
+
 		if not is_ghost and not is_flying and float(tc.hit_cd) <= 0.0:
 			if absf(float(tc.z) - player_z) < 4.2 and absf(float(tc.lane_x) - player_lane_x) < 2.1:
 				tc.hit_cd = 1.5
-				_apply_player_damage(10.0, false)
+				_apply_player_damage(10.0, false, maxf(24.0, absf(player_speed - float(tc.speed)) * 1.35))
 				player_speed = maxf(24.0, player_speed * 0.72)
 				player_lane_x = clampf(player_lane_x + (2.5 if player_lane_x >= float(tc.lane_x) else -2.5), -9.2, 9.2)
 				tc.z -= 18.0
@@ -2107,12 +2258,12 @@ func _apply_race_brightness_boost(biome: Dictionary) -> void:
 		var env := world_env.environment
 		var bname := str(biome.get("name", "")).to_lower()
 		var dark := bool(biome.get("night", false)) or bname.contains("dusk") or bname.contains("sunset") or bname.contains("rain") or bname.contains("storm")
-		env.tonemap_exposure = 1.14 if dark else 1.06
-		var floor_amb := 0.76 if dark else 0.80
+		env.tonemap_exposure = 1.12 if dark else 1.02
+		var floor_amb := 0.72 if dark else 0.58
 		env.ambient_light_energy = maxf(env.ambient_light_energy, floor_amb)
 		env.adjustment_enabled = false
 		env.glow_enabled = is_ultra
 	if sun != null and is_instance_valid(sun):
 		var dark_sun := bool(biome.get("night", false))
-		sun.light_energy = maxf(sun.light_energy * 1.18, 0.92 if dark_sun else 1.48)
+		sun.light_energy = maxf(sun.light_energy * 1.08, 0.92 if dark_sun else 1.55)
 		sun.shadow_enabled = is_ultra

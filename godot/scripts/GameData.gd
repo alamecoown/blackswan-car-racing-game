@@ -3,6 +3,7 @@ extends Node
 signal profile_changed
 signal graphics_changed(quality: String)
 signal controls_changed
+signal audio_settings_changed
 
 const LEGACY_SAVE_PATH := "user://blackswan_save_v7.json" # v9.4 and older single global save (migrated once per matching email)
 const SESSION_PATH := "user://suhaila_session.json" # device-level session pointer + device preferences
@@ -52,14 +53,14 @@ const RANKS := [
 ]
 
 const PAINT_PALETTE := [
-	{"name": "Silver & Orange", "primary": Color(0.78, 0.80, 0.84), "accent": Color(1.0, 0.38, 0.04)},
-	{"name": "Midnight Carbon", "primary": Color(0.08, 0.22, 0.62), "accent": Color(0.15, 0.78, 1.0)},
-	{"name": "Crimson Gold", "primary": Color(0.78, 0.06, 0.12), "accent": Color(1.0, 0.78, 0.15)},
-	{"name": "Venom Lime", "primary": Color(0.24, 0.82, 0.12), "accent": Color(0.08, 0.10, 0.12)},
-	{"name": "Stealth Matte", "primary": Color(0.11, 0.12, 0.15), "accent": Color(1.0, 0.20, 0.10)},
-	{"name": "Royal Violet", "primary": Color(0.38, 0.10, 0.72), "accent": Color(0.95, 0.65, 1.0)},
-	{"name": "Pearl White", "primary": Color(0.94, 0.95, 0.97), "accent": Color(0.05, 0.55, 0.95)},
-	{"name": "Solar Gold", "primary": Color(0.92, 0.68, 0.08), "accent": Color(0.12, 0.12, 0.14)}
+	{"name": "Ferrari Rosso Corsa", "primary": Color(0.78, 0.03, 0.05), "accent": Color(1.0, 0.76, 0.12)},
+	{"name": "Bugatti Racing Blue", "primary": Color(0.03, 0.22, 0.74), "accent": Color(0.15, 0.82, 1.0)},
+	{"name": "McLaren Papaya Spark", "primary": Color(0.92, 0.32, 0.02), "accent": Color(0.12, 0.13, 0.16)},
+	{"name": "Lambo Verde Mantis", "primary": Color(0.14, 0.66, 0.07), "accent": Color(0.08, 0.10, 0.12)},
+	{"name": "Pagani Obsidian Carbon", "primary": Color(0.08, 0.09, 0.12), "accent": Color(1.0, 0.22, 0.10)},
+	{"name": "Porsche GT Silver", "primary": Color(0.68, 0.72, 0.77), "accent": Color(1.0, 0.38, 0.05)},
+	{"name": "Koenigsegg Pearl White", "primary": Color(0.90, 0.92, 0.96), "accent": Color(0.05, 0.52, 0.95)},
+	{"name": "Aston Racing Green", "primary": Color(0.03, 0.26, 0.12), "accent": Color(0.96, 0.74, 0.14)}
 ]
 
 const CAR_CATALOG := [
@@ -109,13 +110,13 @@ const BIOMES := [
 	{
 		"name": "Coastal Ocean Overpass",
 		"hdri": "res://assets/hdri/coastal_day_2026.jpg",
-		"sky_energy": 1.25,
-		"sun_color": Color(1.0, 0.97, 0.90),
-		"sun_energy": 1.85,
-		"sun_pitch": -34.0,
-		"sun_yaw": 38.0,
-		"fog_color": Color(0.58, 0.78, 0.96),
-		"fog_density": 0.00055,
+		"sky_energy": 1.06,
+		"sun_color": Color(1.0, 0.93, 0.80),
+		"sun_energy": 1.72,
+		"sun_pitch": -26.0,
+		"sun_yaw": 42.0,
+		"fog_color": Color(0.42, 0.62, 0.84),
+		"fog_density": 0.00042,
 		"ocean": true,
 		"city": true,
 		"terrain_tex": "grass",
@@ -219,6 +220,11 @@ var graphics_quality: String = "ULTRA" # ULTRA / HIGH / MEDIUM (auto-downgraded 
 var control_mode: String = "BIG_JOYSTICK" # BIG_JOYSTICK / PUBG_FLOATING / TOUCH_STEER
 var steer_sensitivity: String = "HIGH" # NORMAL / HIGH / TURBO
 var sound_enabled: bool = true
+var music_enabled: bool = true
+var mute_all: bool = false
+var master_vol: float = 1.0
+var music_vol: float = 0.85
+var sfx_vol: float = 1.0
 var car_states: Dictionary = {}
 var multiplayer_mode: bool = false
 var multiplayer_room: String = "GLOBAL-01"
@@ -704,6 +710,11 @@ func _save_session() -> void:
 		"active_email": active_email,
 		"graphics_quality": graphics_quality,
 		"sound_enabled": sound_enabled,
+		"music_enabled": music_enabled,
+		"mute_all": mute_all,
+		"master_vol": master_vol,
+		"music_vol": music_vol,
+		"sfx_vol": sfx_vol,
 		"control_mode": control_mode,
 		"steer_sensitivity": steer_sensitivity,
 		"session_v95": true
@@ -732,6 +743,12 @@ func _load_session() -> void:
 	control_mode = str(parsed.get("control_mode", control_mode))
 	steer_sensitivity = str(parsed.get("steer_sensitivity", steer_sensitivity))
 	sound_enabled = bool(parsed.get("sound_enabled", sound_enabled))
+	music_enabled = bool(parsed.get("music_enabled", true))
+	mute_all = bool(parsed.get("mute_all", not sound_enabled))
+	sound_enabled = not mute_all
+	master_vol = clampf(float(parsed.get("master_vol", 1.0)), 0.0, 1.0)
+	music_vol = clampf(float(parsed.get("music_vol", 0.85)), 0.0, 1.0)
+	sfx_vol = clampf(float(parsed.get("sfx_vol", 1.0)), 0.0, 1.0)
 
 # Reset ONLY per-account in-memory state to fresh defaults (device preferences are untouched).
 func _reset_account_memory() -> void:

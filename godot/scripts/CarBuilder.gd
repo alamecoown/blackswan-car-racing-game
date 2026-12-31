@@ -171,13 +171,19 @@ static func _ensure_shared() -> void:
 	_net_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 
 static func _make_clearcoat_paint(col: Color) -> StandardMaterial3D:
+	# v10.2.0 Forza-Style Dual-Layer Automotive Clearcoat Metallic Paint with Fresnel Rim Gleam
 	var m := StandardMaterial3D.new()
 	m.albedo_color = col
-	m.metallic = 0.84
-	m.roughness = 0.14
+	var lum := col.r * 0.299 + col.g * 0.587 + col.b * 0.114
+	m.metallic = 0.78 if lum > 0.72 else 0.86
+	m.metallic_specular = 0.68
+	m.roughness = 0.15
 	m.clearcoat_enabled = true
 	m.clearcoat = 1.0
-	m.clearcoat_roughness = 0.05
+	m.clearcoat_roughness = 0.04
+	m.rim_enabled = true
+	m.rim = 0.36
+	m.rim_tint = 0.62
 	return m
 
 static func _is_paint_material(mname: String, model_key: String) -> bool:

@@ -100,6 +100,8 @@ var speed_lines_rect: ColorRect = null
 var countdown_lbl: Label = null
 var minimap_ctrl: TrackMinimap = null
 var boost_btn_ref: Button = null
+var horn_btn_ref: Button = null
+var pause_audio_box: VBoxContainer = null
 var _boost_touch_idx: int = -1
 var toast_timer: float = 0.0
 var finish_text: Label = null
@@ -151,7 +153,9 @@ func _ready() -> void:
 	_start_intro_video()
 
 	# Automated visual verification mode
-	if "--v101-test" in OS.get_cmdline_user_args():
+	if "--v102-test" in OS.get_cmdline_user_args():
+		call_deferred("_run_v102_full_test")
+	elif "--v101-test" in OS.get_cmdline_user_args():
 		call_deferred("_run_v101_full_test")
 	elif "--v10-test" in OS.get_cmdline_user_args():
 		call_deferred("_run_v10_full_test")
@@ -232,9 +236,9 @@ func _enter_garage() -> void:
 
 	var garage_biome := {
 		"hdri": "res://assets/hdri/studio_showroom_2026.jpg",
-		"sky_energy": 1.25,
-		"sun_color": Color(1.0, 0.97, 0.92),
-		"sun_energy": 1.55,
+		"sky_energy": 0.85,
+		"sun_color": Color(1.0, 0.95, 0.88),
+		"sun_energy": 1.45,
 		"sun_pitch": -36.0,
 		"sun_yaw": 34.0,
 		"fog_color": Color(0.05, 0.07, 0.12),
@@ -334,9 +338,9 @@ func _on_graphics_changed(q: String) -> void:
 	elif garage_root != null:
 		var garage_biome := {
 			"hdri": "res://assets/hdri/studio_showroom_2026.jpg",
-			"sky_energy": 1.45,
-			"sun_color": Color(1.0, 0.98, 0.94),
-			"sun_energy": 2.25,
+			"sky_energy": 0.85,
+			"sun_color": Color(1.0, 0.95, 0.88),
+			"sun_energy": 1.45,
 			"sun_pitch": -36.0,
 			"sun_yaw": 34.0,
 			"showroom": true,
@@ -1015,6 +1019,7 @@ func _build_race_hud_ui() -> void:
 	pause_btn.custom_minimum_size = Vector2(54, 42)
 	var do_pause := func():
 		race_ctrl.is_paused = true
+		_refresh_pause_audio_ui()
 		pause_panel.visible = true
 	pause_btn.button_down.connect(do_pause)
 	_wire_instant_multitouch(pause_btn, do_pause)
@@ -1148,7 +1153,14 @@ func _build_race_hud_ui() -> void:
 
 	_apply_control_mode()
 
-	# Bottom-Right Action / Fire & 3X Power Booster Buttons
+	# Bottom-Right Action: HORN, FIRE WEAPON & 3X JET BOOST Buttons (cleanly spaced, zero overlap)
+	horn_btn_ref = _make_btn("HORN", Color(0.88, 0.56, 0.06, 0.94), 18)
+	horn_btn_ref.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	horn_btn_ref.offset_left = -362; horn_btn_ref.offset_right = -280; horn_btn_ref.offset_top = -114; horn_btn_ref.offset_bottom = -22
+	_wire_instant_multitouch(horn_btn_ref, func(): race_ctrl.trigger_horn())
+	horn_btn_ref.button_down.connect(func(): race_ctrl.trigger_horn())
+	hud_root.add_child(horn_btn_ref)
+
 	fire_btn_ref = _make_btn("FIRE\nWEAPON", Color(0.88, 0.16, 0.12, 0.94), 18)
 	fire_btn_ref.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	fire_btn_ref.offset_left = -270; fire_btn_ref.offset_right = -146; fire_btn_ref.offset_top = -142; fire_btn_ref.offset_bottom = -22
@@ -1213,16 +1225,22 @@ func _apply_control_mode() -> void:
 
 func _build_pause_ui() -> void:
 	pause_panel = PanelContainer.new()
-	pause_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.04, 0.06, 0.12, 0.94), Color(1, 0.45, 0.08, 0.9), 14))
+	pause_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.04, 0.06, 0.12, 0.95), Color(1, 0.45, 0.08, 0.92), 14))
 	pause_panel.set_anchors_preset(Control.PRESET_CENTER)
-	pause_panel.custom_minimum_size = Vector2(460, 440)
-	pause_panel.position = Vector2(-230, -220)
+	pause_panel.custom_minimum_size = Vector2(540, 610)
+	pause_panel.position = Vector2(-270, -305)
 	pause_panel.visible = false
 	ui_layer.add_child(pause_panel)
 
+	var sc := ScrollContainer.new()
+	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	pause_panel.add_child(sc)
+
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 10)
-	pause_panel.add_child(vb)
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.add_theme_constant_override("separation", 8)
+	sc.add_child(vb)
 
 	var hdr := Label.new(); hdr.text = "RACE PAUSED"; hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hdr.add_theme_font_size_override("font_size", 24)
@@ -1275,9 +1293,10 @@ func _build_pause_ui() -> void:
 		)
 		s_row.add_child(sb)
 
-	var snd_b := _make_btn("TOGGLE SOUND ON / OFF", Color(0.22, 0.26, 0.36), 15)
-	snd_b.button_down.connect(func(): AudioManager.set_sound_enabled(not GameData.sound_enabled))
-	vb.add_child(snd_b)
+	pause_audio_box = VBoxContainer.new()
+	pause_audio_box.add_theme_constant_override("separation", 6)
+	vb.add_child(pause_audio_box)
+	_refresh_pause_audio_ui()
 
 	var exit_b := _make_btn("EXIT TO GARAGE", Color(0.75, 0.18, 0.14), 16)
 	exit_b.button_down.connect(_request_enter_garage)
@@ -2469,12 +2488,7 @@ func _open_settings_modal() -> void:
 		)
 		gfx_row.add_child(qb)
 
-	var snd := _make_btn("TOGGLE MASTER SOUND & BGM (%s)" % ("ON" if GameData.sound_enabled else "OFF"), Color(0.24, 0.30, 0.42), 16)
-	snd.button_down.connect(func():
-		AudioManager.set_sound_enabled(not GameData.sound_enabled)
-		_open_settings_modal()
-	)
-	modal_body.add_child(snd)
+	_build_audio_mixer_ui(modal_body, false, func(): _open_settings_modal())
 
 # ==============================================================================
 # AUTOMATED VISUAL VERIFICATION SCREENSHOT CAPTURE (--screenshot-mode)
@@ -3827,4 +3841,300 @@ func _run_v101_full_test() -> void:
 	assert(not GameData.is_logged_in and splash_panel.visible, "FAIL: HOME/LOGOUT")
 	print("PASS [3] 5-Consecutive-Race Stability & HOME/LOGOUT verified (MAX_VRAM=%.1fMB <= 65MB, ORPHANS=0)" % max_vram)
 	print("ALL_V1010_TESTS_PASSED!")
+	get_tree().quit(0)
+
+
+# ==============================================================================
+# v10.2.0 NEED FOR SPEED AUDIO MIXER UI (Shared by Settings Modal & Pause Menu)
+# ==============================================================================
+func _refresh_pause_audio_ui() -> void:
+	if pause_audio_box == null:
+		return
+	for ch in pause_audio_box.get_children():
+		ch.queue_free()
+	_build_audio_mixer_ui(pause_audio_box, true, func(): _refresh_pause_audio_ui())
+
+func _build_audio_mixer_ui(parent: VBoxContainer, compact: bool, on_toggle_refresh: Callable) -> void:
+	var fsz := 13 if compact else 15
+	var hdr := Label.new()
+	hdr.text = "AUDIO MIXER (NFS SOUND DESIGN & DYNAMIC SOUNDTRACK):"
+	hdr.add_theme_font_size_override("font_size", fsz)
+	hdr.add_theme_color_override("font_color", Color(0.32, 0.90, 1.0))
+	parent.add_child(hdr)
+
+	# Dedicated IN-GAME MUSIC ON/OFF + MUTE ALL toggle row
+	var t_row := HBoxContainer.new()
+	t_row.add_theme_constant_override("separation", 8)
+	parent.add_child(t_row)
+
+	var music_btn := _make_btn(
+		"IN-GAME MUSIC: %s" % ("ON" if GameData.music_enabled else "OFF"),
+		Color(0.10, 0.62, 0.36) if GameData.music_enabled else Color(0.55, 0.18, 0.18),
+		fsz
+	)
+	music_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	music_btn.button_down.connect(func():
+		AudioManager.set_music_enabled(not GameData.music_enabled)
+		on_toggle_refresh.call()
+	)
+	t_row.add_child(music_btn)
+
+	var mute_btn := _make_btn(
+		"MUTE ALL: %s" % ("ON" if GameData.mute_all else "OFF"),
+		Color(0.75, 0.18, 0.14) if GameData.mute_all else Color(0.18, 0.28, 0.44),
+		fsz
+	)
+	mute_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mute_btn.button_down.connect(func():
+		AudioManager.set_mute_all(not GameData.mute_all)
+		on_toggle_refresh.call()
+	)
+	t_row.add_child(mute_btn)
+
+	# Volume Sliders: Master, Music, SFX
+	var sliders_cfg := [
+		["Master Volume", GameData.master_vol, func(v: float): AudioManager.set_master_volume(v)],
+		["Music Volume", GameData.music_vol, func(v: float): AudioManager.set_music_volume(v)],
+		["SFX Volume", GameData.sfx_vol, func(v: float): AudioManager.set_sfx_volume(v)]
+	]
+	for cfg in sliders_cfg:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		parent.add_child(row)
+
+		var lbl := Label.new()
+		lbl.text = "%s: %d%%" % [cfg[0], int(round(float(cfg[1]) * 100.0))]
+		lbl.custom_minimum_size = Vector2(155 if compact else 185, 0)
+		lbl.add_theme_font_size_override("font_size", fsz)
+		row.add_child(lbl)
+
+		var sl := HSlider.new()
+		sl.min_value = 0.0
+		sl.max_value = 100.0
+		sl.step = 1.0
+		sl.value = round(float(cfg[1]) * 100.0)
+		sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sl.custom_minimum_size = Vector2(160, 26)
+		var cb: Callable = cfg[2]
+		var name_txt: String = cfg[0]
+		sl.value_changed.connect(func(new_v: float):
+			lbl.text = "%s: %d%%" % [name_txt, int(round(new_v))]
+			cb.call(new_v / 100.0)
+		)
+		row.add_child(sl)
+
+# ==============================================================================
+# AUTOMATED v10.2.0 NEED FOR SPEED AUDIO VERIFICATION & SCREENSHOTS (--v102-test)
+# ==============================================================================
+func _run_v102_full_test() -> void:
+	print("=== STARTING v10.2.0 NEED FOR SPEED AUDIO FULL TEST ===")
+	await get_tree().process_frame
+	_finish_intro_video()
+	for _i in range(4):
+		await get_tree().process_frame
+
+	# 1) Verify 4 dedicated Audio Buses & Master Limiter
+	for bus_name in ["Master", "Music", "SFX", "EngineSiren"]:
+		assert(AudioServer.get_bus_index(bus_name) != -1, "FAIL: Missing audio bus: " + bus_name)
+	assert(AudioServer.get_bus_effect_count(0) >= 1, "FAIL: Master bus missing AudioEffectLimiter!")
+	print("PASS [1] All 4 Audio Buses (Master + Limiter, Music, SFX, EngineSiren) verified!")
+
+	# 2) Verify ALL 22 new NFS OGG audio streams load cleanly & non-empty
+	var req_sfx := [
+		"engine_idle_loop", "engine_mid_loop", "engine_high_loop",
+		"turbo_bov", "exhaust_pop", "nitro_whoosh",
+		"tire_screech_loop", "offtrack_gravel_loop",
+		"crash_light", "crash_medium", "crash_heavy",
+		"metal_scrape_loop", "explosion_layered",
+		"police_siren_loop", "police_radio_start", "police_radio_escalate", "police_radio_escape",
+		"car_horn_dual", "traffic_horn_short", "near_miss_whoosh"
+	]
+	for k in req_sfx:
+		assert(AudioManager.sfx_streams.has(k) and AudioManager.sfx_streams[k].get_length() > 0.15, "FAIL: Missing/empty OGG: " + k)
+	assert(AudioManager.bgm_garage_player != null and AudioManager.bgm_garage_player.stream != null and AudioManager.bgm_garage_player.stream.get_length() > 10.0, "FAIL: Garage BGM missing!")
+	assert(AudioManager.bgm_race_player != null and AudioManager.bgm_race_player.stream != null and AudioManager.bgm_race_player.stream.get_length() > 10.0, "FAIL: Race BGM missing!")
+	print("PASS [2] All 22 NFS OGG Audio Streams (20 SFX/Loops + Garage & Race BGM) loaded & verified!")
+
+	# 3) Login & Capture Settings Modal Screenshot (Audio Mixer + LOW-to-ULTRA)
+	await _v95_login_via_ui("v102audio@gmail.com")
+	assert(GameData.is_logged_in, "FAIL: Login for v102 test")
+	GameData.apply_graphics_quality("ULTRA")
+	AudioManager.set_mute_all(false)
+	AudioManager.set_music_enabled(true)
+	AudioManager.set_master_volume(1.0)
+	AudioManager.set_music_volume(0.85)
+	AudioManager.set_sfx_volume(1.0)
+	assert(AudioManager.bgm_garage_player.playing, "FAIL: Garage BGM should play in Garage!")
+
+	# Capture Forza Dark-Graphite Luxury Garage with Ferrari SF90 XX in Rosso Corsa!
+	GameData.selected_car_id = "diablo_v12"
+	GameData.car_states["diablo_v12"]["color_idx"] = 0
+	_enter_garage()
+	garage_orbit_angle = -2.42
+	for _i in range(6):
+		await get_tree().process_frame
+	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v10.2-garage-forza.png")
+	print("SAVED_SHOT: preview-v10.2-garage-forza.png")
+
+	_open_settings_modal()
+	for _i in range(6):
+		await get_tree().process_frame
+	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v10.2-audio-settings.png")
+	print("SAVED_SHOT: preview-v10.2-audio-settings.png")
+	modal_panel.visible = false
+
+	# Capture Forza Golden-Hour Coastal Daylight Race (Level 1) showing sleek FIA stadium, Polyhaven grass/asphalt, gleaming cars & HORN button!
+	GameData.current_level = 1
+	_start_selected_race()
+	race_ctrl.skip_countdown_now()
+	race_ctrl.player_z = -72.0
+	race_ctrl.prev_player_z = -72.0
+	race_ctrl.player_lane_x = -1.6
+	race_ctrl.player_speed = 62.0
+	for _i in range(6):
+		await get_tree().process_frame
+	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v10.2-race-forza-day.png")
+	print("SAVED_SHOT: preview-v10.2-race-forza-day.png")
+
+	# 4) Start Race (Level 95 Boss -> has Police + Helicopter + Traffic + Rivals!) & Verify ALL Audio Triggers!
+	GameData.money = 100000000.0
+	GameData.highest_won_level = 99
+	GameData.unlocked_level = 100
+	GameData.selected_car_id = GameData.CAR_CATALOG[19].id
+	GameData.car_states[GameData.selected_car_id]["owned"] = true
+	GameData.current_level = 95
+	_start_selected_race()
+	race_ctrl.skip_countdown_now()
+	for _i in range(4):
+		await get_tree().process_frame
+
+	assert(AudioManager.bgm_race_player.playing and not AudioManager.bgm_garage_player.playing, "FAIL: Race BGM transition failed!")
+	assert(horn_btn_ref != null and horn_btn_ref.visible, "FAIL: HUD HORN button missing!")
+
+	# Capture In-Race HUD screenshot showing HORN + FIRE + 3X BOOST
+	race_ctrl.player_z = -460.0
+	race_ctrl.prev_player_z = -460.0
+	race_ctrl.player_lane_x = 0.0
+	race_ctrl.player_speed = 68.0
+	for _i in range(6):
+		await get_tree().process_frame
+	get_viewport().get_texture().get_image().save_png("/workspace/blackswan-racing-game/output/preview-v10.2-race-horn-hud.png")
+	print("SAVED_SHOT: preview-v10.2-race-horn-hud.png")
+
+	# Exercise EVERY audio trigger deterministically!
+	AudioManager.event_counts.clear()
+	# a) Layered Engine RPM (low -> mid -> high)
+	AudioManager.update_engine_rpm(0.15, 0.5, 0.2, true)
+	assert(AudioManager.loop_players["engine_idle_loop"].playing, "FAIL: engine_idle_loop not playing")
+	AudioManager.update_engine_rpm(0.52, 1.0, 0.65, true)
+	assert(AudioManager.loop_players["engine_mid_loop"].playing, "FAIL: engine_mid_loop not playing")
+	AudioManager.update_engine_rpm(0.92, 1.0, 1.15, true)
+	assert(AudioManager.loop_players["engine_high_loop"].playing, "FAIL: engine_high_loop not playing")
+
+	# b) Gear shifts (turbo BOV & exhaust pop) + Nitro whoosh
+	AudioManager.play_gear_shift(true)
+	AudioManager.play_gear_shift(false)
+	AudioManager.play_nitro_whoosh()
+
+	# c) Drift tire screech, Off-track gravel, Metallic guardrail scrape
+	AudioManager.update_loop("tire_screech_loop", true, -5.0, 1.1)
+	assert(AudioManager.loop_players["tire_screech_loop"].playing, "FAIL: tire_screech_loop")
+	AudioManager.update_loop("offtrack_gravel_loop", true, -5.0, 1.05)
+	assert(AudioManager.loop_players["offtrack_gravel_loop"].playing, "FAIL: offtrack_gravel_loop")
+	AudioManager.update_loop("metal_scrape_loop", true, -5.5, 1.1)
+	assert(AudioManager.loop_players["metal_scrape_loop"].playing, "FAIL: metal_scrape_loop")
+
+	# d) Light / Medium / Heavy collisions & Layered explosion
+	AudioManager.play_collision(18.0)
+	AudioManager.play_collision(42.0)
+	AudioManager.play_collision(75.0)
+	AudioManager.play_explosion(1.2)
+
+	# e) Doppler Police Siren (approaching -> higher pitch, receding -> lower pitch) + Radio Dispatch
+	AudioManager.update_police_siren(true, 18.0, 42.0)
+	var pitch_approach: float = AudioManager.loop_players["police_siren_loop"].pitch_scale
+	AudioManager.update_police_siren(true, 24.0, -42.0)
+	var pitch_recede: float = AudioManager.loop_players["police_siren_loop"].pitch_scale
+	assert(pitch_approach > pitch_recede + 0.15, "FAIL: Doppler siren pitch shift not working!")
+	AudioManager.play_police_radio("start")
+	AudioManager.play_police_radio("escalate")
+	AudioManager.play_police_radio("escape")
+
+	# f) Player HORN button, AI Traffic Honk, Stereo Near-Miss Whoosh (Left & Right)
+	horn_btn_ref.button_down.emit()
+	AudioManager.play_traffic_honk(-1.0)
+	AudioManager.play_near_miss(-1.0, 210.0)
+	AudioManager.play_near_miss(1.0, 260.0)
+
+	# g) Dynamic Race Music Intensity + Auto-ducking
+	AudioManager.set_race_music_intensity(true)
+	for _i in range(4):
+		await get_tree().process_frame
+	for req_ev in ["gear_upshift_bov", "gear_downshift_pop", "nitro_whoosh", "collision_light", "collision_medium", "collision_heavy", "explosion_layered", "police_radio:start", "police_radio:escalate", "police_radio:escape", "player_horn", "traffic_honk", "near_miss_whoosh", "music_duck", "music_intense"]:
+		assert(int(AudioManager.event_counts.get(req_ev, 0)) >= 1, "FAIL: Audio event did not trigger: " + req_ev)
+	print("PASS [3] ALL 15 NFS Audio Trigger Categories + Doppler Shift (%.2f -> %.2f) Verified!" % [pitch_approach, pitch_recede])
+
+	# 5) Verify Dedicated IN-GAME MUSIC ON/OFF Toggle & Pause Menu Audio Controls
+	_refresh_pause_audio_ui()
+	assert(pause_audio_box != null and pause_audio_box.get_child_count() >= 4, "FAIL: Pause menu audio controls missing!")
+	var music_bus := AudioServer.get_bus_index("Music")
+	var sfx_bus := AudioServer.get_bus_index("SFX")
+	var eng_bus := AudioServer.get_bus_index("EngineSiren")
+	AudioManager.set_music_enabled(false)
+	assert(AudioServer.is_bus_mute(music_bus) == true, "FAIL: Music bus must mute when Music=OFF")
+	assert(not AudioManager.bgm_race_player.playing, "FAIL: Race BGM must stop when Music=OFF")
+	assert(AudioServer.is_bus_mute(sfx_bus) == false and AudioServer.is_bus_mute(eng_bus) == false, "FAIL: SFX & EngineSiren must stay active when Music=OFF!")
+
+	# Verify persistent save & reload of all 5 audio preferences!
+	AudioManager.set_master_volume(0.82)
+	AudioManager.set_music_volume(0.64)
+	AudioManager.set_sfx_volume(0.91)
+	GameData.music_enabled = true
+	GameData.master_vol = 0.1
+	GameData.music_vol = 0.1
+	GameData.sfx_vol = 0.1
+	GameData._load_session()
+	assert(GameData.music_enabled == false, "FAIL: music_enabled did not persist!")
+	assert(absf(GameData.master_vol - 0.82) < 0.02, "FAIL: master_vol did not persist!")
+	assert(absf(GameData.music_vol - 0.64) < 0.02, "FAIL: music_vol did not persist!")
+	assert(absf(GameData.sfx_vol - 0.91) < 0.02, "FAIL: sfx_vol did not persist!")
+	# Restore clean defaults
+	AudioManager.set_music_enabled(true)
+	AudioManager.set_mute_all(false)
+	AudioManager.set_master_volume(1.0)
+	AudioManager.set_music_volume(0.85)
+	AudioManager.set_sfx_volume(1.0)
+	print("PASS [4] Music ON/OFF Toggle (Music muted while SFX/Engine active) + Pause Menu + Persistent Save/Reload Verified!")
+
+	# 6) 5-Consecutive-Race Budget Android HIGH Stability Test (MAX_VRAM <= 65MB, ORPHANS == 0)
+	_enter_garage()
+	assert(AudioManager.bgm_garage_player.playing and not AudioManager.bgm_race_player.playing, "FAIL: Return to Garage BGM failed!")
+	GameData.apply_graphics_quality("HIGH")
+	var vram_samples: Array[float] = []
+	var ram_samples: Array[float] = []
+	for r_idx in range(5):
+		var lv: int = [1, 12, 35, 68, 95][r_idx]
+		GameData.current_level = lv
+		_start_selected_race()
+		race_ctrl.skip_countdown_now()
+		for _f in range(10):
+			await get_tree().process_frame
+		var vram_mb := float(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)) / 1048576.0
+		var ram_mb := float(Performance.get_monitor(Performance.MEMORY_STATIC)) / 1048576.0
+		vram_samples.append(vram_mb)
+		ram_samples.append(ram_mb)
+		print("RACE %d/5 (L%d) HIGH-BUDGET -> VRAM=%.1fMB | RAM=%.1fMB" % [r_idx + 1, lv, vram_mb, ram_mb])
+		_enter_garage()
+		for _f in range(8):
+			await get_tree().process_frame
+
+	var max_vram := 0.0
+	for v in vram_samples:
+		max_vram = maxf(max_vram, v)
+	var orphans := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
+	print("5-RACE STABILITY -> MAX_VRAM=%.1fMB | RAM_RANGE=%.1f..%.1fMB | ORPHANS=%d" % [max_vram, ram_samples[0], ram_samples[4], orphans])
+	assert(max_vram <= 65.0, "FAIL: Budget VRAM exceeded 65MB (got %.1fMB)" % max_vram)
+	assert(orphans == 0, "FAIL: Orphan nodes leaked (%d)" % orphans)
+	print("PASS [5] 5-Consecutive-Race Stability Verified (MAX_VRAM=%.1fMB <= 65MB, ORPHANS=0)!" % max_vram)
+	print("ALL_V1020_TESTS_PASSED!")
 	get_tree().quit(0)

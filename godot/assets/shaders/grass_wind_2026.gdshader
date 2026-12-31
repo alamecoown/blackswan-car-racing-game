@@ -2,8 +2,8 @@ shader_type spatial;
 render_mode cull_disabled, depth_draw_opaque;
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap;
-uniform vec4 tint_color : source_color = vec4(0.95, 1.0, 0.90, 1.0);
-uniform vec4 root_blend : source_color = vec4(0.24, 0.42, 0.14, 1.0);
+uniform vec4 tint_color : source_color = vec4(0.68, 0.78, 0.56, 1.0);
+uniform vec4 root_blend : source_color = vec4(0.14, 0.24, 0.09, 1.0);
 uniform float wind_strength : hint_range(0.0, 0.4) = 0.11;
 uniform float wind_speed : hint_range(0.5, 5.0) = 2.3;
 
