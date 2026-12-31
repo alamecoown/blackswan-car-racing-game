@@ -827,6 +827,64 @@ func _make_btn(text: String, bg: Color = Color(0.14, 0.18, 0.28, 0.95), font_siz
 	b.add_theme_stylebox_override("pressed", _make_panel_style(bg.lightened(0.22), Color(1.0, 0.65, 0.15, 1.0), 10))
 	return b
 
+func _make_circle_hud_btn(label_text: String, ring_color: Color, fill_tint: Color, diameter: int, font_sz: int) -> Button:
+	var b := Button.new()
+	b.text = label_text
+	b.focus_mode = Control.FOCUS_NONE
+	b.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+	b.custom_minimum_size = Vector2(diameter, diameter)
+	b.size = Vector2(diameter, diameter)
+	b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+	var normal := StyleBoxFlat.new()
+	var dark := Color(0.018, 0.024, 0.036).lerp(Color(fill_tint.r, fill_tint.g, fill_tint.b), 0.85)
+	normal.bg_color = Color(dark.r, dark.g, dark.b, 0.78)
+	normal.border_color = ring_color
+	normal.set_border_width_all(3)
+	# 1px less than half avoids Godot's center seam artifacts; visually still a full circle.
+	normal.set_corner_radius_all((diameter / 2) - 1)
+	normal.corner_detail = 24
+	normal.anti_aliasing = true
+	normal.shadow_color = Color(ring_color.r, ring_color.g, ring_color.b, 0.42)
+	normal.shadow_size = 8
+	normal.shadow_offset = Vector2(0, 2)
+	normal.set_content_margin_all(3)
+
+	var pressed: StyleBoxFlat = normal.duplicate()
+	pressed.bg_color = Color(ring_color.r, ring_color.g, ring_color.b, 0.82)
+	pressed.border_color = ring_color.lerp(Color.WHITE, 0.72)
+	pressed.set_border_width_all(4)
+	pressed.shadow_color = Color(ring_color.r, ring_color.g, ring_color.b, 0.65)
+	pressed.shadow_size = 12
+
+	var hover: StyleBoxFlat = normal.duplicate()
+	hover.bg_color = Color(dark.r, dark.g, dark.b, 0.86).lerp(Color(ring_color.r, ring_color.g, ring_color.b, 0.86), 0.15)
+	b.add_theme_stylebox_override("normal", normal)
+	b.add_theme_stylebox_override("hover", hover)
+	b.add_theme_stylebox_override("pressed", pressed)
+	b.add_theme_stylebox_override("hover_pressed", pressed)
+	b.add_theme_stylebox_override("disabled", normal)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+
+	var bold := FontVariation.new()
+	bold.base_font = ThemeDB.fallback_font
+	bold.variation_embolden = 0.65
+	b.add_theme_font_override("font", bold)
+	b.add_theme_font_size_override("font_size", font_sz)
+	for key in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+		b.add_theme_color_override(key, Color(0.98, 0.99, 1.0))
+	b.add_theme_constant_override("outline_size", 2)
+	b.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	b.add_theme_constant_override("line_spacing", -3)
+	b.draw.connect(func():
+		# Inner satin metallic ring; visual only and does not receive input.
+		var center := b.size * 0.5
+		var radius := minf(b.size.x, b.size.y) * 0.5 - 7.0
+		b.draw_arc(center, radius, 0.0, TAU, 72, Color(1.0, 1.0, 1.0, 0.13), 1.0, true)
+		b.draw_arc(center, radius, PI * 1.15, PI * 1.85, 36, Color(ring_color.r, ring_color.g, ring_color.b, 0.48), 1.5, true)
+	)
+	return b
+
 func _wire_instant_multitouch(btn: Button, on_down: Callable, on_up: Callable = Callable()) -> void:
 	btn.gui_input.connect(func(ev: InputEvent):
 		if ev is InputEventScreenTouch:
@@ -1416,32 +1474,32 @@ func _build_race_hud_ui() -> void:
 	_apply_control_mode()
 
 	# Bottom-Right Action: HORN, FIRE WEAPON & 3X JET BOOST Buttons (cleanly spaced, zero overlap)
-	horn_btn_ref = _make_btn("HORN", Color(0.88, 0.56, 0.06, 0.94), 18)
+	horn_btn_ref = _make_circle_hud_btn("HORN", Color(1.0, 0.80, 0.16), Color(0.17, 0.12, 0.025), 68, 13)
 	horn_btn_ref.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	horn_btn_ref.offset_left = -362; horn_btn_ref.offset_right = -280; horn_btn_ref.offset_top = -114; horn_btn_ref.offset_bottom = -22
+	horn_btn_ref.offset_left = -328; horn_btn_ref.offset_right = -260; horn_btn_ref.offset_top = -92; horn_btn_ref.offset_bottom = -24
 	_wire_instant_multitouch(horn_btn_ref, func(): race_ctrl.trigger_horn())
 	horn_btn_ref.button_down.connect(func(): race_ctrl.trigger_horn())
 	hud_root.add_child(horn_btn_ref)
 
-	fire_btn_ref = _make_btn("FIRE\nWEAPON", Color(0.88, 0.16, 0.12, 0.94), 18)
+	fire_btn_ref = _make_circle_hud_btn("FIRE", Color(1.0, 0.24, 0.22), Color(0.20, 0.035, 0.055), 98, 16)
 	fire_btn_ref.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	fire_btn_ref.offset_left = -270; fire_btn_ref.offset_right = -146; fire_btn_ref.offset_top = -142; fire_btn_ref.offset_bottom = -22
+	fire_btn_ref.offset_left = -246; fire_btn_ref.offset_right = -148; fire_btn_ref.offset_top = -118; fire_btn_ref.offset_bottom = -20
 	_wire_instant_multitouch(fire_btn_ref, func(): race_ctrl.trigger_fire_action())
 	hud_root.add_child(fire_btn_ref)
 
 	fire_btn_ref.button_down.connect(func(): race_ctrl.trigger_fire_action())
-	var boost_btn := _make_btn("3X JET\nBOOST", Color(0.08, 0.62, 0.92, 0.95), 18)
+	var boost_btn := _make_circle_hud_btn("3X\nBOOST", Color(0.10, 0.88, 1.0), Color(0.02, 0.10, 0.24), 112, 19)
 	boost_btn_ref = boost_btn
 	boost_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	boost_btn.offset_left = -134; boost_btn.offset_right = -14; boost_btn.offset_top = -162; boost_btn.offset_bottom = -22
+	boost_btn.offset_left = -132; boost_btn.offset_right = -20; boost_btn.offset_top = -132; boost_btn.offset_bottom = -20
 	_wire_instant_multitouch(boost_btn, func(): race_ctrl.set_boost_held(true), func(): race_ctrl.set_boost_held(false))
 	boost_btn.button_down.connect(func(): race_ctrl.set_boost_held(true))
 	boost_btn.button_up.connect(func(): race_ctrl.set_boost_held(false))
 	hud_root.add_child(boost_btn)
 
-	drift_btn_ref = _make_btn("DRIFT", Color(0.95, 0.36, 0.06, 0.95), 18)
+	drift_btn_ref = _make_circle_hud_btn("DRIFT", Color(1.0, 0.56, 0.08), Color(0.18, 0.085, 0.02), 86, 15)
 	drift_btn_ref.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	drift_btn_ref.offset_left = -134; drift_btn_ref.offset_right = -14; drift_btn_ref.offset_top = -250; drift_btn_ref.offset_bottom = -174
+	drift_btn_ref.offset_left = -118; drift_btn_ref.offset_right = -32; drift_btn_ref.offset_top = -232; drift_btn_ref.offset_bottom = -146
 	_wire_instant_multitouch(drift_btn_ref, func(): race_ctrl.set_drift_held(true), func(): race_ctrl.set_drift_held(false))
 	drift_btn_ref.button_down.connect(func(): race_ctrl.set_drift_held(true))
 	drift_btn_ref.button_up.connect(func(): race_ctrl.set_drift_held(false))
