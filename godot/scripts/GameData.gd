@@ -454,9 +454,340 @@ func get_weapon_by_id(wid: String) -> Dictionary:
 			return w
 	return weapons[0]
 
+const WORLD_TOUR_COUNTRIES := [
+	# 0: UAE
+	{"country": "UAE", "theme": "dubai", "terrain": "sand", "tracks": [
+		{"city": "Dubai", "name": "Sheikh Zayed Expressway", "env": "highway_scenic", "ocean": false, "city_sky": true, "tod": "Early Morning"},
+		{"city": "Abu Dhabi", "name": "Yas Marina Corniche", "env": "city_shops", "ocean": true, "city_sky": true, "tod": "Sunset"},
+		{"city": "Dubai", "name": "Palm Jumeirah Boulevard", "env": "residential", "ocean": true, "city_sky": true, "tod": "Sunset"}
+	]},
+	# 1: France
+	{"country": "France", "theme": "france", "terrain": "grass", "tracks": [
+		{"city": "Paris", "name": "Champs-Élysées Grand Boulevard", "env": "city_shops", "ocean": false, "city_sky": true, "tod": "Afternoon"},
+		{"city": "Nice", "name": "Promenade des Anglais", "env": "residential", "ocean": true, "city_sky": false, "tod": "Early Morning"},
+		{"city": "Paris", "name": "Seine Midnight Circuit", "env": "city_shops", "ocean": false, "city_sky": true, "tod": "Night"}
+	]},
+	# 2: Switzerland
+	{"country": "Switzerland", "theme": "switzerland", "terrain": "grass", "tracks": [
+		{"city": "Zurich", "name": "Gotthard Alpine Pass", "env": "residential", "ocean": false, "city_sky": false, "tod": "Sunset"},
+		{"city": "Geneva", "name": "Lake Geneva Chalet Road", "env": "residential", "ocean": true, "city_sky": false, "tod": "Afternoon"},
+		{"city": "Zermatt", "name": "Matterhorn Glacier Highway", "env": "highway_scenic", "ocean": false, "city_sky": false, "tod": "Early Morning"}
+	]},
+	# 3: Japan (Pass 3 is placed at Level 98 for Shinjuku Neon Metropolis!)
+	{"country": "Japan", "theme": "japan", "terrain": "grass", "tracks": [
+		{"city": "Tokyo", "name": "Shibuya Midnight Highway", "env": "city_shops", "ocean": false, "city_sky": true, "tod": "Night"},
+		{"city": "Kyoto", "name": "Fushimi Sakura Avenue", "env": "residential", "ocean": false, "city_sky": false, "tod": "Early Morning"},
+		{"city": "Tokyo", "name": "Shinjuku Neon Metropolis", "env": "city_shops", "ocean": true, "city_sky": true, "tod": "Night"}
+	]},
+	# 4: China
+	{"country": "China", "theme": "china", "terrain": "grass", "tracks": [
+		{"city": "Shanghai", "name": "Pudong Dragon Expressway", "env": "city_shops", "ocean": true, "city_sky": true, "tod": "Sunset"},
+		{"city": "Beijing", "name": "Forbidden Lantern Boulevard", "env": "city_shops", "ocean": false, "city_sky": true, "tod": "Night"},
+		{"city": "Hong Kong", "name": "Victoria Peak Harbour Road", "env": "highway_scenic", "ocean": true, "city_sky": true, "tod": "Afternoon"}
+	]},
+	# 5: Pakistan
+	{"country": "Pakistan", "theme": "pakistan", "terrain": "grass", "tracks": [
+		{"city": "Islamabad", "name": "Margalla Foothills Ring", "env": "residential", "ocean": false, "city_sky": true, "tod": "Early Morning"},
+		{"city": "Karachi", "name": "Clifton Sea View Drive", "env": "city_shops", "ocean": true, "city_sky": true, "tod": "Sunset"},
+		{"city": "Lahore", "name": "Mall Road Heritage Circuit", "env": "city_shops", "ocean": false, "city_sky": true, "tod": "Night"}
+	]},
+	# 6: Italy
+	{"country": "Italy", "theme": "italy", "terrain": "grass", "tracks": [
+		{"city": "Rome", "name": "Amalfi Autostrada", "env": "residential", "ocean": true, "city_sky": false, "tod": "Afternoon"},
+		{"city": "Milan", "name": "Via Montenapoleone Sprint", "env": "city_shops", "ocean": false, "city_sky": true, "tod": "Early Morning"},
+		{"city": "Florence", "name": "Tuscan Cypress Valley", "env": "residential", "ocean": false, "city_sky": false, "tod": "Sunset"}
+	]},
+	# 7: UK
+	{"country": "UK", "theme": "uk", "terrain": "grass", "tracks": [
+		{"city": "London", "name": "Thames Embankment Circuit", "env": "city_shops", "ocean": false, "city_sky": true, "tod": "Night"},
+		{"city": "Edinburgh", "name": "Royal Mile Stoneway", "env": "residential", "ocean": false, "city_sky": false, "tod": "Afternoon"},
+		{"city": "London", "name": "Piccadilly Midnight Run", "env": "city_shops", "ocean": false, "city_sky": true, "tod": "Early Morning"}
+	]},
+	# 8: Egypt
+	{"country": "Egypt", "theme": "egypt", "terrain": "sand", "tracks": [
+		{"city": "Cairo", "name": "Giza Pyramids Desert Highway", "env": "highway_scenic", "ocean": false, "city_sky": false, "tod": "Sunset"},
+		{"city": "Alexandria", "name": "Mediterranean Corniche", "env": "city_shops", "ocean": true, "city_sky": true, "tod": "Early Morning"},
+		{"city": "Luxor", "name": "Valley of Kings Sandway", "env": "highway_scenic", "ocean": false, "city_sky": false, "tod": "Afternoon"}
+	]},
+	# 9: Singapore
+	{"country": "Singapore", "theme": "singapore", "terrain": "grass", "tracks": [
+		{"city": "Singapore", "name": "Marina Bay Harbor Grand Prix", "env": "city_shops", "ocean": true, "city_sky": true, "tod": "Night"},
+		{"city": "Singapore", "name": "Orchard Road Neon Strip", "env": "city_shops", "ocean": false, "city_sky": true, "tod": "Afternoon"},
+		{"city": "Singapore", "name": "Sentosa Coastal Causeway", "env": "highway_scenic", "ocean": true, "city_sky": true, "tod": "Early Morning"}
+	]},
+	# 10: USA
+	{"country": "USA", "theme": "usa", "terrain": "grass", "tracks": [
+		{"city": "New York", "name": "Manhattan Bridge Expressway", "env": "city_shops", "ocean": true, "city_sky": true, "tod": "Afternoon"},
+		{"city": "Los Angeles", "name": "Sunset Strip Boulevard", "env": "city_shops", "ocean": true, "city_sky": true, "tod": "Sunset"},
+		{"city": "Miami", "name": "Ocean Drive Palm Circuit", "env": "residential", "ocean": true, "city_sky": true, "tod": "Night"}
+	]},
+	# 11: Saudi Arabia
+	{"country": "Saudi Arabia", "theme": "saudi", "terrain": "sand", "tracks": [
+		{"city": "Riyadh", "name": "Kingdom Tower Desert Way", "env": "highway_scenic", "ocean": false, "city_sky": true, "tod": "Early Morning"},
+		{"city": "Jeddah", "name": "Red Sea Corniche GP", "env": "city_shops", "ocean": true, "city_sky": true, "tod": "Night"},
+		{"city": "AlUla", "name": "Sandstone Canyon Run", "env": "highway_scenic", "ocean": false, "city_sky": false, "tod": "Sunset"}
+	]},
+	# 12: Turkey
+	{"country": "Turkey", "theme": "turkey", "terrain": "grass", "tracks": [
+		{"city": "Istanbul", "name": "Bosphorus Bridge Parkway", "env": "city_shops", "ocean": true, "city_sky": true, "tod": "Sunset"},
+		{"city": "Antalya", "name": "Turquoise Coast Boulevard", "env": "residential", "ocean": true, "city_sky": false, "tod": "Afternoon"},
+		{"city": "Istanbul", "name": "Sultanahmet Night Circuit", "env": "city_shops", "ocean": false, "city_sky": true, "tod": "Night"}
+	]},
+	# 13: South Korea
+	{"country": "South Korea", "theme": "korea", "terrain": "grass", "tracks": [
+		{"city": "Seoul", "name": "Gangnam Neon Expressway", "env": "city_shops", "ocean": false, "city_sky": true, "tod": "Night"},
+		{"city": "Busan", "name": "Haeundae Bay Parkway", "env": "highway_scenic", "ocean": true, "city_sky": true, "tod": "Early Morning"},
+		{"city": "Seoul", "name": "Han River Skyline Sprint", "env": "city_shops", "ocean": false, "city_sky": true, "tod": "Afternoon"}
+	]},
+	# 14: Australia
+	{"country": "Australia", "theme": "australia", "terrain": "grass", "tracks": [
+		{"city": "Sydney", "name": "Harbour Bridge Coastal Run", "env": "highway_scenic", "ocean": true, "city_sky": true, "tod": "Early Morning"},
+		{"city": "Melbourne", "name": "Albert Park Grand Circuit", "env": "residential", "ocean": false, "city_sky": true, "tod": "Afternoon"},
+		{"city": "Gold Coast", "name": "Surfers Paradise Drive", "env": "city_shops", "ocean": true, "city_sky": true, "tod": "Sunset"}
+	]},
+	# 15: Brazil
+	{"country": "Brazil", "theme": "brazil", "terrain": "grass", "tracks": [
+		{"city": "Rio de Janeiro", "name": "Copacabana Coastal Avenue", "env": "city_shops", "ocean": true, "city_sky": true, "tod": "Afternoon"},
+		{"city": "São Paulo", "name": "Paulista Avenue Sprint", "env": "city_shops", "ocean": false, "city_sky": true, "tod": "Night"},
+		{"city": "Rio de Janeiro", "name": "Tijuca Tropical Ridge", "env": "residential", "ocean": true, "city_sky": false, "tod": "Early Morning"}
+	]},
+	# 16: Morocco
+	{"country": "Morocco", "theme": "morocco", "terrain": "sand", "tracks": [
+		{"city": "Marrakech", "name": "Medina Palms Desert Road", "env": "residential", "ocean": false, "city_sky": false, "tod": "Sunset"},
+		{"city": "Casablanca", "name": "Atlantic Corniche Sprint", "env": "city_shops", "ocean": true, "city_sky": true, "tod": "Early Morning"},
+		{"city": "Agadir", "name": "Sahara Foothills Highway", "env": "highway_scenic", "ocean": false, "city_sky": false, "tod": "Afternoon"}
+	]},
+	# 17: Germany
+	{"country": "Germany", "theme": "germany", "terrain": "grass", "tracks": [
+		{"city": "Munich", "name": "Bavarian Autobahn A9", "env": "highway_scenic", "ocean": false, "city_sky": false, "tod": "Early Morning"},
+		{"city": "Berlin", "name": "Kurfürstendamm Boulevard", "env": "city_shops", "ocean": false, "city_sky": true, "tod": "Sunset"},
+		{"city": "Stuttgart", "name": "Black Forest Alpine Pass", "env": "residential", "ocean": false, "city_sky": false, "tod": "Sunset"}
+	]},
+	# 18: Spain
+	{"country": "Spain", "theme": "spain", "terrain": "grass", "tracks": [
+		{"city": "Barcelona", "name": "Las Ramblas Coastal Circuit", "env": "city_shops", "ocean": true, "city_sky": true, "tod": "Afternoon"},
+		{"city": "Madrid", "name": "Gran Vía Midnight Strip", "env": "city_shops", "ocean": false, "city_sky": true, "tod": "Night"},
+		{"city": "Seville", "name": "Andalusian Villa Parkway", "env": "residential", "ocean": false, "city_sky": false, "tod": "Early Morning"}
+	]},
+	# 19: Monaco
+	{"country": "Monaco", "theme": "monaco", "terrain": "grass", "tracks": [
+		{"city": "Monte Carlo", "name": "Casino Square Grand Prix", "env": "city_shops", "ocean": true, "city_sky": true, "tod": "Night"},
+		{"city": "Monte Carlo", "name": "Harbor Chicane Promenade", "env": "residential", "ocean": true, "city_sky": true, "tod": "Afternoon"},
+		{"city": "Monte Carlo", "name": "Riviera Sunset Circuit", "env": "highway_scenic", "ocean": true, "city_sky": true, "tod": "Sunset"}
+	]},
+	# 20: Canada
+	{"country": "Canada", "theme": "usa", "terrain": "grass", "tracks": [
+		{"city": "Toronto", "name": "CN Skyline Lakeshore Way", "env": "city_shops", "ocean": true, "city_sky": true, "tod": "Early Morning"},
+		{"city": "Vancouver", "name": "Sea-to-Sky Alpine Drive", "env": "residential", "ocean": true, "city_sky": true, "tod": "Sunset"},
+		{"city": "Montreal", "name": "Old Port Grand Circuit", "env": "city_shops", "ocean": false, "city_sky": true, "tod": "Night"}
+	]},
+	# 21: Thailand
+	{"country": "Thailand", "theme": "china", "terrain": "grass", "tracks": [
+		{"city": "Bangkok", "name": "Sukhumvit Neon Market Strip", "env": "city_shops", "ocean": false, "city_sky": true, "tod": "Night"},
+		{"city": "Phuket", "name": "Andaman Palm Coastal Road", "env": "residential", "ocean": true, "city_sky": false, "tod": "Afternoon"},
+		{"city": "Bangkok", "name": "Chao Phraya Lantern Hwy", "env": "city_shops", "ocean": false, "city_sky": true, "tod": "Sunset"}
+	]},
+	# 22: Malaysia
+	{"country": "Malaysia", "theme": "singapore", "terrain": "grass", "tracks": [
+		{"city": "Kuala Lumpur", "name": "Twin Towers City Expressway", "env": "city_shops", "ocean": false, "city_sky": true, "tod": "Sunset"},
+		{"city": "Penang", "name": "Georgetown Heritage Drive", "env": "residential", "ocean": true, "city_sky": false, "tod": "Early Morning"},
+		{"city": "Kuala Lumpur", "name": "Bukit Bintang Night Run", "env": "city_shops", "ocean": false, "city_sky": true, "tod": "Night"}
+	]},
+	# 23: Netherlands
+	{"country": "Netherlands", "theme": "france", "terrain": "grass", "tracks": [
+		{"city": "Amsterdam", "name": "Canal Ring Townhouse Way", "env": "residential", "ocean": true, "city_sky": false, "tod": "Afternoon"},
+		{"city": "Rotterdam", "name": "Erasmus Bridge Expressway", "env": "city_shops", "ocean": true, "city_sky": true, "tod": "Night"},
+		{"city": "Amsterdam", "name": "Tulip Boulevard Dawn Run", "env": "residential", "ocean": false, "city_sky": false, "tod": "Early Morning"}
+	]},
+	# 24: Greece
+	{"country": "Greece", "theme": "italy", "terrain": "grass", "tracks": [
+		{"city": "Athens", "name": "Acropolis Coastal Highway", "env": "residential", "ocean": true, "city_sky": false, "tod": "Early Morning"},
+		{"city": "Santorini", "name": "Aegean Cliffside Villas", "env": "residential", "ocean": true, "city_sky": false, "tod": "Sunset"},
+		{"city": "Athens", "name": "Plaka Boutique Avenue", "env": "city_shops", "ocean": false, "city_sky": false, "tod": "Afternoon"}
+	]},
+	# 25: Austria
+	{"country": "Austria", "theme": "switzerland", "terrain": "grass", "tracks": [
+		{"city": "Vienna", "name": "Ringstrasse Imperial Ave", "env": "city_shops", "ocean": false, "city_sky": false, "tod": "Sunset"},
+		{"city": "Innsbruck", "name": "Tyrol Alpine Chalet Pass", "env": "residential", "ocean": false, "city_sky": false, "tod": "Early Morning"},
+		{"city": "Salzburg", "name": "Mozart Valley Expressway", "env": "highway_scenic", "ocean": false, "city_sky": false, "tod": "Early Morning"}
+	]},
+	# 26: Norway
+	{"country": "Norway", "theme": "switzerland", "terrain": "grass", "tracks": [
+		{"city": "Oslo", "name": "Fjord Ridge Coastal Pass", "env": "highway_scenic", "ocean": true, "city_sky": false, "tod": "Afternoon"},
+		{"city": "Bergen", "name": "Bryggen Timber Street", "env": "residential", "ocean": true, "city_sky": false, "tod": "Sunset"},
+		{"city": "Tromsø", "name": "Arctic Midnight Highway", "env": "highway_scenic", "ocean": true, "city_sky": false, "tod": "Early Morning"}
+	]},
+	# 27: Mexico
+	{"country": "Mexico", "theme": "spain", "terrain": "sand", "tracks": [
+		{"city": "Mexico City", "name": "Reforma Grand Boulevard", "env": "city_shops", "ocean": false, "city_sky": true, "tod": "Night"},
+		{"city": "Cancún", "name": "Caribbean Palm Strip", "env": "residential", "ocean": true, "city_sky": false, "tod": "Early Morning"},
+		{"city": "Guadalajara", "name": "Jalisco Sunset Expressway", "env": "highway_scenic", "ocean": false, "city_sky": false, "tod": "Sunset"}
+	]},
+	# 28: South Africa
+	{"country": "South Africa", "theme": "australia", "terrain": "grass", "tracks": [
+		{"city": "Cape Town", "name": "Table Mountain Coastal Way", "env": "highway_scenic", "ocean": true, "city_sky": true, "tod": "Early Morning"},
+		{"city": "Johannesburg", "name": "Sandton Skyline Boulevard", "env": "city_shops", "ocean": false, "city_sky": true, "tod": "Afternoon"}
+	]},
+	# 29: Qatar
+	{"country": "Qatar", "theme": "dubai", "terrain": "sand", "tracks": [
+		{"city": "Doha", "name": "Lusail Pearl Expressway", "env": "city_shops", "ocean": true, "city_sky": true, "tod": "Sunset"},
+		{"city": "Doha", "name": "West Bay Desert Corniche", "env": "highway_scenic", "ocean": true, "city_sky": true, "tod": "Night"}
+	]},
+	# 30: Portugal
+	{"country": "Portugal", "theme": "spain", "terrain": "grass", "tracks": [
+		{"city": "Lisbon", "name": "Avenida da Liberdade", "env": "city_shops", "ocean": true, "city_sky": false, "tod": "Afternoon"},
+		{"city": "Porto", "name": "Douro River Villa Road", "env": "residential", "ocean": true, "city_sky": false, "tod": "Early Morning"}
+	]},
+	# 31: Sweden
+	{"country": "Sweden", "theme": "germany", "terrain": "grass", "tracks": [
+		{"city": "Stockholm", "name": "Gamla Stan Waterfront", "env": "residential", "ocean": true, "city_sky": false, "tod": "Early Morning"},
+		{"city": "Gothenburg", "name": "Nordic Pine Expressway", "env": "highway_scenic", "ocean": true, "city_sky": false, "tod": "Sunset"}
+	]},
+	# 32: Indonesia
+	{"country": "Indonesia", "theme": "singapore", "terrain": "grass", "tracks": [
+		{"city": "Bali", "name": "Uluwatu Tropical Cliff Road", "env": "residential", "ocean": true, "city_sky": false, "tod": "Sunset"},
+		{"city": "Jakarta", "name": "Sudirman Neon Avenue", "env": "city_shops", "ocean": false, "city_sky": true, "tod": "Night"}
+	]},
+	# 33: India
+	{"country": "India", "theme": "pakistan", "terrain": "grass", "tracks": [
+		{"city": "Mumbai", "name": "Marine Drive Queen's Necklace", "env": "city_shops", "ocean": true, "city_sky": true, "tod": "Night"},
+		{"city": "Jaipur", "name": "Pink City Heritage Parkway", "env": "residential", "ocean": false, "city_sky": false, "tod": "Early Morning"}
+	]},
+	# 34: Argentina
+	{"country": "Argentina", "theme": "brazil", "terrain": "grass", "tracks": [
+		{"city": "Buenos Aires", "name": "Avenida 9 de Julio Sprint", "env": "city_shops", "ocean": false, "city_sky": true, "tod": "Afternoon"},
+		{"city": "Mendoza", "name": "Andes Foothills Highway", "env": "highway_scenic", "ocean": false, "city_sky": false, "tod": "Sunset"}
+	]},
+	# 35: New Zealand
+	{"country": "New Zealand", "theme": "switzerland", "terrain": "grass", "tracks": [
+		{"city": "Queenstown", "name": "Southern Alps Lakeside Pass", "env": "residential", "ocean": true, "city_sky": false, "tod": "Early Morning"},
+		{"city": "Auckland", "name": "Sky Tower Harbour Circuit", "env": "city_shops", "ocean": true, "city_sky": true, "tod": "Afternoon"}
+	]}
+]
+
+func _get_world_tour_entry(lvl: int) -> Dictionary:
+	var n := WORLD_TOUR_COUNTRIES.size() # 36 distinct countries
+	var c_idx := 0
+	var pass_idx := 0
+	if lvl <= n:
+		c_idx = lvl - 1
+		pass_idx = 0
+	elif lvl <= n * 2:
+		c_idx = lvl - 1 - n
+		pass_idx = 1
+	else:
+		pass_idx = 2
+		# Levels 73..100 (28 levels): place Japan (idx 3) at Level 98 (Shinjuku Neon Metropolis),
+		# shifting indices 4..25 left by 1 so EVERY country maintains gap >= 35 levels and count <= 3!
+		var off := lvl - 1 - n * 2 # 0..27
+		if off <= 2:
+			c_idx = off
+		elif off < 25:
+			c_idx = off + 1 # 4..25 -> levels 76..97
+		elif off == 25:
+			c_idx = 3 # Japan -> Level 98
+		else:
+			c_idx = off # 26..27 -> levels 99..100
+	var c_data: Dictionary = WORLD_TOUR_COUNTRIES[c_idx]
+	var tracks: Array = c_data.tracks
+	var tr: Dictionary = tracks[mini(pass_idx, tracks.size() - 1)]
+	var city_name: String = str(tr.city)
+	var country_name: String = str(c_data.country)
+	var location: String = city_name if city_name == country_name else ("%s, %s" % [city_name, country_name])
+	var tod: String = str(tr.tod)
+	var region_theme: String = str(c_data.theme)
+	var terrain_tex: String = str(c_data.terrain)
+	var road_env: String = str(tr.env)
+	var ocean_flag: bool = bool(tr.ocean)
+	var city_flag: bool = bool(tr.city_sky)
+
+	# Build authentic 4-time-of-day lighting profile
+	var hdri := "res://assets/hdri/coastal_day_2026.jpg"
+	var sky_energy := 1.18
+	var sun_color := Color(1.0, 0.96, 0.90)
+	var sun_energy := 1.76
+	var sun_pitch := -48.0
+	var sun_yaw := 32.0
+	var fog_color := Color(0.56, 0.76, 0.94)
+	var fog_density := 0.00042
+	var is_night := false
+	var is_dusk := false
+	var is_morning := false
+	var streetlights := false
+
+	match tod:
+		"Early Morning":
+			is_morning = true
+			hdri = "res://assets/hdri/coastal_day_2026.jpg"
+			sky_energy = 1.08
+			sun_color = Color(1.0, 0.87, 0.70)
+			sun_energy = 1.66
+			sun_pitch = -14.0
+			sun_yaw = 52.0
+			fog_color = Color(0.86, 0.78, 0.70) if terrain_tex == "sand" else Color(0.76, 0.80, 0.86)
+			fog_density = 0.00052
+		"Afternoon":
+			hdri = "res://assets/hdri/alpine_day.jpg" if region_theme == "switzerland" else "res://assets/hdri/coastal_day_2026.jpg"
+			sky_energy = 1.24
+			sun_color = Color(1.0, 0.98, 0.94)
+			sun_energy = 1.82
+			sun_pitch = -55.0
+			sun_yaw = 28.0
+			fog_color = Color(0.78, 0.74, 0.64) if terrain_tex == "sand" else Color(0.54, 0.75, 0.94)
+			fog_density = 0.00038
+		"Sunset":
+			is_dusk = true
+			streetlights = true
+			hdri = "res://assets/hdri/desert_dusk_2026.jpg" if terrain_tex == "sand" else "res://assets/hdri/sunset_canyon_2026.jpg"
+			sky_energy = 1.18
+			sun_color = Color(1.0, 0.66, 0.36)
+			sun_energy = 1.78
+			sun_pitch = -9.0
+			sun_yaw = -48.0
+			fog_color = Color(0.86, 0.56, 0.38)
+			fog_density = 0.00056
+		"Night":
+			is_night = true
+			streetlights = true
+			hdri = "res://assets/hdri/night_metropolis_2026.jpg"
+			sky_energy = 1.14
+			sun_color = Color(0.68, 0.80, 1.0)
+			sun_energy = 1.30
+			sun_pitch = -40.0
+			sun_yaw = 25.0
+			fog_color = Color(0.09, 0.14, 0.28)
+			fog_density = 0.00056
+
+	var biome := {
+		"name": str(tr.name),
+		"track_name": str(tr.name),
+		"city_name": city_name,
+		"country": country_name,
+		"location": location,
+		"time_of_day": tod,
+		"region_theme": region_theme,
+		"road_env": road_env,
+		"hdri": hdri,
+		"sky_energy": sky_energy,
+		"sun_color": sun_color,
+		"sun_energy": sun_energy,
+		"sun_pitch": sun_pitch,
+		"sun_yaw": sun_yaw,
+		"fog_color": fog_color,
+		"fog_density": fog_density,
+		"ocean": ocean_flag,
+		"city": city_flag,
+		"terrain_tex": terrain_tex,
+		"night": is_night,
+		"dusk": is_dusk,
+		"is_morning": is_morning,
+		"streetlights": streetlights
+	}
+	return biome
+
 func get_level_config(level: int) -> Dictionary:
 	var lvl := clampi(level, 1, 100)
-	var biome: Dictionary = BIOMES[0] if lvl == 1 else BIOMES[(lvl - 1) % BIOMES.size()]
+	var biome: Dictionary = _get_world_tour_entry(lvl)
 	var has_police := lvl >= 11
 	var police_tier := clampi(int((lvl - 11) / 10), 0, POLICE_CLASSES.size() - 1) if has_police else 0
 	var has_heli := lvl >= 81
@@ -465,6 +796,13 @@ func get_level_config(level: int) -> Dictionary:
 	return {
 		"level": lvl,
 		"biome": biome,
+		"track_name": str(biome.track_name),
+		"city": str(biome.city_name),
+		"country": str(biome.country),
+		"location": str(biome.location),
+		"time_of_day": str(biome.time_of_day),
+		"region_theme": str(biome.region_theme),
+		"road_env": str(biome.road_env),
 		"track_length": track_length,
 		"curve_seed": float(lvl) * 1.63 + 0.45,
 		"curve_amp": 72.0 + float((lvl * 3) % 7) * 8.5,

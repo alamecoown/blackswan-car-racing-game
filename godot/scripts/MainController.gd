@@ -108,6 +108,10 @@ var hud_target: Label = null
 var hud_toast: Label = null
 var speed_lines_rect: ColorRect = null
 var countdown_lbl: Label = null
+var location_banner: PanelContainer = null
+var location_title_lbl: Label = null
+var location_sub_lbl: Label = null
+var _location_banner_tween: Tween = null
 var minimap_ctrl: TrackMinimap = null
 var boost_btn_ref: Button = null
 var horn_btn_ref: Button = null
@@ -172,7 +176,9 @@ func _ready() -> void:
 	_start_intro_video()
 
 	# Automated visual verification mode
-	if "--v1051-test" in OS.get_cmdline_user_args():
+	if "--v106-test" in OS.get_cmdline_user_args():
+		call_deferred("_run_v106_test")
+	elif "--v1051-test" in OS.get_cmdline_user_args():
 		call_deferred("_run_v1051_test")
 	elif "--v105-test" in OS.get_cmdline_user_args():
 		call_deferred("_run_v105_test")
@@ -281,6 +287,11 @@ func _enter_garage() -> void:
 
 	if intro_video_layer == null:
 		AudioManager.set_bgm_mode(false)
+	if _location_banner_tween != null and is_instance_valid(_location_banner_tween):
+		_location_banner_tween.kill()
+		_location_banner_tween = null
+	if location_banner != null:
+		location_banner.visible = false
 	hud_root.visible = false
 	pause_panel.visible = false
 	finish_panel.visible = false
@@ -408,6 +419,7 @@ func _start_selected_race() -> void:
 	race_ctrl.start_race(GameData.current_level, world_env, sun, camera)
 	if minimap_ctrl != null:
 		minimap_ctrl.configure_track(race_ctrl.level_cfg)
+	_show_location_banner(race_ctrl.level_cfg)
 
 func _on_graphics_changed(q: String) -> void:
 	if in_race and not race_ctrl.level_cfg.is_empty():
@@ -428,10 +440,41 @@ func _on_graphics_changed(q: String) -> void:
 	_refresh_garage_ui()
 
 
+func _show_location_banner(lcfg: Dictionary) -> void:
+	if location_banner == null or lcfg.is_empty():
+		return
+	if _location_banner_tween != null and is_instance_valid(_location_banner_tween):
+		_location_banner_tween.kill()
+		_location_banner_tween = null
+	var loc_txt := str(lcfg.get("location", lcfg.biome.get("location", "SUHAILA"))).to_upper()
+	var trk_txt := str(lcfg.get("track_name", lcfg.biome.get("name", "")))
+	var tod_txt := str(lcfg.get("time_of_day", lcfg.biome.get("time_of_day", ""))).to_upper()
+	location_title_lbl.text = loc_txt
+	location_sub_lbl.text = "%s   •   %s" % [trk_txt, tod_txt]
+	location_banner.modulate = Color(1, 1, 1, 0.0)
+	location_banner.visible = true
+	_location_banner_tween = create_tween()
+	_location_banner_tween.tween_property(location_banner, "modulate:a", 1.0, 0.35).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+func _fade_location_banner() -> void:
+	if location_banner == null or not location_banner.visible:
+		return
+	if _location_banner_tween != null and is_instance_valid(_location_banner_tween):
+		_location_banner_tween.kill()
+	_location_banner_tween = create_tween()
+	_location_banner_tween.tween_interval(1.5)
+	_location_banner_tween.tween_property(location_banner, "modulate:a", 0.0, 0.65).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	_location_banner_tween.tween_callback(func():
+		if location_banner != null:
+			location_banner.visible = false
+	)
+
 func _on_countdown_updated(txt: String, col: Color, vis: bool) -> void:
 	if countdown_lbl == null:
 		return
 	countdown_lbl.visible = vis
+	if not vis or txt == "GO!":
+		_fade_location_banner()
 	if not vis:
 		return
 	countdown_lbl.text = txt
@@ -481,7 +524,13 @@ func _input(ev: InputEvent) -> void:
 func _on_hud_updated(s: Dictionary) -> void:
 	hud_kmh.text = "%d KM/H" % int(s.kmh)
 	hud_pos.text = "POS %d / %d" % [int(s.pos), int(s.total)]
-	hud_lvl.text = "LVL %d  •  %s" % [int(s.level), str(s.biome)]
+	var _hud_lcfg: Dictionary = race_ctrl.level_cfg if race_ctrl != null else {}
+	var _hud_loc: String = str(_hud_lcfg.get("location", ""))
+	var _hud_tod: String = str(_hud_lcfg.get("time_of_day", ""))
+	if _hud_loc != "":
+		hud_lvl.text = "LVL %d  •  %s  •  %s" % [int(s.level), _hud_loc, _hud_tod]
+	else:
+		hud_lvl.text = "LVL %d  •  %s" % [int(s.level), str(s.biome)]
 	hud_hp.value = float(s.hp)
 	hud_nitro.value = float(s.nitro)
 	if speed_lines_rect != null and speed_lines_rect.material is ShaderMaterial:
@@ -1307,6 +1356,41 @@ func _build_race_hud_ui() -> void:
 	countdown_lbl.visible = false
 	hud_root.add_child(countdown_lbl)
 
+	# v10.6.0: Sleek AAA Race-Start World Tour Location Banner (upper-center, never blocks countdown or car!)
+	location_banner = PanelContainer.new()
+	location_banner.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	location_banner.offset_left = 300; location_banner.offset_right = -300
+	location_banner.offset_top = 104; location_banner.offset_bottom = 186
+	location_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var lb_sb := StyleBoxFlat.new()
+	lb_sb.bg_color = Color(0.03, 0.05, 0.10, 0.92)
+	lb_sb.border_color = Color(0.98, 0.78, 0.24, 0.92)
+	lb_sb.set_border_width_all(2)
+	lb_sb.set_corner_radius_all(12)
+	lb_sb.content_margin_left = 22; lb_sb.content_margin_right = 22
+	lb_sb.content_margin_top = 8; lb_sb.content_margin_bottom = 8
+	location_banner.add_theme_stylebox_override("panel", lb_sb)
+	var lb_vb := VBoxContainer.new()
+	lb_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lb_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	location_banner.add_child(lb_vb)
+	location_title_lbl = Label.new()
+	location_title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	location_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	location_title_lbl.add_theme_font_size_override("font_size", 32)
+	location_title_lbl.add_theme_color_override("font_color", Color(1.0, 0.95, 0.82))
+	location_title_lbl.add_theme_constant_override("outline_size", 6)
+	location_title_lbl.add_theme_color_override("font_outline_color", Color(0.02, 0.03, 0.06, 0.95))
+	lb_vb.add_child(location_title_lbl)
+	location_sub_lbl = Label.new()
+	location_sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	location_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	location_sub_lbl.add_theme_font_size_override("font_size", 15)
+	location_sub_lbl.add_theme_color_override("font_color", Color(0.45, 0.88, 1.0))
+	lb_vb.add_child(location_sub_lbl)
+	location_banner.visible = false
+	hud_root.add_child(location_banner)
+
 	# Live Top-Right Curved Track Minimap HUD (below top bar, well above FIRE/BOOST, NEVER blocks touch!)
 	minimap_ctrl = TrackMinimap.new()
 	minimap_ctrl.name = "TopRightMinimap"
@@ -1648,7 +1732,7 @@ func _refresh_garage_ui() -> void:
 		extras += "  | POLICE: " + str(lcfg.police_meta.name)
 	if bool(lcfg.has_heli):
 		extras += "  | AIR: POLICE HELI"
-	level_lbl.text = "LEVEL %d / 100 — %s (%s)" % [GameData.current_level, str(lcfg.biome.name), GameData.get_prize_label(GameData.current_level)]
+	level_lbl.text = "LEVEL %d / 100 — %s (%s • %s) • %s" % [GameData.current_level, str(lcfg.track_name), str(lcfg.location), str(lcfg.time_of_day), GameData.get_prize_label(GameData.current_level)]
 	var is_open := GameData.is_level_unlocked(GameData.current_level)
 	if not is_open:
 		level_info_lbl.text = "LOCKED — Win Level %d to Unlock Level %d!%s" % [GameData.unlocked_level, GameData.current_level, extras]
@@ -5078,4 +5162,116 @@ func _run_v1051_test() -> void:
 	_web3_verifying = false
 	print("PASS [6] poll timer does not start a second verification while one is running")
 	print("=== ALL v10.5.1 TESTS PASSED ===")
+	get_tree().quit(0)
+
+
+# ============================================================================
+# AUTOMATED v10.6.0 WORLD TOUR VERIFICATION & 5-RACE STABILITY SUITE (--v106-test)
+# ============================================================================
+func _run_v106_test() -> void:
+	print("=== V106_TEST_START ===")
+	GameData.email = "v106.qa@blackswan.io"
+	GameData.active_email = "v106.qa@blackswan.io"
+	GameData.is_logged_in = true
+	GameData.signed_up = true
+	GameData.apply_graphics_quality("HIGH")
+	splash_panel.visible = false
+	if intro_video_layer != null:
+		intro_video_layer.visible = false
+
+	# 1. Verify all 100 levels: >= 35 distinct countries, max 3 per country, min gap >= 25,
+	#    zero consecutive duplicate countries/times, unique track names, Level 98 Tokyo Night, Levels 95-100 Boss intact
+	var country_lvls: Dictionary = {}
+	var track_names: Dictionary = {}
+	var prev_country := ""
+	var prev_tod := ""
+	var env_counts: Dictionary = {"highway_scenic": 0, "city_shops": 0, "residential": 0}
+	for lvl in range(1, 101):
+		var c := GameData.get_level_config(lvl)
+		var country := str(c.country)
+		var tod := str(c.time_of_day)
+		var tname := str(c.track_name)
+		var renv := str(c.road_env)
+		assert(country != "" and str(c.city) != "" and str(c.location) != "", "FAIL: missing location at L%d" % lvl)
+		assert(tod in ["Early Morning", "Afternoon", "Sunset", "Night"], "FAIL: invalid tod %s at L%d" % [tod, lvl])
+		assert(not track_names.has(tname), "FAIL: duplicate track name %s at L%d" % [tname, lvl])
+		track_names[tname] = lvl
+		assert(country != prev_country, "FAIL: consecutive country %s at L%d" % [country, lvl])
+		assert(tod != prev_tod, "FAIL: consecutive time_of_day %s at L%d" % [tod, lvl])
+		prev_country = country
+		prev_tod = tod
+		if not country_lvls.has(country):
+			country_lvls[country] = []
+		country_lvls[country].append(lvl)
+		env_counts[renv] = int(env_counts.get(renv, 0)) + 1
+		if lvl >= 95:
+			assert(bool(c.has_police) and bool(c.has_heli) and int(c.hurdle_count) >= 64, "FAIL: Boss config broken at L%d" % lvl)
+
+	assert(country_lvls.size() >= 35, "FAIL: distinct countries=%d < 35" % country_lvls.size())
+	var max_per_country := 0
+	var min_gap := 999
+	for ck in country_lvls.keys():
+		var arr: Array = country_lvls[ck]
+		max_per_country = maxi(max_per_country, arr.size())
+		for j in range(1, arr.size()):
+			min_gap = mini(min_gap, int(arr[j]) - int(arr[j - 1]))
+	assert(max_per_country <= 3, "FAIL: max_per_country=%d > 3" % max_per_country)
+	assert(min_gap >= 25, "FAIL: min_gap=%d < 25" % min_gap)
+	var l98 := GameData.get_level_config(98)
+	assert(str(l98.city) == "Tokyo" and str(l98.country) == "Japan" and str(l98.time_of_day) == "Night", "FAIL: L98 mismatch")
+	print("V106_WORLD_TOUR_OK: countries=%d max_per_country=%d min_gap=%d envs=%s" % [country_lvls.size(), max_per_country, min_gap, str(env_counts)])
+
+	# 2. Verify Vercel email relay intact & ZERO visible alamecoown@gmail.com in UI
+	assert(REWARD_ENDPOINT == "https://suhaila-rewards-relay.vercel.app/api/submit", "FAIL: REWARD_ENDPOINT altered!")
+	var found_email := false
+	var stack: Array = [ui_layer]
+	while not stack.is_empty():
+		var n = stack.pop_back()
+		if n is Label and str(n.text).to_lower().contains("alamecoown@gmail.com"):
+			found_email = true
+		elif n is RichTextLabel and str(n.text).to_lower().contains("alamecoown@gmail.com"):
+			found_email = true
+		elif n is Button and str(n.text).to_lower().contains("alamecoown@gmail.com"):
+			found_email = true
+		for ch in n.get_children():
+			stack.append(ch)
+	assert(not found_email, "FAIL: alamecoown@gmail.com found in UI!")
+	print("V106_RELAY_AND_PRIVACY_OK")
+
+	# 3. Capture 4 iconic country preview screenshots + 5-Race HIGH Stability Test!
+	var shots := [
+		{"lvl": 1, "out": "/workspace/blackswan-racing-game/preview-v10.6-dubai-morning.png"},
+		{"lvl": 2, "out": "/workspace/blackswan-racing-game/preview-v10.6-paris-afternoon.png"},
+		{"lvl": 3, "out": "/workspace/blackswan-racing-game/preview-v10.6-swiss-sunset.png"},
+		{"lvl": 4, "out": "/workspace/blackswan-racing-game/preview-v10.6-japan-night.png"},
+		{"lvl": 5, "out": ""}
+	]
+	var max_vram_mb := 0.0
+	for sh in shots:
+		GameData.current_level = int(sh.lvl)
+		_start_selected_race()
+		for _f in range(18):
+			await get_tree().process_frame
+		assert(location_banner != null and location_banner.visible, "FAIL: location_banner not visible on L%d" % int(sh.lvl))
+		if str(sh.out) != "":
+			# Hide big center countdown number ONLY for clean screenshot framing of car + landmarks + location banner
+			if countdown_lbl != null:
+				countdown_lbl.visible = false
+			await get_tree().process_frame
+			var img := get_viewport().get_texture().get_image()
+			if img != null:
+				img.save_png(str(sh.out))
+				print("V106_SHOT_SAVED: " + str(sh.out))
+		var vram := float(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)) / (1024.0 * 1024.0)
+		max_vram_mb = maxf(max_vram_mb, vram)
+		print("V106_RACE_L%d: %s (%s | %s | %s) VRAM=%.2fMB" % [int(sh.lvl), str(race_ctrl.level_cfg.track_name), str(race_ctrl.level_cfg.location), str(race_ctrl.level_cfg.time_of_day), str(race_ctrl.level_cfg.road_env), vram])
+		_enter_garage()
+		for _g in range(6):
+			await get_tree().process_frame
+
+	var orphans := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
+	print("V106_STABILITY_SUMMARY: MAX_VRAM=%.2fMB ORPHANS=%d" % [max_vram_mb, orphans])
+	assert(max_vram_mb <= 60.0, "FAIL: MAX_VRAM %.2fMB > 60MB" % max_vram_mb)
+	assert(orphans == 0, "FAIL: ORPHANS=%d != 0" % orphans)
+	print("=== V106_TEST_PASSED ===")
 	get_tree().quit(0)

@@ -58,6 +58,7 @@ static func _get_light_pool_tex() -> ImageTexture:
 static func setup_environment(world_env: WorldEnvironment, sun: DirectionalLight3D, biome: Dictionary, quality: String) -> void:
 	var is_night: bool = bool(biome.get("night", false))
 	var is_dusk: bool = bool(biome.get("dusk", false))
+	var is_morning: bool = bool(biome.get("is_morning", false))
 	var is_showroom: bool = bool(biome.get("showroom", false))
 	var is_low: bool = (quality == "LOW")
 	var is_ultra: bool = (quality == "ULTRA") and (not GameData.is_budget_android())
@@ -90,11 +91,13 @@ static func setup_environment(world_env: WorldEnvironment, sun: DirectionalLight
 		env.ambient_light_energy = 0.88
 	elif is_dusk:
 		env.ambient_light_energy = 0.80
+	elif is_morning:
+		env.ambient_light_energy = 0.66
 	else:
-		env.ambient_light_energy = 0.58
+		env.ambient_light_energy = 0.60
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.05 if is_showroom else (1.16 if is_night else (1.08 if is_dusk else 1.02))
+	env.tonemap_exposure = 1.05 if is_showroom else (1.16 if is_night else (1.08 if is_dusk else (1.04 if is_morning else 1.02)))
 	env.tonemap_white = 5.4
 
 	# Adaptive 4-Tier Quality:
@@ -149,6 +152,9 @@ static func build_race_track(parent: Node3D, level_cfg: Dictionary, quality: Str
 	var is_dusk: bool = bool(biome.get("dusk", false))
 	var has_streetlights: bool = bool(biome.get("streetlights", is_night or is_dusk))
 	var is_desert: bool = (biome.get("terrain_tex", "grass") == "sand")
+	var region_theme: String = str(biome.get("region_theme", ""))
+	var road_env: String = str(biome.get("road_env", "highway_scenic"))
+	var loc_upper: String = str(biome.get("location", "SUHAILA")).to_upper()
 	var road_half_w := 12.0
 
 	# --- 1. Curved 2026 HD PBR Highway Asphalt Mesh (Albedo + Normal + Roughness + Wet Night Sheen!) ---
@@ -362,21 +368,32 @@ static func build_race_track(parent: Node3D, level_cfg: Dictionary, quality: Str
 	if bool(biome.get("city", true)):
 		_build_city_skyline(parent, track_len, is_night, seed_val, amp, style)
 
-	# --- 6. Coastal Palm Trees, Layered Hillside Foliage, Overhead Steel-Truss LED Gantries & Street Lamps ---
-	_build_coastal_foliage_and_furniture(parent, track_len, seed_val, amp, style, is_desert, is_night, is_dusk, has_streetlights)
+	# --- 6. Regional Foliage, Overhead Steel-Truss LED Gantries & Street Lamps ---
+	_build_coastal_foliage_and_furniture(parent, track_len, seed_val, amp, style, is_desert, is_night, is_dusk, has_streetlights, region_theme, road_env)
 
-	# --- 7. 2026 STEPPED 3D STADIUM PAVILIONS WITH REAL 3D VOLUMETRIC SPECTATORS, STEEL-TRUSS GANTRIES & CHECKERED GRID! ---
-	_build_grandstand_complex(parent, -24.0, get_road_x(-24.0, seed_val, amp, style), "START  •  SUHAILA GRAND PRIX 2026", is_night, true, quality)
-	_build_grandstand_complex(parent, -92.0, get_road_x(-92.0, seed_val, amp, style), "SUHAILA CIRCUIT  •  BLACKSWAN 2026", is_night, true, quality)
-	_build_starting_grid_markings(parent)
-	var mid_z := -1100.0
-	var mid_cnt := 0
-	var max_mid := 1 if quality == "LOW" else (2 if quality != "ULTRA" else 5)
-	while mid_z > -track_len + 400.0 and mid_cnt < max_mid:
-		_build_grandstand_complex(parent, mid_z, get_road_x(mid_z, seed_val, amp, style), "SUHAILA  •  BLACKSWAN GRAND PRIX", is_night, false, quality)
-		mid_z -= 1200.0
-		mid_cnt += 1
-	_build_grandstand_complex(parent, -track_len, get_road_x(-track_len, seed_val, amp, style), "FINISH LINE  •  SUHAILA CHAMPION", is_night, true, quality)
+	# --- 6B. v10.6.0 Urban City Shops / Residential Houses & Authentic Country Landmarks ---
+	_build_road_env_scenery(parent, track_len, seed_val, amp, style, road_env, region_theme, is_night, is_dusk, ocean_enabled, quality)
+	_build_regional_landmarks(parent, track_len, seed_val, amp, style, region_theme, is_night, is_dusk, ocean_enabled, quality)
+
+	# --- 7. 2026 STEPPED 3D STADIUM PAVILIONS (highway_scenic) OR CLEAN OVERHEAD GANTRIES (city_shops / residential so storefronts & chalets shine!) ---
+	if road_env == "city_shops" or road_env == "residential":
+		var g_start := Node3D.new(); g_start.position = Vector3(get_road_x(-24.0, seed_val, amp, style), 0.0, -24.0); parent.add_child(g_start)
+		_build_steel_truss_gantry(g_start, 0.0, "START  •  " + loc_upper, is_night, true)
+		var g_fin := Node3D.new(); g_fin.position = Vector3(get_road_x(-track_len, seed_val, amp, style), 0.0, -track_len); parent.add_child(g_fin)
+		_build_steel_truss_gantry(g_fin, 0.0, "FINISH  •  " + loc_upper, is_night, false)
+		_build_starting_grid_markings(parent)
+	else:
+		_build_grandstand_complex(parent, -24.0, get_road_x(-24.0, seed_val, amp, style), "START  •  " + loc_upper, is_night, true, quality)
+		_build_grandstand_complex(parent, -92.0, get_road_x(-92.0, seed_val, amp, style), loc_upper + "  •  SUHAILA GP", is_night, true, quality)
+		_build_starting_grid_markings(parent)
+		var mid_z := -1100.0
+		var mid_cnt := 0
+		var max_mid := 1 if quality == "LOW" else (2 if quality != "ULTRA" else 5)
+		while mid_z > -track_len + 400.0 and mid_cnt < max_mid:
+			_build_grandstand_complex(parent, mid_z, get_road_x(mid_z, seed_val, amp, style), loc_upper + "  •  BLACKSWAN GP", is_night, false, quality)
+			mid_z -= 1200.0
+			mid_cnt += 1
+		_build_grandstand_complex(parent, -track_len, get_road_x(-track_len, seed_val, amp, style), "FINISH  •  " + loc_upper, is_night, true, quality)
 
 static func _add_quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Vector3) -> void:
 	st.set_normal(n)
@@ -717,57 +734,65 @@ static func _build_city_skyline(parent: Node3D, track_len: float, is_night: bool
 	var beacon_mmi := MultiMeshInstance3D.new(); beacon_mmi.multimesh = mm_beacon; beacon_mmi.material_override = beacon_mat
 	parent.add_child(beacon_mmi)
 
-static func _build_coastal_foliage_and_furniture(parent: Node3D, track_len: float, seed_val: float, amp: float, style: int, is_desert: bool, is_night: bool, is_dusk: bool = false, has_streetlights: bool = false) -> void:
-	# 1. Lush Coastal Palm Trees with 8 Layered Fronds & Textured Bark Trunks
-	var palm_pos: Array[Vector3] = []
-	var z := 20.0
-	var idx := 0
-	while z > -track_len - 100.0:
-		var rx := get_road_x(z, seed_val, amp, style)
-		palm_pos.append(Vector3(rx + 21.8 + float(idx % 3) * 2.6, -1.4, z))
-		z -= 42.0
-		idx += 1
-
-	var p_trunk_mm := MultiMesh.new(); p_trunk_mm.transform_format = MultiMesh.TRANSFORM_3D
-	var pt_mesh := CylinderMesh.new(); pt_mesh.top_radius = 0.18; pt_mesh.bottom_radius = 0.36; pt_mesh.height = 10.8; pt_mesh.radial_segments = 8
-	p_trunk_mm.mesh = pt_mesh; p_trunk_mm.instance_count = palm_pos.size()
-
-	var frond_mm := MultiMesh.new(); frond_mm.transform_format = MultiMesh.TRANSFORM_3D
-	var fm := PlaneMesh.new(); fm.size = Vector2(2.6, 5.4)
-	frond_mm.mesh = fm; frond_mm.instance_count = palm_pos.size() * 8
-
-	for i in range(palm_pos.size()):
-		var lean := Basis(Vector3.FORWARD, 0.13)
-		p_trunk_mm.set_instance_transform(i, Transform3D(lean, palm_pos[i] + Vector3(-0.6, 5.3, 0)))
-		var crown_top := palm_pos[i] + Vector3(-1.35, 10.4, 0)
-		for f_i in range(8):
-			var ang := float(f_i) * (TAU / 8.0) + float(i) * 0.35
-			var pitch := 0.36 if (f_i % 2 == 0) else 0.62
-			var fb := Basis(Vector3.UP, ang) * Basis(Vector3.RIGHT, pitch)
-			var offset := fb * Vector3(0, 0, -2.25)
-			frond_mm.set_instance_transform(i * 8 + f_i, Transform3D(fb, crown_top + offset))
-
-	var pt_mmi := MultiMeshInstance3D.new(); pt_mmi.multimesh = p_trunk_mm
+static func _build_coastal_foliage_and_furniture(parent: Node3D, track_len: float, seed_val: float, amp: float, style: int, is_desert: bool, is_night: bool, is_dusk: bool = false, has_streetlights: bool = false, region_theme: String = "", road_env: String = "highway_scenic") -> void:
+	var use_palms: bool = (region_theme == "") or (region_theme in ["dubai", "egypt", "saudi", "morocco", "singapore", "brazil", "australia", "monaco", "spain", "pakistan"])
 	var bark_mat := StandardMaterial3D.new()
 	if ResourceLoader.exists("res://assets/textures/bark_diff.jpg"):
 		bark_mat.albedo_texture = load("res://assets/textures/bark_diff.jpg")
 	if ResourceLoader.exists("res://assets/textures/bark_nor.jpg"):
 		bark_mat.normal_enabled = true; bark_mat.normal_texture = load("res://assets/textures/bark_nor.jpg")
 	bark_mat.albedo_color = Color(0.52, 0.38, 0.25); bark_mat.roughness = 0.88
-	pt_mmi.material_override = bark_mat
-	parent.add_child(pt_mmi)
 
-	var fr_mmi := MultiMeshInstance3D.new(); fr_mmi.multimesh = frond_mm
-	var fr_mat := StandardMaterial3D.new()
-	if ResourceLoader.exists("res://assets/textures/palm_frond.png"):
-		fr_mat.albedo_texture = load("res://assets/textures/palm_frond.png")
-		fr_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-		fr_mat.alpha_scissor_threshold = 0.35
-	fr_mat.albedo_color = Color(0.92, 1.0, 0.88)
-	fr_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	fr_mat.roughness = 0.62
-	fr_mmi.material_override = fr_mat
-	parent.add_child(fr_mmi)
+	# 1. Lush Coastal Palm Trees with 8 Layered Fronds & Textured Bark Trunks (warm/tropical/desert regions)
+	var z := 20.0
+	var idx := 0
+	if use_palms:
+		var palm_pos: Array[Vector3] = []
+		var palm_lat_base := 20.5 if road_env == "highway_scenic" else 21.2
+		while z > -track_len - 100.0:
+			var rx := get_road_x(z, seed_val, amp, style)
+			palm_pos.append(Vector3(rx + palm_lat_base + float(idx % 3) * 2.2, -1.2, z))
+			if region_theme in ["dubai", "egypt", "saudi", "morocco"] and (idx % 2 == 0):
+				palm_pos.append(Vector3(rx - palm_lat_base - float(idx % 2) * 2.0, -1.2, z - 16.0))
+			z -= 44.0
+			idx += 1
+
+		var p_trunk_mm := MultiMesh.new(); p_trunk_mm.transform_format = MultiMesh.TRANSFORM_3D
+		var pt_mesh := CylinderMesh.new(); pt_mesh.top_radius = 0.18; pt_mesh.bottom_radius = 0.36; pt_mesh.height = 10.8; pt_mesh.radial_segments = 8
+		p_trunk_mm.mesh = pt_mesh; p_trunk_mm.instance_count = palm_pos.size()
+
+		var frond_mm := MultiMesh.new(); frond_mm.transform_format = MultiMesh.TRANSFORM_3D
+		var fm := PlaneMesh.new(); fm.size = Vector2(2.6, 5.4)
+		frond_mm.mesh = fm; frond_mm.instance_count = palm_pos.size() * 8
+
+		for i in range(palm_pos.size()):
+			var lean := Basis(Vector3.FORWARD, 0.13)
+			p_trunk_mm.set_instance_transform(i, Transform3D(lean, palm_pos[i] + Vector3(-0.6, 5.3, 0)))
+			var crown_top := palm_pos[i] + Vector3(-1.35, 10.4, 0)
+			for f_i in range(8):
+				var ang := float(f_i) * (TAU / 8.0) + float(i) * 0.35
+				var pitch := 0.36 if (f_i % 2 == 0) else 0.62
+				var fb := Basis(Vector3.UP, ang) * Basis(Vector3.RIGHT, pitch)
+				var offset := fb * Vector3(0, 0, -2.25)
+				frond_mm.set_instance_transform(i * 8 + f_i, Transform3D(fb, crown_top + offset))
+
+		var pt_mmi := MultiMeshInstance3D.new(); pt_mmi.multimesh = p_trunk_mm
+		pt_mmi.material_override = bark_mat
+		pt_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(pt_mmi)
+
+		var fr_mmi := MultiMeshInstance3D.new(); fr_mmi.multimesh = frond_mm
+		var fr_mat := StandardMaterial3D.new()
+		if ResourceLoader.exists("res://assets/textures/palm_frond.png"):
+			fr_mat.albedo_texture = load("res://assets/textures/palm_frond.png")
+			fr_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+			fr_mat.alpha_scissor_threshold = 0.35
+		fr_mat.albedo_color = Color(0.92, 1.0, 0.88)
+		fr_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		fr_mat.roughness = 0.62
+		fr_mmi.material_override = fr_mat
+		fr_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(fr_mmi)
 
 	# 2. Layered Hillside Cypress/Broadleaf Trees (3-tier canopy + trunk!)
 	var tree_pos: Array[Vector3] = []
@@ -1345,3 +1370,674 @@ static func build_garage_workshop(parent: Node3D) -> Node3D:
 	showroom.add_child(sparks)
 
 	return showroom
+
+
+# ============================================================================
+# v10.6.0: URBAN CITY SHOPS, RESIDENTIAL HOUSES & AUTHENTIC COUNTRY LANDMARKS
+# Built with lightweight MultiMesh & shared PBR materials (VRAM <= 60MB, ORPHANS = 0)
+# ============================================================================
+static func _make_pbr_mat(col: Color, rough: float = 0.55, metal: float = 0.08, emit_col: Color = Color(0, 0, 0), emit_energy: float = 0.0, use_vcol: bool = false) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.roughness = rough
+	m.metallic = metal
+	m.vertex_color_use_as_albedo = use_vcol
+	if emit_energy > 0.001:
+		m.emission_enabled = true
+		m.emission = emit_col
+		m.emission_energy_multiplier = emit_energy
+	return m
+
+static func _add_mmi(parent: Node3D, node_name: String, mm: MultiMesh, mat: Material) -> MultiMeshInstance3D:
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = node_name
+	mmi.multimesh = mm
+	mmi.material_override = mat
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mmi)
+	return mmi
+
+static func _build_road_env_scenery(parent: Node3D, track_len: float, seed_val: float, amp: float, style: int, road_env: String, region_theme: String, is_night: bool, is_dusk: bool, ocean_enabled: bool, quality: String) -> void:
+	if road_env != "city_shops" and road_env != "residential":
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 10600 + region_theme.hash()
+	var sides: Array[float] = []
+	if ocean_enabled:
+		sides.append(1.0)
+	else:
+		sides.append(-1.0)
+		sides.append(1.0)
+
+	# Continuous raised concrete sidewalks along the road verge (safely outside guardrails at abs(x) >= 16.0)
+	var sw_step := 36.0
+	var sw_rows := mini(220, int((track_len + 140.0) / sw_step))
+	var sw_mm := MultiMesh.new(); sw_mm.transform_format = MultiMesh.TRANSFORM_3D
+	var sw_box := BoxMesh.new(); sw_box.size = Vector3(4.8, 0.36, sw_step + 0.8)
+	sw_mm.mesh = sw_box; sw_mm.instance_count = sw_rows * sides.size()
+	var sw_i := 0
+	for r in range(sw_rows):
+		var sz := 20.0 - float(r) * sw_step
+		var rx := get_road_x(sz, seed_val, amp, style)
+		var yaw := get_road_heading(sz, seed_val, amp, style)
+		var b := Basis(Vector3.UP, yaw)
+		for side in sides:
+			sw_mm.set_instance_transform(sw_i, Transform3D(b, Vector3(rx, 0.14, sz) + b * Vector3(side * 17.6, 0.0, 0.0)))
+			sw_i += 1
+	_add_mmi(parent, "UrbanSidewalks", sw_mm, _make_pbr_mat(Color(0.68, 0.69, 0.72), 0.82, 0.04))
+
+	if road_env == "city_shops":
+		# Detailed multi-story city storefronts, glowing display windows, striped café/boutique awnings & retail signboards!
+		var step_z := 28.0 if quality != "LOW" else 38.0
+		var rows := mini(180, int((track_len + 80.0) / step_z))
+		var total := rows * sides.size()
+
+		var body_mm := MultiMesh.new(); body_mm.transform_format = MultiMesh.TRANSFORM_3D; body_mm.use_colors = true
+		var bmesh := BoxMesh.new(); bmesh.size = Vector3(1.0, 1.0, 1.0)
+		body_mm.mesh = bmesh; body_mm.instance_count = total
+
+		var roof_mm := MultiMesh.new(); roof_mm.transform_format = MultiMesh.TRANSFORM_3D; roof_mm.use_colors = true
+		var rmesh := BoxMesh.new(); rmesh.size = Vector3(1.0, 1.0, 1.0)
+		roof_mm.mesh = rmesh; roof_mm.instance_count = total
+
+		var win_mm := MultiMesh.new(); win_mm.transform_format = MultiMesh.TRANSFORM_3D; win_mm.use_colors = true
+		win_mm.mesh = bmesh; win_mm.instance_count = total * 2 # ground shopfront window + upper floor lit window band
+
+		var awn_mm := MultiMesh.new(); awn_mm.transform_format = MultiMesh.TRANSFORM_3D; awn_mm.use_colors = true
+		awn_mm.mesh = bmesh; awn_mm.instance_count = total
+
+		var sign_mm := MultiMesh.new(); sign_mm.transform_format = MultiMesh.TRANSFORM_3D; sign_mm.use_colors = true
+		sign_mm.mesh = bmesh; sign_mm.instance_count = total
+
+		# Region-authentic storefront palettes
+		var wall_pal: Array = [Color(0.86, 0.82, 0.74), Color(0.82, 0.76, 0.68), Color(0.76, 0.74, 0.70), Color(0.88, 0.84, 0.78)]
+		var roof_pal: Array = [Color(0.20, 0.24, 0.30), Color(0.26, 0.28, 0.34), Color(0.32, 0.22, 0.18)]
+		var awn_pal: Array = [Color(0.78, 0.16, 0.18), Color(0.12, 0.36, 0.62), Color(0.14, 0.48, 0.30), Color(0.82, 0.52, 0.14), Color(0.52, 0.18, 0.38)]
+		var sign_pal: Array = [Color(0.95, 0.76, 0.20), Color(0.18, 0.82, 0.96), Color(0.96, 0.26, 0.42), Color(0.28, 0.92, 0.56), Color(1.0, 0.54, 0.16)]
+
+		if region_theme == "france" or region_theme == "monaco":
+			wall_pal = [Color(0.90, 0.86, 0.77), Color(0.86, 0.82, 0.73), Color(0.92, 0.88, 0.80)]
+			roof_pal = [Color(0.18, 0.22, 0.30), Color(0.22, 0.26, 0.34)]
+			awn_pal = [Color(0.74, 0.14, 0.18), Color(0.12, 0.26, 0.48), Color(0.14, 0.42, 0.28), Color(0.68, 0.18, 0.24)]
+		elif region_theme == "japan" or region_theme == "korea":
+			wall_pal = [Color(0.22, 0.24, 0.29), Color(0.28, 0.30, 0.36), Color(0.18, 0.20, 0.25), Color(0.34, 0.35, 0.40)]
+			roof_pal = [Color(0.12, 0.14, 0.18), Color(0.16, 0.18, 0.22)]
+			awn_pal = [Color(0.92, 0.14, 0.46), Color(0.08, 0.76, 0.94), Color(0.96, 0.62, 0.10), Color(0.88, 0.16, 0.20)]
+			sign_pal = [Color(1.0, 0.14, 0.64), Color(0.08, 0.92, 1.0), Color(1.0, 0.82, 0.12), Color(0.98, 0.20, 0.28)]
+		elif region_theme == "china":
+			wall_pal = [Color(0.76, 0.72, 0.66), Color(0.32, 0.34, 0.40), Color(0.68, 0.22, 0.18), Color(0.82, 0.78, 0.72)]
+			roof_pal = [Color(0.56, 0.14, 0.12), Color(0.20, 0.24, 0.30)]
+			awn_pal = [Color(0.86, 0.14, 0.14), Color(0.90, 0.66, 0.12), Color(0.72, 0.16, 0.16)]
+		elif region_theme == "uk":
+			wall_pal = [Color(0.58, 0.30, 0.24), Color(0.82, 0.78, 0.70), Color(0.50, 0.26, 0.22), Color(0.74, 0.70, 0.64)]
+			roof_pal = [Color(0.18, 0.20, 0.24), Color(0.26, 0.24, 0.26)]
+			awn_pal = [Color(0.76, 0.12, 0.16), Color(0.12, 0.34, 0.24), Color(0.16, 0.24, 0.44)]
+
+		var idx := 0
+		for r in range(rows):
+			var sz := 6.0 - float(r) * step_z
+			var rx := get_road_x(sz, seed_val, amp, style)
+			var yaw := get_road_heading(sz, seed_val, amp, style)
+			var b := Basis(Vector3.UP, yaw)
+			for side in sides:
+				var bw := rng.randf_range(11.5, 14.5)
+				var bh := rng.randf_range(12.5, 22.0)
+				var bd := rng.randf_range(18.0, 23.5)
+				var face_x := side * 20.6
+				var center_x := face_x + side * (bw * 0.5)
+				var base_p := Vector3(rx, 0.0, sz)
+
+				body_mm.set_instance_transform(idx, Transform3D(b * Basis.from_scale(Vector3(bw, bh, bd)), base_p + b * Vector3(center_x, bh * 0.5, 0.0)))
+				body_mm.set_instance_color(idx, wall_pal[(idx + r) % wall_pal.size()])
+
+				# Mansard / parapet roof trim
+				roof_mm.set_instance_transform(idx, Transform3D(b * Basis.from_scale(Vector3(bw * 0.94, 2.6, bd * 0.96)), base_p + b * Vector3(center_x, bh + 1.3, 0.0)))
+				roof_mm.set_instance_color(idx, roof_pal[idx % roof_pal.size()])
+
+				# Ground-floor glowing shopfront display window + upper apartment window strip
+				var win_c := Color(1.0, 0.90, 0.66) if (idx % 3 != 0) else Color(0.76, 0.94, 1.0)
+				win_mm.set_instance_transform(idx * 2, Transform3D(b * Basis.from_scale(Vector3(0.45, 3.2, bd * 0.78)), base_p + b * Vector3(face_x - side * 0.12, 2.0, 0.0)))
+				win_mm.set_instance_color(idx * 2, win_c)
+				win_mm.set_instance_transform(idx * 2 + 1, Transform3D(b * Basis.from_scale(Vector3(0.40, 2.2, bd * 0.72)), base_p + b * Vector3(face_x - side * 0.10, bh * 0.66, 0.0)))
+				win_mm.set_instance_color(idx * 2 + 1, Color(1.0, 0.88, 0.62) if (is_night or is_dusk) else Color(0.32, 0.44, 0.58))
+
+				# Sloped colorful café / boutique awning overhanging the sidewalk!
+				var awn_tilt := Basis(Vector3.FORWARD, side * 0.32)
+				awn_mm.set_instance_transform(idx, Transform3D(b * awn_tilt * Basis.from_scale(Vector3(2.8, 0.24, bd * 0.84)), base_p + b * Vector3(face_x - side * 1.3, 4.15, 0.0)))
+				awn_mm.set_instance_color(idx, awn_pal[idx % awn_pal.size()])
+
+				# Illuminated retail shop signboard right above awning!
+				sign_mm.set_instance_transform(idx, Transform3D(b * Basis.from_scale(Vector3(0.38, 1.35, bd * 0.66)), base_p + b * Vector3(face_x - side * 0.28, 5.45, 0.0)))
+				sign_mm.set_instance_color(idx, sign_pal[idx % sign_pal.size()])
+				idx += 1
+
+		_add_mmi(parent, "CityShopBuildings", body_mm, _make_pbr_mat(Color(1, 1, 1), 0.72, 0.08, Color(0, 0, 0), 0.0, true))
+		_add_mmi(parent, "CityShopRoofs", roof_mm, _make_pbr_mat(Color(1, 1, 1), 0.55, 0.24, Color(0, 0, 0), 0.0, true))
+		var shop_win_mat := _make_pbr_mat(Color(1, 1, 1), 0.16, 0.25, Color(0, 0, 0), 0.0, true)
+		if is_night or is_dusk:
+			shop_win_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_add_mmi(parent, "CityShopWindows", win_mm, shop_win_mat)
+		_add_mmi(parent, "CityShopAwnings", awn_mm, _make_pbr_mat(Color(1, 1, 1), 0.68, 0.04, Color(0, 0, 0), 0.0, true))
+		var shop_sign_mat := _make_pbr_mat(Color(1, 1, 1), 0.28, 0.20, Color(0, 0, 0), 0.0, true)
+		if is_night or is_dusk:
+			shop_sign_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_add_mmi(parent, "CityShopSigns", sign_mm, shop_sign_mat)
+
+	elif road_env == "residential":
+		# Charming regional houses, Swiss wooden chalets, Mediterranean villas, or heritage townhouses + garden walls!
+		var step_z := 34.0 if quality != "LOW" else 46.0
+		var rows := mini(155, int((track_len + 80.0) / step_z))
+		var total := rows * sides.size()
+
+		var house_mm := MultiMesh.new(); house_mm.transform_format = MultiMesh.TRANSFORM_3D; house_mm.use_colors = true
+		var hbox := BoxMesh.new(); hbox.size = Vector3(1.0, 1.0, 1.0)
+		house_mm.mesh = hbox; house_mm.instance_count = total
+
+		var roof_mm := MultiMesh.new(); roof_mm.transform_format = MultiMesh.TRANSFORM_3D; roof_mm.use_colors = true
+		var rprism := PrismMesh.new(); rprism.size = Vector3(1.0, 1.0, 1.0)
+		roof_mm.mesh = rprism; roof_mm.instance_count = total
+
+		var hwin_mm := MultiMesh.new(); hwin_mm.transform_format = MultiMesh.TRANSFORM_3D; hwin_mm.use_colors = true
+		hwin_mm.mesh = hbox; hwin_mm.instance_count = total * 2
+
+		var wall_mm := MultiMesh.new(); wall_mm.transform_format = MultiMesh.TRANSFORM_3D
+		var gwall := BoxMesh.new(); gwall.size = Vector3(0.55, 1.15, step_z * 0.84)
+		wall_mm.mesh = gwall; wall_mm.instance_count = total
+
+		var wall_pal: Array = [Color(0.92, 0.88, 0.80), Color(0.88, 0.80, 0.70), Color(0.84, 0.74, 0.62)]
+		var roof_pal: Array = [Color(0.68, 0.24, 0.16), Color(0.56, 0.20, 0.14), Color(0.28, 0.22, 0.20)]
+		if region_theme == "switzerland":
+			# Authentic Swiss timber & white-plaster alpine chalets with pitched red/brown/snow-trimmed roofs!
+			wall_pal = [Color(0.54, 0.34, 0.20), Color(0.62, 0.40, 0.24), Color(0.88, 0.85, 0.80), Color(0.46, 0.28, 0.16)]
+			roof_pal = [Color(0.86, 0.90, 0.95), Color(0.58, 0.20, 0.16), Color(0.76, 0.82, 0.88)]
+		elif region_theme == "italy" or region_theme == "spain":
+			wall_pal = [Color(0.94, 0.82, 0.64), Color(0.90, 0.72, 0.56), Color(0.95, 0.90, 0.82)]
+			roof_pal = [Color(0.74, 0.30, 0.18), Color(0.66, 0.26, 0.16)]
+		elif region_theme == "pakistan" or region_theme == "morocco":
+			wall_pal = [Color(0.94, 0.92, 0.86), Color(0.88, 0.80, 0.68), Color(0.92, 0.86, 0.76)]
+			roof_pal = [Color(0.76, 0.66, 0.54), Color(0.62, 0.26, 0.18)]
+		elif region_theme == "japan":
+			wall_pal = [Color(0.30, 0.24, 0.20), Color(0.88, 0.86, 0.82), Color(0.36, 0.28, 0.22)]
+			roof_pal = [Color(0.16, 0.18, 0.22), Color(0.22, 0.24, 0.28)]
+
+		var idx := 0
+		for r in range(rows):
+			var sz := 4.0 - float(r) * step_z
+			var rx := get_road_x(sz, seed_val, amp, style)
+			var yaw := get_road_heading(sz, seed_val, amp, style)
+			var b := Basis(Vector3.UP, yaw)
+			var base_p := Vector3(rx, 0.0, sz)
+			for side in sides:
+				var hw := rng.randf_range(9.0, 12.5)
+				var hh := rng.randf_range(6.4, 9.2)
+				var hd := rng.randf_range(12.0, 16.5)
+				var face_x := side * 22.8
+				var cx := face_x + side * (hw * 0.5)
+				var gy := 0.0
+				house_mm.set_instance_transform(idx, Transform3D(b * Basis.from_scale(Vector3(hw, hh, hd)), base_p + b * Vector3(cx, gy + hh * 0.5, 0.0)))
+				house_mm.set_instance_color(idx, wall_pal[(idx + r) % wall_pal.size()])
+
+				# Overhanging pitched chalet/villa roof
+				var rh := rng.randf_range(3.6, 5.2)
+				roof_mm.set_instance_transform(idx, Transform3D(b * Basis.from_scale(Vector3(hw * 1.18, rh, hd * 1.14)), base_p + b * Vector3(cx, gy + hh + rh * 0.5, 0.0)))
+				roof_mm.set_instance_color(idx, roof_pal[idx % roof_pal.size()])
+
+				# Warm cozy front windows (ground + upper chalet floor)
+				hwin_mm.set_instance_transform(idx * 2, Transform3D(b * Basis.from_scale(Vector3(0.40, 1.8, hd * 0.54)), base_p + b * Vector3(face_x - side * 0.10, gy + 2.2, 0.0)))
+				hwin_mm.set_instance_color(idx * 2, Color(1.0, 0.86, 0.54))
+				hwin_mm.set_instance_transform(idx * 2 + 1, Transform3D(b * Basis.from_scale(Vector3(0.38, 1.5, hd * 0.44)), base_p + b * Vector3(face_x - side * 0.10, gy + hh * 0.72, 0.0)))
+				hwin_mm.set_instance_color(idx * 2 + 1, Color(1.0, 0.82, 0.48))
+
+				# Low stone / garden hedge wall along the sidewalk
+				wall_mm.set_instance_transform(idx, Transform3D(b, base_p + b * Vector3(side * 19.8, 0.58, 0.0)))
+				idx += 1
+
+		_add_mmi(parent, "ResidentialHouses", house_mm, _make_pbr_mat(Color(1, 1, 1), 0.78, 0.05, Color(0, 0, 0), 0.0, true))
+		_add_mmi(parent, "ResidentialRoofs", roof_mm, _make_pbr_mat(Color(1, 1, 1), 0.65, 0.08, Color(0, 0, 0), 0.0, true))
+		var hwin_mat := _make_pbr_mat(Color(1, 1, 1), 0.18, 0.25, Color(0, 0, 0), 0.0, true)
+		if is_night or is_dusk:
+			hwin_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_add_mmi(parent, "ResidentialWindows", hwin_mm, hwin_mat)
+		var hedge_col := Color(0.20, 0.36, 0.18) if region_theme in ["switzerland", "uk", "france", "germany", "italy"] else Color(0.76, 0.72, 0.64)
+		_add_mmi(parent, "ResidentialGardenWalls", wall_mm, _make_pbr_mat(hedge_col, 0.86, 0.04))
+
+static func _build_regional_landmarks(parent: Node3D, track_len: float, seed_val: float, amp: float, style: int, region_theme: String, is_night: bool, is_dusk: bool, ocean_enabled: bool, quality: String) -> void:
+	if region_theme == "":
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20600 + region_theme.hash()
+
+	match region_theme:
+		"dubai":
+			# 1. Iconic Burj-Style 6-Tier Stepped Tapered Silver-Glass Mega-Spire visible right from the starting grid!
+			var burj_z_list := [-260.0, -1450.0, -2900.0, -4800.0, -7200.0]
+			var silver_glass := _make_pbr_mat(Color(0.78, 0.86, 0.94), 0.14, 0.85, Color(0.85, 0.92, 1.0), 0.55 if (is_night or is_dusk) else 0.08)
+			var gold_trim := _make_pbr_mat(Color(0.94, 0.78, 0.36), 0.22, 0.88, Color(1.0, 0.82, 0.38), 1.2 if (is_night or is_dusk) else 0.15)
+			for bi in range(burj_z_list.size()):
+				var bz: float = burj_z_list[bi]
+				if -bz > track_len + 200.0:
+					break
+				var rx := get_road_x(bz, seed_val, amp, style)
+				var side := 1.0 if (bi % 2 == 0) else -1.0
+				var bx := rx + side * 66.0
+				var tower := Node3D.new()
+				tower.name = "DubaiBurjSpire_%d" % bi
+				tower.position = Vector3(bx, -2.0, bz)
+				parent.add_child(tower)
+				var tiers := [
+					{"r": 16.0, "h": 58.0, "y": 29.0},
+					{"r": 12.2, "h": 54.0, "y": 84.0},
+					{"r": 8.8, "h": 48.0, "y": 134.0},
+					{"r": 5.8, "h": 42.0, "y": 178.0},
+					{"r": 3.2, "h": 34.0, "y": 215.0},
+					{"r": 0.9, "h": 42.0, "y": 252.0}
+				]
+				for t in tiers:
+					var mi := MeshInstance3D.new()
+					var cm := CylinderMesh.new(); cm.top_radius = float(t.r) * 0.82; cm.bottom_radius = float(t.r); cm.height = float(t.h); cm.radial_segments = 6
+					mi.mesh = cm; mi.material_override = silver_glass; mi.position = Vector3(0, float(t.y), 0)
+					mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					tower.add_child(mi)
+				# Glowing spire beacon
+				var bcn := MeshInstance3D.new()
+				var sp := SphereMesh.new(); sp.radius = 1.8; sp.height = 3.6; sp.radial_segments = 8; sp.rings = 4
+				bcn.mesh = sp; bcn.material_override = gold_trim; bcn.position = Vector3(0, 274.0, 0)
+				bcn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				tower.add_child(bcn)
+
+			# 2. Sleek White-Gold Arabian Roadside Gateway Arches along both sides
+			var arch_cnt := mini(40, int(track_len / 220.0))
+			var col_mm := MultiMesh.new(); col_mm.transform_format = MultiMesh.TRANSFORM_3D
+			var cbox := BoxMesh.new(); cbox.size = Vector3(1.6, 13.0, 1.6)
+			col_mm.mesh = cbox; col_mm.instance_count = arch_cnt * 2
+			var top_mm := MultiMesh.new(); top_mm.transform_format = MultiMesh.TRANSFORM_3D
+			var tbox := BoxMesh.new(); tbox.size = Vector3(1.8, 1.5, 11.0)
+			top_mm.mesh = tbox; top_mm.instance_count = arch_cnt
+			for ai in range(arch_cnt):
+				var az := -70.0 - float(ai) * 220.0
+				var arx := get_road_x(az, seed_val, amp, style)
+				var side := 1.0 if (ai % 2 == 0) else -1.0
+				col_mm.set_instance_transform(ai * 2, Transform3D(Basis.IDENTITY, Vector3(arx + side * 19.5, 6.5, az - 4.5)))
+				col_mm.set_instance_transform(ai * 2 + 1, Transform3D(Basis.IDENTITY, Vector3(arx + side * 19.5, 6.5, az + 4.5)))
+				top_mm.set_instance_transform(ai, Transform3D(Basis.IDENTITY, Vector3(arx + side * 19.5, 13.2, az)))
+			_add_mmi(parent, "DubaiArchColumns", col_mm, _make_pbr_mat(Color(0.95, 0.93, 0.88), 0.30, 0.25))
+			_add_mmi(parent, "DubaiArchCrowns", top_mm, gold_trim)
+
+		"france", "monaco":
+			# 1. Iconic Eiffel-Style Tapered Iron Lattice Tower visible from the starting grid & along the boulevard!
+			var iron_mat := _make_pbr_mat(Color(0.32, 0.26, 0.22), 0.42, 0.78, Color(0.98, 0.78, 0.40), 0.65 if (is_night or is_dusk) else 0.0)
+			var gold_bcn := _make_pbr_mat(Color(1.0, 0.88, 0.56), 0.18, 0.6, Color(1.0, 0.86, 0.48), 3.2 if (is_night or is_dusk) else 0.45)
+			var eiffel_z := [-230.0, -1450.0, -3100.0, -5200.0]
+			for ei in range(eiffel_z.size()):
+				var ez: float = eiffel_z[ei]
+				if -ez > track_len + 200.0:
+					break
+				var rx := get_road_x(ez, seed_val, amp, style)
+				var side := -1.0 if (ei % 2 == 0 and not ocean_enabled) else 1.0
+				var et := Node3D.new()
+				et.name = "ParisEiffelTower_%d" % ei
+				et.position = Vector3(rx + side * 56.0, -1.0, ez)
+				parent.add_child(et)
+				# 4 splayed curved base legs
+				for lx in [-1.0, 1.0]:
+					for lz in [-1.0, 1.0]:
+						var leg := MeshInstance3D.new()
+						var lm := BoxMesh.new(); lm.size = Vector3(4.2, 48.0, 4.2)
+						leg.mesh = lm; leg.material_override = iron_mat
+						leg.position = Vector3(lx * 13.5, 22.0, lz * 13.5)
+						leg.rotation_degrees = Vector3(-lz * 16.0, 0.0, lx * 16.0)
+						leg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+						et.add_child(leg)
+				# 1st & 2nd observation decks
+				for deck in [{"w": 22.0, "y": 44.0, "h": 3.5}, {"w": 13.5, "y": 82.0, "h": 3.0}]:
+					var dmi := MeshInstance3D.new()
+					var dm := BoxMesh.new(); dm.size = Vector3(float(deck.w), float(deck.h), float(deck.w))
+					dmi.mesh = dm; dmi.material_override = iron_mat; dmi.position = Vector3(0, float(deck.y), 0)
+					dmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					et.add_child(dmi)
+				# Tapered upper lattice shaft + spire
+				var mid := MeshInstance3D.new()
+				var mm := CylinderMesh.new(); mm.top_radius = 4.6; mm.bottom_radius = 10.0; mm.height = 42.0; mm.radial_segments = 4
+				mid.mesh = mm; mid.material_override = iron_mat; mid.position = Vector3(0, 63.0, 0); mid.rotation_degrees.y = 45.0
+				mid.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				et.add_child(mid)
+				var spire := MeshInstance3D.new()
+				var sm := CylinderMesh.new(); sm.top_radius = 0.6; sm.bottom_radius = 4.8; sm.height = 86.0; sm.radial_segments = 4
+				spire.mesh = sm; spire.material_override = iron_mat; spire.position = Vector3(0, 126.0, 0); spire.rotation_degrees.y = 45.0
+				spire.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				et.add_child(spire)
+				var tip := MeshInstance3D.new()
+				var tsp := SphereMesh.new(); tsp.radius = 2.0; tsp.height = 4.0; tsp.radial_segments = 8; tsp.rings = 4
+				tip.mesh = tsp; tip.material_override = gold_bcn; tip.position = Vector3(0, 170.0, 0)
+				tip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				et.add_child(tip)
+			_build_avenue_trees(parent, track_len, seed_val, amp, style, ocean_enabled, Color(0.24, 0.48, 0.22), 38.0)
+
+		"switzerland", "germany":
+			# 1. Towering Snow-Capped Jagged Alpine Peaks flanking BOTH sides of the highway!
+			var peak_cnt := mini(76, int(track_len / 120.0) * 2)
+			var rock_mm := MultiMesh.new(); rock_mm.transform_format = MultiMesh.TRANSFORM_3D
+			var rcone := CylinderMesh.new(); rcone.top_radius = 8.0; rcone.bottom_radius = 46.0; rcone.height = 115.0; rcone.radial_segments = 6
+			rock_mm.mesh = rcone; rock_mm.instance_count = peak_cnt
+			var snow_mm := MultiMesh.new(); snow_mm.transform_format = MultiMesh.TRANSFORM_3D
+			var scone := CylinderMesh.new(); scone.top_radius = 0.8; scone.bottom_radius = 22.0; scone.height = 48.0; scone.radial_segments = 6
+			snow_mm.mesh = scone; snow_mm.instance_count = peak_cnt
+			for pi in range(peak_cnt):
+				var side := -1.0 if (pi % 2 == 0 and not ocean_enabled) else 1.0
+				var pz := -60.0 - float(pi / 2) * 125.0 + rng.randf_range(-25.0, 25.0)
+				var rx := get_road_x(pz, seed_val, amp, style)
+				var sc := rng.randf_range(0.85, 1.55)
+				var px := rx + side * rng.randf_range(78.0, 145.0)
+				var rot := Basis(Vector3.UP, rng.randf_range(0.0, TAU))
+				rock_mm.set_instance_transform(pi, Transform3D(rot * Basis.from_scale(Vector3(sc, sc, sc)), Vector3(px, 52.0 * sc - 10.0, pz)))
+				snow_mm.set_instance_transform(pi, Transform3D(rot * Basis.from_scale(Vector3(sc, sc, sc)), Vector3(px, 114.0 * sc - 10.0, pz)))
+			_add_mmi(parent, "AlpineGranitePeaks", rock_mm, _make_pbr_mat(Color(0.32, 0.35, 0.40), 0.90, 0.04))
+			_add_mmi(parent, "AlpineSnowCaps", snow_mm, _make_pbr_mat(Color(0.94, 0.97, 1.0), 0.52, 0.05))
+
+			# 2. Dense 3-Tiered Evergreen Alpine Pine Conifer Forests along both sides!
+			_build_pine_forest(parent, track_len, seed_val, amp, style, ocean_enabled, region_theme == "switzerland")
+
+		"japan":
+			# 1. Vibrant Vermilion-Red Torii Shrine Gates along roadside overlooks!
+			var torii_cnt := mini(52, int(track_len / 145.0))
+			var pil_mm := MultiMesh.new(); pil_mm.transform_format = MultiMesh.TRANSFORM_3D
+			var pcyl := CylinderMesh.new(); pcyl.top_radius = 0.36; pcyl.bottom_radius = 0.46; pcyl.height = 9.2; pcyl.radial_segments = 8
+			pil_mm.mesh = pcyl; pil_mm.instance_count = torii_cnt * 2
+			var beam_mm := MultiMesh.new(); beam_mm.transform_format = MultiMesh.TRANSFORM_3D
+			var bbox := BoxMesh.new(); bbox.size = Vector3(1.1, 0.95, 9.8)
+			beam_mm.mesh = bbox; beam_mm.instance_count = torii_cnt * 2
+			var cap_mm := MultiMesh.new(); cap_mm.transform_format = MultiMesh.TRANSFORM_3D
+			var cbox := BoxMesh.new(); cbox.size = Vector3(1.25, 0.55, 10.6)
+			cap_mm.mesh = cbox; cap_mm.instance_count = torii_cnt
+			for ti in range(torii_cnt):
+				var tz := -68.0 - float(ti) * 145.0
+				var rx := get_road_x(tz, seed_val, amp, style)
+				var yaw := get_road_heading(tz, seed_val, amp, style)
+				var b := Basis(Vector3.UP, yaw)
+				var side := 1.0 if (ti % 2 == 0 or ocean_enabled) else -1.0
+				var bp := Vector3(rx, 0.0, tz)
+				pil_mm.set_instance_transform(ti * 2, Transform3D(b, bp + b * Vector3(side * 19.2, 4.6, -2.9)))
+				pil_mm.set_instance_transform(ti * 2 + 1, Transform3D(b, bp + b * Vector3(side * 19.2, 4.6, 2.9)))
+				beam_mm.set_instance_transform(ti * 2, Transform3D(b, bp + b * Vector3(side * 19.2, 9.1, 0.0)))
+				beam_mm.set_instance_transform(ti * 2 + 1, Transform3D(b * Basis.from_scale(Vector3(0.8, 0.72, 0.84)), bp + b * Vector3(side * 19.2, 7.2, 0.0)))
+				cap_mm.set_instance_transform(ti, Transform3D(b, bp + b * Vector3(side * 19.2, 9.75, 0.0)))
+			var vermilion := _make_pbr_mat(Color(0.88, 0.14, 0.09), 0.38, 0.12, Color(0.95, 0.18, 0.10), 0.42 if is_night else 0.0)
+			_add_mmi(parent, "JapanToriiPillars", pil_mm, vermilion)
+			_add_mmi(parent, "JapanToriiBeams", beam_mm, vermilion)
+			_add_mmi(parent, "JapanToriiCaps", cap_mm, _make_pbr_mat(Color(0.08, 0.09, 0.12), 0.45, 0.25))
+
+			# 2. Blooming Pink Sakura (Cherry Blossom) Trees along both sides!
+			_build_avenue_trees(parent, track_len, seed_val, amp, style, ocean_enabled, Color(0.98, 0.66, 0.78), 36.0)
+
+			# 3. Tokyo Cyberpunk Vertical Neon Billboards on both sides!
+			var neon_cnt := mini(84, int(track_len / 95.0))
+			var neon_mm := MultiMesh.new(); neon_mm.transform_format = MultiMesh.TRANSFORM_3D; neon_mm.use_colors = true
+			var nbox := BoxMesh.new(); nbox.size = Vector3(0.55, 11.5, 3.2)
+			neon_mm.mesh = nbox; neon_mm.instance_count = neon_cnt
+			var npal := [Color(1.0, 0.12, 0.68), Color(0.08, 0.94, 1.0), Color(1.0, 0.84, 0.12), Color(1.0, 0.22, 0.26), Color(0.56, 0.22, 1.0)]
+			for ni in range(neon_cnt):
+				var nz := -48.0 - float(ni) * 95.0
+				var rx := get_road_x(nz, seed_val, amp, style)
+				var yaw := get_road_heading(nz, seed_val, amp, style)
+				var b := Basis(Vector3.UP, yaw)
+				var side := -1.0 if (ni % 2 == 0 and not ocean_enabled) else 1.0
+				neon_mm.set_instance_transform(ni, Transform3D(b, Vector3(rx, 0.0, nz) + b * Vector3(side * 19.6, 12.2, 0.0)))
+				neon_mm.set_instance_color(ni, npal[ni % npal.size()])
+			var neon_mat := _make_pbr_mat(Color(1, 1, 1), 0.18, 0.2, Color(0, 0, 0), 0.0, true)
+			neon_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			_add_mmi(parent, "TokyoNeonBillboards", neon_mm, neon_mat)
+
+			# 4. Majestic Snow-Capped Mt. Fuji Silhouette on the horizon!
+			for fi in range(3):
+				var fz := -480.0 - float(fi) * 2400.0
+				if -fz > track_len + 400.0:
+					break
+				var rx := get_road_x(fz, seed_val, amp, style)
+				var fuji := Node3D.new(); fuji.name = "MtFuji_%d" % fi
+				fuji.position = Vector3(rx + 150.0, -8.0, fz)
+				parent.add_child(fuji)
+				var fbase := MeshInstance3D.new()
+				var fb_m := CylinderMesh.new(); fb_m.top_radius = 28.0; fb_m.bottom_radius = 125.0; fb_m.height = 145.0; fb_m.radial_segments = 16
+				fbase.mesh = fb_m; fbase.material_override = _make_pbr_mat(Color(0.20, 0.24, 0.36), 0.9, 0.02); fbase.position = Vector3(0, 72.0, 0)
+				fbase.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				fuji.add_child(fbase)
+				var fsnow := MeshInstance3D.new()
+				var fs_m := CylinderMesh.new(); fs_m.top_radius = 14.0; fs_m.bottom_radius = 44.0; fs_m.height = 46.0; fs_m.radial_segments = 16
+				fsnow.mesh = fs_m; fsnow.material_override = _make_pbr_mat(Color(0.94, 0.96, 1.0), 0.5, 0.04, Color(0.75, 0.85, 1.0), 0.25 if is_night else 0.0); fsnow.position = Vector3(0, 150.0, 0)
+				fsnow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				fuji.add_child(fsnow)
+
+		"china":
+			# 1. Multi-Tiered Crimson-and-Gold Chinese Pagodas + Glowing Red Silk Festival Lanterns + Oriental Pearl Towers!
+			var crim := _make_pbr_mat(Color(0.78, 0.12, 0.12), 0.45, 0.15)
+			var gold_roof := _make_pbr_mat(Color(0.92, 0.72, 0.20), 0.32, 0.65)
+			var pag_z := [-140.0, -780.0, -1600.0, -2600.0, -3800.0, -5200.0]
+			for pi in range(pag_z.size()):
+				var pz: float = pag_z[pi]
+				if -pz > track_len + 100.0:
+					break
+				var rx := get_road_x(pz, seed_val, amp, style)
+				var side := 1.0 if (pi % 2 == 0 or ocean_enabled) else -1.0
+				var pag := Node3D.new(); pag.name = "ChinaPagoda_%d" % pi
+				pag.position = Vector3(rx + side * 38.0, -1.0, pz)
+				parent.add_child(pag)
+				for tier in range(4):
+					var sc := 1.0 - float(tier) * 0.18
+					var ty := float(tier) * 8.2
+					var body := MeshInstance3D.new()
+					var bm := CylinderMesh.new(); bm.top_radius = 6.2 * sc; bm.bottom_radius = 6.5 * sc; bm.height = 6.5; bm.radial_segments = 8
+					body.mesh = bm; body.material_override = crim; body.position = Vector3(0, ty + 3.2, 0)
+					body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; pag.add_child(body)
+					var eave := MeshInstance3D.new()
+					var em := CylinderMesh.new(); em.top_radius = 4.2 * sc; em.bottom_radius = 9.6 * sc; em.height = 2.6; em.radial_segments = 8
+					eave.mesh = em; eave.material_override = gold_roof; eave.position = Vector3(0, ty + 7.2, 0)
+					eave.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; pag.add_child(eave)
+			# Glowing Red Silk Festival Lanterns along BOTH sides!
+			var l_cnt := mini(110, int(track_len / 64.0) * 2)
+			var l_mm := MultiMesh.new(); l_mm.transform_format = MultiMesh.TRANSFORM_3D
+			var lsph := SphereMesh.new(); lsph.radius = 0.85; lsph.height = 1.9; lsph.radial_segments = 8; lsph.rings = 5
+			l_mm.mesh = lsph; l_mm.instance_count = l_cnt
+			for li in range(l_cnt):
+				var lz := -35.0 - float(li / 2) * 64.0
+				var rx := get_road_x(lz, seed_val, amp, style)
+				var side := -1.0 if (li % 2 == 0 and not ocean_enabled) else 1.0
+				l_mm.set_instance_transform(li, Transform3D(Basis.IDENTITY, Vector3(rx + side * 16.5, 6.2, lz)))
+			_add_mmi(parent, "ChinaRedLanterns", l_mm, _make_pbr_mat(Color(0.98, 0.14, 0.12), 0.3, 0.1, Color(1.0, 0.20, 0.10), 2.8 if (is_night or is_dusk) else 0.85))
+			# Oriental Pearl Twin-Sphere Skyline Tower
+			for oi in range(2):
+				var oz := -340.0 - float(oi) * 2200.0
+				if -oz > track_len:
+					break
+				var rx := get_road_x(oz, seed_val, amp, style)
+				var op := Node3D.new(); op.name = "OrientalPearl_%d" % oi
+				op.position = Vector3(rx + 68.0, -2.0, oz)
+				parent.add_child(op)
+				var sh := MeshInstance3D.new()
+				var shm := CylinderMesh.new(); shm.top_radius = 1.8; shm.bottom_radius = 4.2; shm.height = 185.0; shm.radial_segments = 10
+				sh.mesh = shm; sh.material_override = _make_pbr_mat(Color(0.84, 0.88, 0.94), 0.2, 0.85); sh.position = Vector3(0, 92.0, 0)
+				sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; op.add_child(sh)
+				for sy in [{"y": 62.0, "r": 12.5}, {"y": 128.0, "r": 9.2}]:
+					var sp := MeshInstance3D.new()
+					var spm := SphereMesh.new(); spm.radius = float(sy.r); spm.height = float(sy.r) * 2.0; spm.radial_segments = 12; spm.rings = 8
+					sp.mesh = spm; sp.material_override = _make_pbr_mat(Color(0.98, 0.26, 0.56), 0.22, 0.45, Color(1.0, 0.22, 0.62), 2.2 if (is_night or is_dusk) else 0.35)
+					sp.position = Vector3(0, float(sy.y), 0); sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; op.add_child(sp)
+
+		"egypt":
+			# Monumental Golden Giza Pyramids on the desert horizon!
+			var sand_pyr := _make_pbr_mat(Color(0.86, 0.72, 0.46), 0.84, 0.04)
+			var pz_list := [-260.0, -1350.0, -2800.0, -4500.0]
+			for pi in range(pz_list.size()):
+				var pz: float = pz_list[pi]
+				if -pz > track_len + 200.0:
+					break
+				var rx := get_road_x(pz, seed_val, amp, style)
+				var side := 1.0 if (pi % 2 == 0) else -1.0
+				var pyr := MeshInstance3D.new(); pyr.name = "GizaPyramid_%d" % pi
+				var pm := CylinderMesh.new(); pm.top_radius = 0.4; pm.bottom_radius = 78.0; pm.height = 112.0; pm.radial_segments = 4
+				pyr.mesh = pm; pyr.material_override = sand_pyr
+				pyr.position = Vector3(rx + side * 112.0, 52.0, pz); pyr.rotation_degrees.y = 45.0
+				pyr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				parent.add_child(pyr)
+
+		"pakistan", "turkey":
+			# Iconic White-and-Gold Marble Domes & 4 Slender Minarets (Faisal / Blue Mosque inspired silhouettes)
+			var marble := _make_pbr_mat(Color(0.95, 0.96, 0.98), 0.28, 0.12, Color(0.95, 0.96, 1.0), 0.35 if is_night else 0.0)
+			var gold_m := _make_pbr_mat(Color(0.96, 0.78, 0.26), 0.22, 0.85, Color(1.0, 0.84, 0.32), 1.4 if (is_night or is_dusk) else 0.1)
+			for mi_i in range(3):
+				var mz := -240.0 - float(mi_i) * 1800.0
+				if -mz > track_len:
+					break
+				var rx := get_road_x(mz, seed_val, amp, style)
+				var side := 1.0 if (mi_i % 2 == 0 or ocean_enabled) else -1.0
+				var mnode := Node3D.new(); mnode.name = "MarbleLandmark_%d" % mi_i
+				mnode.position = Vector3(rx + side * 62.0, -1.0, mz)
+				parent.add_child(mnode)
+				var dome := MeshInstance3D.new()
+				var dm := SphereMesh.new(); dm.radius = 20.0; dm.height = 28.0; dm.radial_segments = 12; dm.rings = 8
+				dome.mesh = dm; dome.material_override = marble; dome.position = Vector3(0, 18.0, 0)
+				dome.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mnode.add_child(dome)
+				for mx in [-22.0, 22.0]:
+					for mzo in [-18.0, 18.0]:
+						var min_m := MeshInstance3D.new()
+						var mc := CylinderMesh.new(); mc.top_radius = 1.2; mc.bottom_radius = 2.0; mc.height = 68.0; mc.radial_segments = 8
+						min_m.mesh = mc; min_m.material_override = marble; min_m.position = Vector3(mx, 34.0, mzo)
+						min_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mnode.add_child(min_m)
+						var tip := MeshInstance3D.new()
+						var tc := CylinderMesh.new(); tc.top_radius = 0.1; tc.bottom_radius = 1.3; tc.height = 7.0; tc.radial_segments = 8
+						tip.mesh = tc; tip.material_override = gold_m; tip.position = Vector3(mx, 71.5, mzo)
+						tip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mnode.add_child(tip)
+			_build_avenue_trees(parent, track_len, seed_val, amp, style, ocean_enabled, Color(0.16, 0.42, 0.22), 40.0)
+
+		"uk":
+			# Iconic Big Ben Gothic Clocktower silhouette!
+			var stone := _make_pbr_mat(Color(0.80, 0.72, 0.56), 0.72, 0.08)
+			var clock_m := _make_pbr_mat(Color(1.0, 0.96, 0.84), 0.2, 0.1, Color(1.0, 0.94, 0.74), 2.4 if (is_night or is_dusk) else 0.35)
+			var spire_m := _make_pbr_mat(Color(0.18, 0.22, 0.26), 0.48, 0.45)
+			for bi in range(3):
+				var bz := -220.0 - float(bi) * 1800.0
+				if -bz > track_len:
+					break
+				var rx := get_road_x(bz, seed_val, amp, style)
+				var bb := Node3D.new(); bb.name = "BigBen_%d" % bi
+				bb.position = Vector3(rx + 54.0, -1.0, bz)
+				parent.add_child(bb)
+				var shaft := MeshInstance3D.new()
+				var sm := BoxMesh.new(); sm.size = Vector3(13.0, 76.0, 13.0)
+				shaft.mesh = sm; shaft.material_override = stone; shaft.position = Vector3(0, 38.0, 0)
+				shaft.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; bb.add_child(shaft)
+				var face := MeshInstance3D.new()
+				var fm := BoxMesh.new(); fm.size = Vector3(13.6, 9.0, 13.6)
+				face.mesh = fm; face.material_override = clock_m; face.position = Vector3(0, 66.0, 0)
+				face.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; bb.add_child(face)
+				var roof := MeshInstance3D.new()
+				var rm := CylinderMesh.new(); rm.top_radius = 0.4; rm.bottom_radius = 8.8; rm.height = 28.0; rm.radial_segments = 4
+				roof.mesh = rm; roof.material_override = spire_m; roof.position = Vector3(0, 90.0, 0); roof.rotation_degrees.y = 45.0
+				roof.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; bb.add_child(roof)
+			_build_avenue_trees(parent, track_len, seed_val, amp, style, ocean_enabled, Color(0.22, 0.46, 0.24), 42.0)
+
+		"italy", "spain":
+			# Tall slender Italian Cypress Pines along the road + warm stone aqueduct arches!
+			_build_cypress_trees(parent, track_len, seed_val, amp, style, ocean_enabled)
+
+		"singapore", "australia", "brazil":
+			# Iconic Marina Bay Triple-Tower SkyPark Silhouette!
+			var glass_m := _make_pbr_mat(Color(0.76, 0.86, 0.96), 0.16, 0.82, Color(0.50, 0.85, 1.0), 0.65 if (is_night or is_dusk) else 0.08)
+			var deck_m := _make_pbr_mat(Color(0.92, 0.94, 0.98), 0.22, 0.65, Color(1.0, 0.82, 0.36), 1.4 if (is_night or is_dusk) else 0.12)
+			for si in range(2):
+				var sz := -260.0 - float(si) * 2000.0
+				if -sz > track_len:
+					break
+				var rx := get_road_x(sz, seed_val, amp, style)
+				var mbs := Node3D.new(); mbs.name = "MarinaSkyPark_%d" % si
+				mbs.position = Vector3(rx + 68.0, -2.0, sz)
+				parent.add_child(mbs)
+				for tz in [-22.0, 0.0, 22.0]:
+					var tw := MeshInstance3D.new()
+					var tm := BoxMesh.new(); tm.size = Vector3(11.0, 96.0, 11.0)
+					tw.mesh = tm; tw.material_override = glass_m; tw.position = Vector3(0, 48.0, tz)
+					tw.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mbs.add_child(tw)
+				var skypark := MeshInstance3D.new()
+				var spm := BoxMesh.new(); spm.size = Vector3(16.0, 5.5, 72.0)
+				skypark.mesh = spm; skypark.material_override = deck_m; skypark.position = Vector3(0, 98.5, 0)
+				skypark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mbs.add_child(skypark)
+
+		"usa", "korea", "saudi", "morocco":
+			_build_avenue_trees(parent, track_len, seed_val, amp, style, ocean_enabled, Color(0.24, 0.50, 0.24), 44.0)
+
+static func _build_avenue_trees(parent: Node3D, track_len: float, seed_val: float, amp: float, style: int, ocean_enabled: bool, crown_col: Color, spacing: float) -> void:
+	var sides: Array[float] = []
+	if ocean_enabled:
+		sides.append(1.0)
+	else:
+		sides.append(-1.0)
+		sides.append(1.0)
+	var rows := mini(140, int((track_len + 80.0) / spacing))
+	var total := rows * sides.size()
+	var tr_mm := MultiMesh.new(); tr_mm.transform_format = MultiMesh.TRANSFORM_3D
+	var tm := CylinderMesh.new(); tm.top_radius = 0.20; tm.bottom_radius = 0.34; tm.height = 4.4; tm.radial_segments = 6
+	tr_mm.mesh = tm; tr_mm.instance_count = total
+	var cr_mm := MultiMesh.new(); cr_mm.transform_format = MultiMesh.TRANSFORM_3D
+	var cm := SphereMesh.new(); cm.radius = 2.6; cm.height = 3.8; cm.radial_segments = 9; cm.rings = 6
+	cr_mm.mesh = cm; cr_mm.instance_count = total
+	var idx := 0
+	for r in range(rows):
+		var z := 10.0 - float(r) * spacing
+		var rx := get_road_x(z, seed_val, amp, style)
+		for side in sides:
+			var px := rx + side * 18.2
+			tr_mm.set_instance_transform(idx, Transform3D(Basis.IDENTITY, Vector3(px, 2.2, z)))
+			cr_mm.set_instance_transform(idx, Transform3D(Basis.IDENTITY, Vector3(px, 5.4, z)))
+			idx += 1
+	_add_mmi(parent, "RegionalAvenueTrunks", tr_mm, _make_pbr_mat(Color(0.36, 0.24, 0.16), 0.90, 0.02))
+	_add_mmi(parent, "RegionalAvenueCrowns", cr_mm, _make_pbr_mat(crown_col, 0.72, 0.04))
+
+static func _build_pine_forest(parent: Node3D, track_len: float, seed_val: float, amp: float, style: int, ocean_enabled: bool, snow_dusted: bool) -> void:
+	var sides: Array[float] = []
+	if ocean_enabled:
+		sides.append(1.0)
+	else:
+		sides.append(-1.0)
+		sides.append(1.0)
+	var rows := mini(140, int((track_len + 80.0) / 30.0))
+	var total := rows * sides.size()
+	var tr_mm := MultiMesh.new(); tr_mm.transform_format = MultiMesh.TRANSFORM_3D
+	var tm := CylinderMesh.new(); tm.top_radius = 0.22; tm.bottom_radius = 0.36; tm.height = 3.8; tm.radial_segments = 6
+	tr_mm.mesh = tm; tr_mm.instance_count = total
+	var pn_mm := MultiMesh.new(); pn_mm.transform_format = MultiMesh.TRANSFORM_3D
+	var pm := CylinderMesh.new(); pm.top_radius = 0.15; pm.bottom_radius = 2.6; pm.height = 8.4; pm.radial_segments = 7
+	pn_mm.mesh = pm; pn_mm.instance_count = total * 2
+	var idx := 0
+	for r in range(rows):
+		var z := 8.0 - float(r) * 30.0
+		var rx := get_road_x(z, seed_val, amp, style)
+		for side in sides:
+			var lat := 19.0 + float((r + idx) % 3) * 1.4
+			var px := rx + side * lat
+			tr_mm.set_instance_transform(idx, Transform3D(Basis.IDENTITY, Vector3(px, 1.9, z)))
+			pn_mm.set_instance_transform(idx * 2, Transform3D(Basis.IDENTITY, Vector3(px, 6.4, z)))
+			pn_mm.set_instance_transform(idx * 2 + 1, Transform3D(Basis.from_scale(Vector3(0.76, 0.78, 0.76)), Vector3(px, 9.6, z)))
+			idx += 1
+	_add_mmi(parent, "AlpinePineTrunks", tr_mm, _make_pbr_mat(Color(0.34, 0.22, 0.14), 0.90, 0.02))
+	var pine_col := Color(0.16, 0.36, 0.24) if not snow_dusted else Color(0.22, 0.42, 0.32)
+	_add_mmi(parent, "AlpinePineFoliage", pn_mm, _make_pbr_mat(pine_col, 0.78, 0.02))
+
+static func _build_cypress_trees(parent: Node3D, track_len: float, seed_val: float, amp: float, style: int, ocean_enabled: bool) -> void:
+	var sides: Array[float] = []
+	if ocean_enabled:
+		sides.append(1.0)
+	else:
+		sides.append(-1.0)
+		sides.append(1.0)
+	var rows := mini(130, int((track_len + 80.0) / 34.0))
+	var total := rows * sides.size()
+	var cy_mm := MultiMesh.new(); cy_mm.transform_format = MultiMesh.TRANSFORM_3D
+	var cm := CylinderMesh.new(); cm.top_radius = 0.25; cm.bottom_radius = 1.15; cm.height = 10.5; cm.radial_segments = 7
+	cy_mm.mesh = cm; cy_mm.instance_count = total
+	var idx := 0
+	for r in range(rows):
+		var z := 8.0 - float(r) * 34.0
+		var rx := get_road_x(z, seed_val, amp, style)
+		for side in sides:
+			cy_mm.set_instance_transform(idx, Transform3D(Basis.IDENTITY, Vector3(rx + side * 18.5, 5.2, z)))
+			idx += 1
+	_add_mmi(parent, "MediterraneanCypress", cy_mm, _make_pbr_mat(Color(0.14, 0.34, 0.16), 0.80, 0.02))
