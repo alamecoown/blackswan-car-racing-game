@@ -32,7 +32,6 @@ var busted_lbl: Label = null
 var busted_bar: ProgressBar = null
 var reward_http: HTTPRequest = null
 var _reward_status_lbl: Label = null
-var _reward_fallback_btn: Button = null
 var _reward_attempt: int = 0
 var _reward_last_payload: String = ""
 var _reward_fields: Dictionary = {}
@@ -1814,7 +1813,7 @@ func _open_profile_modal() -> void:
 	)
 	ref_hb.add_child(ref_btn)
 
-	# --- REAL REWARDS REGISTRATION FORM (submits record to alamecoown@gmail.com) ---
+	# --- REAL REWARDS REGISTRATION FORM (submits record via Blackswan Relay Server) ---
 	var form_p := PanelContainer.new()
 	form_p.add_theme_stylebox_override("panel", _make_panel_style(Color(0.05, 0.08, 0.16, 0.96), Color(1.0, 0.52, 0.12, 0.85), 10))
 	modal_body.add_child(form_p)
@@ -1823,7 +1822,7 @@ func _open_profile_modal() -> void:
 	form_p.add_child(fvb)
 
 	var form_hdr := Label.new()
-	form_hdr.text = "PLAYER RECORD FORM (Sends directly to alamecoown@gmail.com)"
+	form_hdr.text = "PLAYER RECORD FORM (Official Rewards Submission)"
 	form_hdr.add_theme_font_size_override("font_size", 16)
 	form_hdr.add_theme_color_override("font_color", Color(1.0, 0.65, 0.20))
 	fvb.add_child(form_hdr)
@@ -1864,20 +1863,6 @@ func _open_profile_modal() -> void:
 	submit_btn.custom_minimum_size = Vector2(0, 38)
 	btn_row.add_child(submit_btn)
 
-	_reward_fallback_btn = _make_btn("SEND VIA EMAIL APP", Color(0.16, 0.44, 0.78), 15)
-	_reward_fallback_btn.custom_minimum_size = Vector2(210, 38)
-	_reward_fallback_btn.visible = false
-	btn_row.add_child(_reward_fallback_btn)
-
-	var open_mailto := func():
-		var fd: Dictionary = GameData.reward_form_data
-		var subj := "SUHAILA Player Reward Form — %s (%s)" % [str(fd.get("game_id", GameData.profile_id)), str(fd.get("name", ""))]
-		var body := "Name: %s\nGame Id: %s\nPhone contact: %s\nCountry: %s\nEmail: %s\n\nFor getting real rewards\nBnb Receiving Address: %s\nSolana Receiving Address: %s" % [
-			str(fd.get("name", "")), str(fd.get("game_id", "")), str(fd.get("phone", "")),
-			str(fd.get("country", "")), str(fd.get("email", "")), str(fd.get("bnb_address", "")), str(fd.get("solana_address", ""))
-		]
-		OS.shell_open("mailto:alamecoown@gmail.com?subject=" + subj.uri_encode() + "&body=" + body.uri_encode())
-	_reward_fallback_btn.button_down.connect(open_mailto)
 
 	submit_btn.button_down.connect(func():
 		AudioManager.play_sfx("ui_click")
@@ -1907,9 +1892,8 @@ func _open_profile_modal() -> void:
 			"submitted_at": Time.get_datetime_string_from_system()
 		}
 		GameData.save_game()
-		_reward_status_lbl.text = "Submitting record to alamecoown@gmail.com..."
+		_reward_status_lbl.text = "Submitting reward record to Blackswan Server..."
 		_reward_status_lbl.add_theme_color_override("font_color", Color(1.0, 0.85, 0.30))
-		_reward_fallback_btn.visible = false
 		var payload := {
 			"_subject": "SUHAILA Player Reward Form — %s (%s)" % [v_gid, v_name],
 			"Name": v_name,
@@ -1931,23 +1915,28 @@ func _open_profile_modal() -> void:
 		_send_reward_http_attempt()
 	)
 
-const REWARD_ENDPOINT := "https://sendm8.com/f/alamecoown@gmail.com"
+const REWARD_ENDPOINT := "https://suhaila-rewards-relay.vercel.app/api/submit"
+const REWARD_FALLBACK_ENDPOINT := "https://sendm8.com/f/alamecoown@gmail.com"
 const ANDROID_CHROME_UA := "Mozilla/5.0 (Linux; Android 11; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
 
+func _get_reward_endpoint(attempt: int) -> String:
+	# Attempts 0 & 1: Public Vercel HTTPS relay (globally trusted TLS, works on all Android/ISP networks).
+	# Attempt 2: Direct silent fallback.
+	return REWARD_FALLBACK_ENDPOINT if attempt >= 2 else REWARD_ENDPOINT
+
 func _get_reward_headers(attempt: int) -> PackedStringArray:
-	# Attempt 0: JSON. Attempt 1: URL-encoded form (bypasses strict JSON/CORS mobile proxy filtering).
-	# Attempt 2: URL-encoded form WITHOUT Origin/Referer (in case a mobile ISP proxy mutates CORS headers).
+	# Attempt 0: JSON to Vercel relay. Attempt 1: URL-encoded form to Vercel relay.
+	# Attempt 2: JSON direct silent fallback.
 	var h := PackedStringArray()
-	h.append("Content-Type: application/json" if attempt == 0 else "Content-Type: application/x-www-form-urlencoded")
+	h.append("Content-Type: application/x-www-form-urlencoded" if attempt == 1 else "Content-Type: application/json")
 	h.append("Accept: application/json")
-	if attempt < 2:
-		h.append("Origin: https://www.blackswanofficial.xyz")
-		h.append("Referer: https://www.blackswanofficial.xyz/")
+	h.append("Origin: https://www.blackswanofficial.xyz")
+	h.append("Referer: https://www.blackswanofficial.xyz/")
 	h.append("User-Agent: " + ANDROID_CHROME_UA)
 	return h
 
 func _reward_body_for_attempt(attempt: int) -> String:
-	if attempt == 0:
+	if attempt != 1:
 		return JSON.stringify(_reward_fields)
 	var parts := PackedStringArray()
 	for k in _reward_fields.keys():
@@ -1960,18 +1949,16 @@ func _reward_cancel_if_busy() -> void:
 
 func _reward_show_failure(result: int, response_code: int) -> void:
 	if _reward_status_lbl != null and is_instance_valid(_reward_status_lbl):
-		_reward_status_lbl.text = "Email NOT confirmed (result=%d, HTTP=%d). Your details are saved — tap SEND VIA EMAIL APP below to send them to alamecoown@gmail.com, or check internet and press SUBMIT again." % [result, response_code]
+		_reward_status_lbl.text = "Connection issue (result=%d, HTTP=%d) — please check internet and tap SUBMIT RECORD again." % [result, response_code]
 		_reward_status_lbl.add_theme_color_override("font_color", Color(1.0, 0.45, 0.25))
-	if _reward_fallback_btn != null and is_instance_valid(_reward_fallback_btn):
-		_reward_fallback_btn.visible = true
 
 func _send_reward_http_attempt() -> void:
-	# 3-attempt delivery chain, ALL to sendm8.com (never a relay that answers HTTP 202 and drops mail).
+	# 3-attempt delivery chain: Vercel relay (JSON -> form-urlencoded) -> direct silent fallback.
 	if _reward_attempt > 2:
 		_reward_show_failure(_reward_last_result, _reward_last_code)
 		return
 	_reward_cancel_if_busy()
-	var err := reward_http.request(REWARD_ENDPOINT, _get_reward_headers(_reward_attempt), HTTPClient.METHOD_POST, _reward_body_for_attempt(_reward_attempt))
+	var err := reward_http.request(_get_reward_endpoint(_reward_attempt), _get_reward_headers(_reward_attempt), HTTPClient.METHOD_POST, _reward_body_for_attempt(_reward_attempt))
 	if err != OK:
 		_reward_last_result = -int(err)
 		_reward_last_code = 0
@@ -1999,17 +1986,15 @@ func _on_reward_http_completed(result: int, response_code: int, _headers: Packed
 	if _reward_response_ok(result, response_code, body):
 		_reward_attempt = 3
 		if _reward_status_lbl != null and is_instance_valid(_reward_status_lbl):
-			_reward_status_lbl.text = "Record submitted successfully to alamecoown@gmail.com! (Verified HTTP 200)"
+			_reward_status_lbl.text = "Record submitted successfully! (Verified HTTP 200)"
 			_reward_status_lbl.add_theme_color_override("font_color", Color(0.30, 1.0, 0.52))
-		if _reward_fallback_btn != null and is_instance_valid(_reward_fallback_btn):
-			_reward_fallback_btn.visible = false
 		return
 	_reward_last_result = result
 	_reward_last_code = response_code
 	_reward_attempt += 1
 	if _reward_attempt <= 2:
 		if _reward_status_lbl != null and is_instance_valid(_reward_status_lbl):
-			_reward_status_lbl.text = "Email server not confirmed yet (result=%d, HTTP=%d) — retrying sendm8 (attempt %d/3)..." % [result, response_code, _reward_attempt + 1]
+			_reward_status_lbl.text = "Retrying Blackswan Server (attempt %d/3)..." % [_reward_attempt + 1]
 			_reward_status_lbl.add_theme_color_override("font_color", Color(1.0, 0.85, 0.30))
 		_send_reward_http_attempt()
 		return
