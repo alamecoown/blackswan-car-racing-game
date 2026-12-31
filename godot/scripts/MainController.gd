@@ -61,6 +61,11 @@ var intro_load_bar: ProgressBar = null
 var intro_load_lbl: Label = null
 var intro_anim_t: float = 0.0
 var menu_root: Control = null
+var car_showcase_panel: Control = null
+var car_showcase_rect: TextureRect = null
+var car_showcase_paint_badge: Label = null
+var car_showcase_tween: Tween = null
+var _loaded_showcase_car_id: String = ""
 var hud_root: Control = null
 var pause_panel: Control = null
 var finish_panel: Control = null
@@ -153,7 +158,9 @@ func _ready() -> void:
 	_start_intro_video()
 
 	# Automated visual verification mode
-	if "--v102-test" in OS.get_cmdline_user_args():
+	if "--v103-test" in OS.get_cmdline_user_args():
+		call_deferred("_run_v103_full_test")
+	elif "--v102-test" in OS.get_cmdline_user_args():
 		call_deferred("_run_v102_full_test")
 	elif "--v101-test" in OS.get_cmdline_user_args():
 		call_deferred("_run_v101_full_test")
@@ -178,7 +185,7 @@ func _notification(what: int) -> void:
 			call_deferred("_start_web3_verification", "")
 
 func _process(delta: float) -> void:
-	if not in_race and garage_car != null and is_instance_valid(garage_car):
+	if not in_race and garage_root != null and is_instance_valid(garage_root):
 		garage_orbit_angle += delta * 0.28
 		camera.global_position = Vector3(sin(garage_orbit_angle) * 5.45, 1.68, cos(garage_orbit_angle) * 5.45)
 		camera.look_at(Vector3(0, 0.68, 0), Vector3.UP)
@@ -264,28 +271,54 @@ func _enter_garage() -> void:
 	menu_root.visible = (not splash_panel.visible) and (intro_video_layer == null)
 	_refresh_garage_ui()
 
+func _release_car_showcase() -> void:
+	if car_showcase_tween != null and is_instance_valid(car_showcase_tween):
+		car_showcase_tween.kill()
+		car_showcase_tween = null
+	if car_showcase_rect != null:
+		car_showcase_rect.texture = null
+	_loaded_showcase_car_id = ""
+
 func _rebuild_garage_car() -> void:
 	if garage_car != null and is_instance_valid(garage_car):
 		if garage_car.get_parent() != null:
 			garage_car.get_parent().remove_child(garage_car)
 		garage_car.free()
 		garage_car = null
+	if car_showcase_rect == null:
+		return
 	var car_id := GameData.selected_car_id
 	var st := GameData.get_car_state(car_id)
-	var paint: Dictionary = GameData.PAINT_PALETTE[int(st.color_idx) % GameData.PAINT_PALETTE.size()]
 	var cmeta := GameData.get_car_meta(car_id)
-	garage_car = CarBuilder.build_supercar(paint.primary, paint.accent, false, 1.0, int(st.body_kit), true, str(cmeta.get("model", "sport")), int(cmeta.get("spoiler", 0)))
-	garage_car.position = Vector3(0, 0.14, 0)
-	garage_root.add_child(garage_car)
-	var jf = garage_car.get_node_or_null("Visual/JetFlames")
-	if jf:
-		jf.visible = false
-	var fire: Node3D = garage_car.get_node_or_null("Visual/DamageFire")
-	var smoke: Node3D = garage_car.get_node_or_null("Visual/DamageSmoke")
-	if smoke:
-		smoke.visible = (float(st.damage) > 35.0)
-	if fire:
-		fire.visible = (float(st.damage) > 60.0)
+	var color_idx := int(st.color_idx) % GameData.PAINT_PALETTE.size()
+	var paint: Dictionary = GameData.PAINT_PALETTE[color_idx]
+	var default_color := int(cmeta.get("default_color", 0))
+
+	# v10.3.0: On-demand photorealistic 3D studio showcase render per car (zero VRAM bloat!)
+	var tex_path := "res://assets/cars_showcase/%s.png" % car_id
+	if car_id != _loaded_showcase_car_id or car_showcase_rect.texture == null:
+		car_showcase_rect.texture = null
+		if ResourceLoader.exists(tex_path):
+			var tex := ResourceLoader.load(tex_path, "Texture2D") as Texture2D
+			car_showcase_rect.texture = tex
+			_loaded_showcase_car_id = car_id
+		if car_showcase_tween != null and is_instance_valid(car_showcase_tween):
+			car_showcase_tween.kill()
+		car_showcase_rect.pivot_offset = car_showcase_rect.size * 0.5
+		car_showcase_rect.scale = Vector2(0.96, 0.96)
+		var base_tint := Color.WHITE if color_idx == default_color else Color.WHITE.lerp(paint.primary.lightened(0.55), 0.14)
+		car_showcase_rect.modulate = Color(base_tint.r, base_tint.g, base_tint.b, 0.0)
+		car_showcase_tween = create_tween().set_parallel(true)
+		car_showcase_tween.tween_property(car_showcase_rect, "modulate:a", 1.0, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		car_showcase_tween.tween_property(car_showcase_rect, "scale", Vector2(1.0, 1.0), 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	else:
+		var base_tint := Color.WHITE if color_idx == default_color else Color.WHITE.lerp(paint.primary.lightened(0.55), 0.14)
+		car_showcase_rect.modulate = Color(base_tint.r, base_tint.g, base_tint.b, 1.0)
+
+	if car_showcase_paint_badge != null:
+		var kit_names: Array[String] = ["STOCK AERO", "CARBON GT KIT", "TRACK PRO KIT"]
+		var kit_lbl: String = kit_names[clampi(int(st.body_kit), 0, 2)]
+		car_showcase_paint_badge.text = "  %s  •  %s  " % [str(paint.name).to_upper(), kit_lbl]
 
 func _trigger_garage_sparks() -> void:
 	if garage_root != null:
@@ -313,6 +346,7 @@ func _start_selected_race() -> void:
 		garage_root.free()
 		garage_root = null
 		garage_car = null
+	_release_car_showcase()
 	in_race = true
 	splash_panel.visible = false
 	menu_root.visible = false
@@ -781,6 +815,42 @@ func _build_garage_menu_ui() -> void:
 	menu_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	menu_root.visible = false
 	ui_layer.add_child(menu_root)
+
+	# --- v10.3.0: CENTER PHOTOREALISTIC 3D STUDIO CAR SHOWCASE (ZERO OVERLAP) ---
+	car_showcase_panel = Control.new()
+	car_showcase_panel.name = "CarShowcasePanel"
+	car_showcase_panel.anchor_left = 0.275
+	car_showcase_panel.anchor_right = 0.725
+	car_showcase_panel.anchor_top = 0.115
+	car_showcase_panel.anchor_bottom = 0.855
+	car_showcase_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	menu_root.add_child(car_showcase_panel)
+
+	car_showcase_rect = TextureRect.new()
+	car_showcase_rect.name = "CarShowcaseRect"
+	car_showcase_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	car_showcase_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	car_showcase_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	car_showcase_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	car_showcase_panel.add_child(car_showcase_rect)
+
+	var badge_wrap := PanelContainer.new()
+	badge_wrap.add_theme_stylebox_override("panel", _make_panel_style(Color(0.05, 0.08, 0.14, 0.78), Color(0.85, 0.62, 0.25, 0.55), 8))
+	badge_wrap.anchor_left = 0.5
+	badge_wrap.anchor_right = 0.5
+	badge_wrap.anchor_top = 1.0
+	badge_wrap.anchor_bottom = 1.0
+	badge_wrap.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	badge_wrap.offset_top = -34
+	badge_wrap.offset_bottom = -8
+	badge_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	car_showcase_panel.add_child(badge_wrap)
+
+	car_showcase_paint_badge = Label.new()
+	car_showcase_paint_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	car_showcase_paint_badge.add_theme_font_size_override("font_size", 12)
+	car_showcase_paint_badge.add_theme_color_override("font_color", Color(0.92, 0.95, 1.0, 0.92))
+	badge_wrap.add_child(car_showcase_paint_badge)
 
 	# --- TOP BAR ---
 	var top_bar := PanelContainer.new()
@@ -4137,4 +4207,90 @@ func _run_v102_full_test() -> void:
 	assert(orphans == 0, "FAIL: Orphan nodes leaked (%d)" % orphans)
 	print("PASS [5] 5-Consecutive-Race Stability Verified (MAX_VRAM=%.1fMB <= 65MB, ORPHANS=0)!" % max_vram)
 	print("ALL_V1020_TESTS_PASSED!")
+	get_tree().quit(0)
+
+
+# ==============================================================================
+# AUTOMATED v10.3.0 PHOTOREALISTIC GARAGE SHOWCASE & STABILITY TEST (--v103-test)
+# ==============================================================================
+func _run_v103_full_test() -> void:
+	print("=== STARTING v10.3.0 PHOTOREALISTIC GARAGE SHOWCASE FULL TEST ===")
+	await get_tree().process_frame
+	_finish_intro_video()
+	for _i in range(4):
+		await get_tree().process_frame
+
+	# 1) Verify ALL 20 car showcase PNGs exist and load cleanly (1024x576)
+	assert(GameData.CAR_CATALOG.size() == 20, "FAIL: Expected 20 cars in CAR_CATALOG")
+	for c in GameData.CAR_CATALOG:
+		var cid := str(c["id"])
+		var p := "res://assets/cars_showcase/%s.png" % cid
+		assert(ResourceLoader.exists(p), "FAIL: Missing car showcase texture: " + p)
+		var t := ResourceLoader.load(p, "Texture2D") as Texture2D
+		assert(t != null and t.get_width() == 1024 and t.get_height() == 576, "FAIL: Invalid texture size for " + cid)
+	print("PASS [1] All 20 photorealistic car showcase textures exist & verified (1024x576)!")
+
+	# 2) Login & Capture 4 Garage Screenshots (Car 1, Car 5, Car 9, Car 20)
+	await _v95_login_via_ui("v103garage@gmail.com")
+	assert(GameData.is_logged_in, "FAIL: Login for v103 test")
+	GameData.apply_graphics_quality("ULTRA")
+	GameData.current_level = 1
+
+	var shots := [
+		{"id": "diablo_v12", "file": "/workspace/blackswan-racing-game/output/preview-v10.3-garage-car1.png"},
+		{"id": "solaris_huracan", "file": "/workspace/blackswan-racing-game/output/preview-v10.3-garage-car5.png"},
+		{"id": "obsidian_chiron", "file": "/workspace/blackswan-racing-game/output/preview-v10.3-garage-car9.png"},
+		{"id": "blackswan_omega_x", "file": "/workspace/blackswan-racing-game/output/preview-v10.3-garage-car20.png"}
+	]
+	for s in shots:
+		GameData.selected_car_id = str(s["id"])
+		_enter_garage()
+		garage_orbit_angle = -2.42
+		# Let 0.22s fade-in + scale-settle tween finish completely
+		for _f in range(22):
+			await get_tree().process_frame
+		assert(car_showcase_rect != null and car_showcase_rect.texture != null, "FAIL: Showcase texture not displayed for " + str(s["id"]))
+		get_viewport().get_texture().get_image().save_png(str(s["file"]))
+		print("SAVED_SHOT: " + str(s["file"]))
+
+	# 3) Verify PAINT button updates badge & preserves crisp render without breaking
+	GameData.selected_car_id = "diablo_v12"
+	_enter_garage()
+	for _f in range(18):
+		await get_tree().process_frame
+	var old_badge := car_showcase_paint_badge.text
+	_cycle_paint()
+	assert(car_showcase_paint_badge.text != old_badge, "FAIL: PAINT button did not update studio paint badge!")
+	print("PASS [2] PAINT button + studio badge verified!")
+
+	# 4) Verify 5-Race Budget Android HIGH Memory Stability & Zero-Leak Check
+	GameData.apply_graphics_quality("HIGH")
+	GameData.selected_car_id = "diablo_v12"
+	var max_vram_mb := 0.0
+	var max_ram_mb := 0.0
+	for race_idx in range(1, 6):
+		GameData.current_level = 1
+		_start_selected_race()
+		assert(car_showcase_rect.texture == null, "FAIL: Showcase texture must be released during race!")
+		race_ctrl.skip_countdown_now()
+		for _f in range(18):
+			await get_tree().process_frame
+		var vram_mb := Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / (1024.0 * 1024.0)
+		var ram_mb := Performance.get_monitor(Performance.MEMORY_STATIC) / (1024.0 * 1024.0)
+		max_vram_mb = maxf(max_vram_mb, vram_mb)
+		max_ram_mb = maxf(max_ram_mb, ram_mb)
+		print("RACE %d/5 HIGH: VRAM=%.2f MB  RAM=%.2f MB" % [race_idx, vram_mb, ram_mb])
+		_enter_garage()
+		for _f in range(10):
+			await get_tree().process_frame
+
+	var orphans := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
+	print("SUMMARY v10.3.0: MAX_VRAM=%.2f MB  MAX_RAM=%.2f MB  ORPHANS=%d" % [max_vram_mb, max_ram_mb, orphans])
+	assert(max_vram_mb <= 65.0, "FAIL: VRAM exceeded 65 MB budget: %.2f MB" % max_vram_mb)
+	assert(orphans == 0, "FAIL: Orphan nodes detected: %d" % orphans)
+
+	# 5) Sanity-check zero regressions in v9.5 / v10.2 core counts
+	assert(GameData.weapons.size() == 55, "FAIL: Weapons count changed!")
+	assert(AudioServer.get_bus_index("Music") != -1 and AudioServer.get_bus_index("SFX") != -1, "FAIL: NFS Audio buses missing!")
+	print("=== ALL v10.3.0 TESTS PASSED 100% ===")
 	get_tree().quit(0)
