@@ -607,6 +607,21 @@ func credit_verified_deposit(chain: String, tx_hash: String, usd_amount: float) 
 	emit_signal("profile_changed")
 	return virtual_dollars
 
+func mark_tx_claimed(chain: String, tx_hash: String, note: String = "") -> void:
+	# Record a tx hash as already settled WITHOUT adding cash (used when the same native deposit
+	# was already credited through another detection path), so it can never be credited later.
+	var key := tx_hash.strip_edges().to_lower()
+	if key == "" or credited_tx_hashes.has(key):
+		return
+	credited_tx_hashes[key] = {
+		"chain": chain,
+		"usd": 0.0,
+		"virtual_cash": 0.0,
+		"note": note,
+		"ts": int(Time.get_unix_time_from_system())
+	}
+	save_game()
+
 func complete_level(level: int, position: int) -> float:
 	races += 1
 	var reward := 0.0
