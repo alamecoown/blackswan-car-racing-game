@@ -225,6 +225,7 @@ var friends: Array = ["ApexRacer99", "KarachiDrift", "DubaiNitro"]
 var selected_car_id: String = "diablo_v12"
 var graphics_quality: String = "ULTRA" # ULTRA / HIGH / MEDIUM (auto-downgraded to HIGH on budget Android)
 var control_mode: String = "BIG_JOYSTICK" # BIG_JOYSTICK / PUBG_FLOATING / TOUCH_STEER
+var camera_mode: int = 0 # 0=REAR CHASE, 1=WIDE REAR, 2=ROOF / HOOD, 3=DASHBOARD
 var steer_sensitivity: String = "HIGH" # NORMAL / HIGH / TURBO
 var sound_enabled: bool = true
 var music_enabled: bool = true
@@ -1076,6 +1077,7 @@ func _save_session() -> void:
 		"music_vol": music_vol,
 		"sfx_vol": sfx_vol,
 		"control_mode": control_mode,
+		"camera_mode": camera_mode,
 		"steer_sensitivity": steer_sensitivity,
 		"session_v95": true
 	}
@@ -1101,6 +1103,7 @@ func _load_session() -> void:
 	active_email = _normalize_email(str(parsed.get("active_email", "")))
 	graphics_quality = _migrate_gfx(str(parsed.get("graphics_quality", "HIGH")))
 	control_mode = str(parsed.get("control_mode", control_mode))
+	camera_mode = clampi(int(parsed.get("camera_mode", camera_mode)), 0, 3)
 	steer_sensitivity = str(parsed.get("steer_sensitivity", steer_sensitivity))
 	sound_enabled = bool(parsed.get("sound_enabled", sound_enabled))
 	music_enabled = bool(parsed.get("music_enabled", true))
@@ -1217,6 +1220,7 @@ func save_game() -> void:
 		"selected_car_id": selected_car_id,
 		"graphics_quality": graphics_quality,
 		"control_mode": control_mode,
+		"camera_mode": camera_mode,
 		"steer_sensitivity": steer_sensitivity,
 		"sound_enabled": sound_enabled,
 		"car_states": car_states,
@@ -1291,6 +1295,11 @@ func set_control_mode(mode: String) -> void:
 
 func set_steer_sensitivity(sens: String) -> void:
 	steer_sensitivity = sens
+	save_game()
+	emit_signal("controls_changed")
+
+func set_camera_mode(mode: int) -> void:
+	camera_mode = clampi(mode, 0, 3)
 	save_game()
 	emit_signal("controls_changed")
 

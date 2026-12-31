@@ -98,6 +98,13 @@ var hud_pos: Label = null
 var hud_lvl: Label = null
 var hud_hp: ProgressBar = null
 var hud_nitro: ProgressBar = null
+var cam_btn_ref: Button = null
+var drift_btn_ref: Button = null
+var touch_brake_btn_ref: Button = null
+var drift_badge_lbl: Label = null
+var cockpit_overlay: Control = null
+var _drift_touch_idx: int = -1
+var _brake_touch_idx: int = -1
 var hud_prog: ProgressBar = null
 var hud_weapon: Label = null
 var hud_weapon_bar: ProgressBar = null
@@ -176,7 +183,9 @@ func _ready() -> void:
 	_start_intro_video()
 
 	# Automated visual verification mode
-	if "--v106-test" in OS.get_cmdline_user_args():
+	if "--v107-test" in OS.get_cmdline_user_args():
+		call_deferred("_run_v107_test")
+	elif "--v106-test" in OS.get_cmdline_user_args():
 		call_deferred("_run_v106_test")
 	elif "--v1051-test" in OS.get_cmdline_user_args():
 		call_deferred("_run_v1051_test")
@@ -492,6 +501,32 @@ func _input(ev: InputEvent) -> void:
 		var cpos: Vector2 = ui_layer.transform.affine_inverse() * (get_viewport().get_final_transform().affine_inverse() * ev.position)
 		var fire_hit := fire_btn_ref != null and fire_btn_ref.visible and (fire_btn_ref.get_global_rect().has_point(cpos) or fire_btn_ref.get_global_rect().has_point(ev.position))
 		var boost_hit := boost_btn_ref != null and boost_btn_ref.visible and (boost_btn_ref.get_global_rect().has_point(cpos) or boost_btn_ref.get_global_rect().has_point(ev.position))
+		var drift_hit := drift_btn_ref != null and drift_btn_ref.visible and (drift_btn_ref.get_global_rect().has_point(cpos) or drift_btn_ref.get_global_rect().has_point(ev.position))
+		var tbrake_hit := touch_brake_btn_ref != null and touch_steer_root != null and touch_steer_root.visible and (touch_brake_btn_ref.get_global_rect().has_point(cpos) or touch_brake_btn_ref.get_global_rect().has_point(ev.position))
+		if drift_hit:
+			if ev.pressed:
+				_drift_touch_idx = ev.index
+				drift_btn_ref.modulate = Color(1.32, 1.25, 1.1, 1.0)
+				race_ctrl.set_drift_held(true)
+			else:
+				if ev.index == _drift_touch_idx:
+					_drift_touch_idx = -1
+				drift_btn_ref.modulate = Color(1, 1, 1, 1)
+				race_ctrl.set_drift_held(false)
+			get_viewport().set_input_as_handled()
+			return
+		if tbrake_hit:
+			if ev.pressed:
+				_brake_touch_idx = ev.index
+				touch_brake_btn_ref.modulate = Color(1.35, 1.1, 1.1, 1.0)
+				race_ctrl.set_touch_brake_held(true)
+			else:
+				if ev.index == _brake_touch_idx:
+					_brake_touch_idx = -1
+				touch_brake_btn_ref.modulate = Color(1, 1, 1, 1)
+				race_ctrl.set_touch_brake_held(false)
+			get_viewport().set_input_as_handled()
+			return
 		if fire_hit:
 			if ev.pressed:
 				fire_btn_ref.modulate = Color(1.35, 1.35, 1.35, 1.0)
@@ -520,6 +555,16 @@ func _input(ev: InputEvent) -> void:
 			if boost_btn_ref != null:
 				boost_btn_ref.modulate = Color(1, 1, 1, 1)
 			race_ctrl.set_boost_held(false)
+		if not ev.pressed and ev.index == _drift_touch_idx:
+			_drift_touch_idx = -1
+			if drift_btn_ref != null:
+				drift_btn_ref.modulate = Color(1, 1, 1, 1)
+			race_ctrl.set_drift_held(false)
+		if not ev.pressed and ev.index == _brake_touch_idx:
+			_brake_touch_idx = -1
+			if touch_brake_btn_ref != null:
+				touch_brake_btn_ref.modulate = Color(1, 1, 1, 1)
+			race_ctrl.set_touch_brake_held(false)
 
 func _on_hud_updated(s: Dictionary) -> void:
 	hud_kmh.text = "%d KM/H" % int(s.kmh)
@@ -567,6 +612,16 @@ func _on_hud_updated(s: Dictionary) -> void:
 			busted_lbl.add_theme_color_override("font_color", Color(1.0, 0.18, 0.14) if flash_red else Color(0.25, 0.55, 1.0))
 		else:
 			busted_box.visible = false
+	var drifting_now := bool(s.get("drifting", false))
+	if drift_badge_lbl != null:
+		drift_badge_lbl.visible = drifting_now
+	var cmode := int(s.get("cam_mode", race_ctrl.camera_mode if race_ctrl != null else 0))
+	if cam_btn_ref != null:
+		cam_btn_ref.text = "CAM %d" % (cmode + 1)
+	if cockpit_overlay != null:
+		cockpit_overlay.visible = (cmode == 3)
+		if cockpit_overlay.visible:
+			cockpit_overlay.call("update_telemetry", int(s.kmh), int(s.get("gear", 1)), float(s.get("rpm", 0.15)), float(s.get("steer", 0.0)), bool(s.boosting), drifting_now, bool(s.get("braking", false)))
 
 func _on_race_finished(pos: int, reward: float, time_sec: float) -> void:
 	hud_root.visible = false
@@ -1155,6 +1210,14 @@ func _build_race_hud_ui() -> void:
 	speed_lines_rect.visible = false # Zero custom full-screen shaders during race (Android GLES3 crash prevention!)
 	hud_root.add_child(speed_lines_rect)
 
+	# v10.7.0 Supercar Cockpit Dashboard Overlay (ONLY visible in Camera Mode 3: DASHBOARD, zero VRAM!)
+	cockpit_overlay = CockpitDashOverlay.new()
+	cockpit_overlay.name = "CockpitDashOverlay"
+	cockpit_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cockpit_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cockpit_overlay.visible = false
+	hud_root.add_child(cockpit_overlay)
+
 	# Top HUD bar
 	var top := PanelContainer.new()
 	top.add_theme_stylebox_override("panel", _make_panel_style(Color(0.03, 0.05, 0.10, 0.72), Color(0.2, 0.75, 1.0, 0.55), 10))
@@ -1180,6 +1243,18 @@ func _build_race_hud_ui() -> void:
 	hud_kmh.add_theme_font_size_override("font_size", 26)
 	hud_kmh.add_theme_color_override("font_color", Color(0.28, 0.94, 1.0))
 	hb.add_child(hud_kmh)
+
+	cam_btn_ref = _make_btn("CAM 1", Color(0.10, 0.42, 0.68, 0.94), 16)
+	cam_btn_ref.custom_minimum_size = Vector2(88, 42)
+	var do_cam := func():
+		var m: int = race_ctrl.cycle_camera_mode()
+		if cam_btn_ref != null:
+			cam_btn_ref.text = "CAM %d" % (m + 1)
+		if cockpit_overlay != null:
+			cockpit_overlay.visible = (m == 3)
+	cam_btn_ref.button_down.connect(do_cam)
+	_wire_instant_multitouch(cam_btn_ref, do_cam)
+	hb.add_child(cam_btn_ref)
 
 	var pause_btn := _make_btn("❚❚", Color(0.18, 0.22, 0.30, 0.9), 20)
 	pause_btn.custom_minimum_size = Vector2(54, 42)
@@ -1259,6 +1334,20 @@ func _build_race_hud_ui() -> void:
 	hud_toast.visible = false
 	hud_root.add_child(hud_toast)
 
+	drift_badge_lbl = Label.new()
+	drift_badge_lbl.text = "DRIFT!"
+	drift_badge_lbl.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	drift_badge_lbl.position = Vector2(-120, 184)
+	drift_badge_lbl.custom_minimum_size = Vector2(240, 34)
+	drift_badge_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	drift_badge_lbl.add_theme_font_size_override("font_size", 26)
+	drift_badge_lbl.add_theme_color_override("font_color", Color(1.0, 0.62, 0.10))
+	drift_badge_lbl.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0))
+	drift_badge_lbl.add_theme_constant_override("outline_size", 8)
+	drift_badge_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	drift_badge_lbl.visible = false
+	hud_root.add_child(drift_badge_lbl)
+
 	# v9.4.0 Levels 95-100: flashing BUSTED meter (hidden unless busted > 0)
 	busted_box = VBoxContainer.new()
 	busted_box.set_anchors_preset(Control.PRESET_CENTER_TOP)
@@ -1296,22 +1385,29 @@ func _build_race_hud_ui() -> void:
 	joy_ctrl.joystick_moved.connect(func(v: Vector2): race_ctrl.joy_input = v)
 	hud_root.add_child(joy_ctrl)
 
-	# TOUCH_STEER Mode: Large Left / Right Touch Pads
+	# TOUCH_STEER Mode: Large Left / Right Touch Pads + Full-Stop BRAKE Pad
 	touch_steer_root = Control.new()
 	touch_steer_root.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	touch_steer_root.offset_left = 14; touch_steer_root.offset_right = 380; touch_steer_root.offset_top = -175; touch_steer_root.offset_bottom = -18
+	touch_steer_root.offset_left = 14; touch_steer_root.offset_right = 380; touch_steer_root.offset_top = -256; touch_steer_root.offset_bottom = -18
 	touch_steer_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud_root.add_child(touch_steer_root)
 
+	touch_brake_btn_ref = _make_btn("BRAKE / STOP", Color(0.78, 0.12, 0.14, 0.88), 18)
+	touch_brake_btn_ref.position = Vector2(0, 0); touch_brake_btn_ref.custom_minimum_size = Vector2(350, 72)
+	_wire_instant_multitouch(touch_brake_btn_ref, func(): race_ctrl.set_touch_brake_held(true), func(): race_ctrl.set_touch_brake_held(false))
+	touch_brake_btn_ref.button_down.connect(func(): race_ctrl.set_touch_brake_held(true))
+	touch_brake_btn_ref.button_up.connect(func(): race_ctrl.set_touch_brake_held(false))
+	touch_steer_root.add_child(touch_brake_btn_ref)
+
 	var left_pad := _make_btn("◀\nLEFT", Color(0.08, 0.14, 0.24, 0.72), 22)
-	left_pad.position = Vector2(0, 0); left_pad.custom_minimum_size = Vector2(168, 150)
+	left_pad.position = Vector2(0, 84); left_pad.custom_minimum_size = Vector2(168, 150)
 	_wire_instant_multitouch(left_pad, func(): race_ctrl.touch_steer_dir = -1.0, func(): race_ctrl.touch_steer_dir = 0.0)
 	left_pad.button_down.connect(func(): race_ctrl.touch_steer_dir = -1.0)
 	left_pad.button_up.connect(func(): race_ctrl.touch_steer_dir = 0.0)
 	touch_steer_root.add_child(left_pad)
 
 	var right_pad := _make_btn("▶\nRIGHT", Color(0.08, 0.14, 0.24, 0.72), 22)
-	right_pad.position = Vector2(182, 0); right_pad.custom_minimum_size = Vector2(168, 150)
+	right_pad.position = Vector2(182, 84); right_pad.custom_minimum_size = Vector2(168, 150)
 	_wire_instant_multitouch(right_pad, func(): race_ctrl.touch_steer_dir = 1.0, func(): race_ctrl.touch_steer_dir = 0.0)
 	right_pad.button_down.connect(func(): race_ctrl.touch_steer_dir = 1.0)
 	right_pad.button_up.connect(func(): race_ctrl.touch_steer_dir = 0.0)
@@ -1342,6 +1438,14 @@ func _build_race_hud_ui() -> void:
 	boost_btn.button_down.connect(func(): race_ctrl.set_boost_held(true))
 	boost_btn.button_up.connect(func(): race_ctrl.set_boost_held(false))
 	hud_root.add_child(boost_btn)
+
+	drift_btn_ref = _make_btn("DRIFT", Color(0.95, 0.36, 0.06, 0.95), 18)
+	drift_btn_ref.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	drift_btn_ref.offset_left = -134; drift_btn_ref.offset_right = -14; drift_btn_ref.offset_top = -250; drift_btn_ref.offset_bottom = -174
+	_wire_instant_multitouch(drift_btn_ref, func(): race_ctrl.set_drift_held(true), func(): race_ctrl.set_drift_held(false))
+	drift_btn_ref.button_down.connect(func(): race_ctrl.set_drift_held(true))
+	drift_btn_ref.button_up.connect(func(): race_ctrl.set_drift_held(false))
+	hud_root.add_child(drift_btn_ref)
 
 	# Huge Motorsport Starting Grid Countdown Label ("3", "2", "1", "READY...", "GO!") — NEVER blocks touch!
 	countdown_lbl = Label.new()
@@ -1406,6 +1510,8 @@ func _apply_control_mode() -> void:
 		return
 	race_ctrl.joy_input = Vector2.ZERO
 	race_ctrl.touch_steer_dir = 0.0
+	race_ctrl.touch_brake_held = false
+	race_ctrl.drift_pressed = false
 	match GameData.control_mode:
 		"PUBG_FLOATING":
 			joy_ctrl.visible = true
@@ -5274,4 +5380,326 @@ func _run_v106_test() -> void:
 	assert(max_vram_mb <= 60.0, "FAIL: MAX_VRAM %.2fMB > 60MB" % max_vram_mb)
 	assert(orphans == 0, "FAIL: ORPHANS=%d != 0" % orphans)
 	print("=== V106_TEST_PASSED ===")
+	get_tree().quit(0)
+
+
+# ============================================================================
+# v10.7.0 SUPERCAR COCKPIT DASHBOARD HUD OVERLAY (Camera Mode 3: DASHBOARD)
+# Lightweight procedural vector rendering (0 MB extra VRAM, 100% unobstructed road)
+# ============================================================================
+class CockpitDashOverlay extends Control:
+	var kmh: int = 0
+	var gear: int = 1
+	var rpm: float = 0.15
+	var steer: float = 0.0
+	var boosting: bool = false
+	var drifting: bool = false
+	var braking: bool = false
+	var _smooth_steer: float = 0.0
+
+	func update_telemetry(p_kmh: int, p_gear: int, p_rpm: float, p_steer: float, p_boost: bool, p_drift: bool, p_brake: bool) -> void:
+		kmh = p_kmh
+		gear = p_gear
+		rpm = clampf(p_rpm, 0.0, 1.0)
+		steer = clampf(p_steer, -1.0, 1.0)
+		_smooth_steer = lerpf(_smooth_steer, steer, 0.35)
+		boosting = p_boost
+		drifting = p_drift
+		braking = p_brake
+		queue_redraw()
+
+	func _draw() -> void:
+		var sz := size
+		if sz.x < 100.0 or sz.y < 100.0:
+			return
+		var w := sz.x
+		var h := sz.y
+		var cx := w * 0.5
+
+		# Subtle side A-pillar framing (edges only — road stays 100% clear)
+		var pillar_col := Color(0.03, 0.035, 0.045, 0.72)
+		draw_colored_polygon(PackedVector2Array([Vector2(0, 0), Vector2(w * 0.032, 0), Vector2(w * 0.016, h * 0.78), Vector2(0, h * 0.78)]), pillar_col)
+		draw_colored_polygon(PackedVector2Array([Vector2(w, 0), Vector2(w * 0.968, 0), Vector2(w * 0.984, h * 0.78), Vector2(w, h * 0.78)]), pillar_col)
+
+		# Curved carbon-fiber & dark alcantara dashboard cowl along bottom edge
+		var dash_top_y := h * 0.730
+		var dash_pts := PackedVector2Array([
+			Vector2(0.0, h),
+			Vector2(0.0, dash_top_y + 34.0),
+			Vector2(w * 0.16, dash_top_y + 12.0),
+			Vector2(cx - 175.0, dash_top_y - 16.0),
+			Vector2(cx + 175.0, dash_top_y - 16.0),
+			Vector2(w * 0.84, dash_top_y + 12.0),
+			Vector2(w, dash_top_y + 34.0),
+			Vector2(w, h)
+		])
+		draw_colored_polygon(dash_pts, Color(0.045, 0.052, 0.068, 0.94))
+
+		# Subtle carbon-fiber diagonal weave accent lines across cowl
+		var weave_col := Color(0.14, 0.16, 0.21, 0.22)
+		var x_step := 18.0
+		var x_cur := 0.0
+		while x_cur < w:
+			draw_line(Vector2(x_cur, dash_top_y + 24.0), Vector2(x_cur + 28.0, h), weave_col, 1.5, true)
+			x_cur += x_step
+
+		# Brushed metallic & motorsport red stitching upper edge trim
+		var trim_pts := PackedVector2Array([
+			Vector2(0.0, dash_top_y + 34.0),
+			Vector2(w * 0.16, dash_top_y + 12.0),
+			Vector2(cx - 175.0, dash_top_y - 16.0),
+			Vector2(cx + 175.0, dash_top_y - 16.0),
+			Vector2(w * 0.84, dash_top_y + 12.0),
+			Vector2(w, dash_top_y + 34.0)
+		])
+		draw_polyline(trim_pts, Color(0.45, 0.50, 0.60, 0.72), 3.0, true)
+		var stitch_pts := PackedVector2Array([
+			Vector2(w * 0.04, dash_top_y + 38.0),
+			Vector2(w * 0.16, dash_top_y + 19.0),
+			Vector2(cx - 168.0, dash_top_y - 8.0),
+			Vector2(cx + 168.0, dash_top_y - 8.0),
+			Vector2(w * 0.84, dash_top_y + 19.0),
+			Vector2(w * 0.96, dash_top_y + 38.0)
+		])
+		draw_polyline(stitch_pts, Color(0.92, 0.18, 0.10, 0.55), 1.8, true)
+
+		# Center Digital Instrument Cluster Binnacle
+		var cl_w := 296.0
+		var cl_h := 94.0
+		var cl_rect := Rect2(cx - cl_w * 0.5, dash_top_y - 12.0, cl_w, cl_h)
+		draw_rect(cl_rect, Color(0.015, 0.022, 0.038, 0.96), true)
+		draw_rect(cl_rect, Color(0.22, 0.72, 0.96, 0.65), false, 2.0)
+
+		# 16-segment F1/Supercar RPM Shift-Light LED Bar
+		var led_count := 16
+		var led_w := (cl_w - 32.0) / float(led_count)
+		var lit := int(round(rpm * float(led_count)))
+		for i in range(led_count):
+			var lr := Rect2(cl_rect.position.x + 16.0 + float(i) * led_w + 1.5, cl_rect.position.y + 10.0, led_w - 3.0, 12.0)
+			var col := Color(0.10, 0.14, 0.20, 0.85)
+			if i < lit:
+				if i < 7:
+					col = Color(0.12, 0.92, 0.52, 0.98)
+				elif i < 12:
+					col = Color(1.0, 0.76, 0.10, 0.98)
+				else:
+					col = Color(1.0, 0.18, 0.12, 0.98)
+			draw_rect(lr, col, true)
+
+		# Live Digital Speed (KM/H), Gear (N / 1..6), and Status Pills
+		var fnt := ThemeDB.fallback_font
+		if fnt != null:
+			var gear_txt := "N" if gear <= 0 else str(gear)
+			var gear_col := Color(1.0, 0.78, 0.14) if gear > 0 else Color(0.65, 0.72, 0.80)
+			draw_string(fnt, Vector2(cl_rect.position.x + 20.0, cl_rect.position.y + 48.0), "GEAR", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.58, 0.68, 0.80))
+			draw_string(fnt, Vector2(cl_rect.position.x + 24.0, cl_rect.position.y + 80.0), gear_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, gear_col)
+
+			var spd_col := Color(0.28, 0.96, 1.0) if not boosting else Color(1.0, 0.88, 0.25)
+			draw_string(fnt, Vector2(cx - 56.0, cl_rect.position.y + 64.0), "%3d" % kmh, HORIZONTAL_ALIGNMENT_CENTER, 112.0, 36, spd_col)
+			draw_string(fnt, Vector2(cx - 40.0, cl_rect.position.y + 82.0), "KM/H", HORIZONTAL_ALIGNMENT_CENTER, 80.0, 12, Color(0.62, 0.76, 0.88))
+
+			if boosting:
+				draw_string(fnt, Vector2(cl_rect.end.x - 76.0, cl_rect.position.y + 62.0), "3X JET", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.20, 0.92, 1.0))
+			elif drifting:
+				draw_string(fnt, Vector2(cl_rect.end.x - 74.0, cl_rect.position.y + 62.0), "DRIFT", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(1.0, 0.56, 0.12))
+			elif braking:
+				draw_string(fnt, Vector2(cl_rect.end.x - 76.0, cl_rect.position.y + 62.0), "BRAKE", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(1.0, 0.22, 0.18))
+			else:
+				draw_string(fnt, Vector2(cl_rect.end.x - 72.0, cl_rect.position.y + 62.0), "TRACK", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.45, 0.55, 0.68))
+
+		# Interactive D-Shaped Sport Steering Wheel (rotates +-65 deg with real-time steer input!)
+		var wheel_center := Vector2(cx, h * 1.015)
+		var wheel_r := minf(w, h) * 0.160
+		var wheel_ang := _smooth_steer * deg_to_rad(65.0)
+		draw_set_transform(wheel_center, wheel_ang, Vector2.ONE)
+
+		# Twin metallic paddle shifters behind wheel
+		draw_rect(Rect2(-wheel_r * 0.66, -wheel_r * 0.44, wheel_r * 0.22, wheel_r * 0.44), Color(0.56, 0.60, 0.68, 0.88), true)
+		draw_rect(Rect2(wheel_r * 0.44, -wheel_r * 0.44, wheel_r * 0.22, wheel_r * 0.44), Color(0.56, 0.60, 0.68, 0.88), true)
+
+		# 3-spoke metallic & carbon wheel spokes
+		draw_line(Vector2(-wheel_r * 0.92, 0.0), Vector2(wheel_r * 0.92, 0.0), Color(0.22, 0.25, 0.30, 0.96), 16.0, true)
+		draw_line(Vector2(-wheel_r * 0.88, 0.0), Vector2(wheel_r * 0.88, 0.0), Color(0.46, 0.52, 0.60, 0.72), 4.0, true)
+		draw_line(Vector2(0.0, 0.0), Vector2(0.0, wheel_r * 0.82), Color(0.22, 0.25, 0.30, 0.96), 16.0, true)
+
+		# Thick alcantara outer rim (D-shaped flat bottom)
+		var rim_pts := PackedVector2Array()
+		var segs := 36
+		for k in range(segs + 1):
+			var a := (float(k) / float(segs)) * TAU
+			var pt := Vector2(cos(a) * wheel_r, sin(a) * wheel_r)
+			if pt.y > wheel_r * 0.78:
+				pt.y = wheel_r * 0.78
+			rim_pts.append(pt)
+		draw_polyline(rim_pts, Color(0.07, 0.08, 0.10, 0.98), 18.0, true)
+		draw_polyline(rim_pts, Color(0.22, 0.25, 0.31, 0.55), 3.0, true)
+
+		# Iconic Red 12-o'clock Motorsport Centering Stripe
+		draw_line(Vector2(-6.0, -wheel_r), Vector2(6.0, -wheel_r), Color(0.96, 0.14, 0.10, 0.98), 18.0, true)
+
+		# Center Carbon Hub & Gold Accent Ring
+		draw_circle(Vector2.ZERO, wheel_r * 0.25, Color(0.06, 0.07, 0.09, 0.98))
+		draw_arc(Vector2.ZERO, wheel_r * 0.25, 0.0, TAU, 24, Color(0.95, 0.76, 0.18, 0.90), 2.5, true)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+# ============================================================================
+# AUTOMATED v10.7.0 FULL-STOP BRAKE, DRIFT & 4-CAMERA VERIFICATION (--v107-test)
+# ============================================================================
+func _run_v107_test() -> void:
+	print("=== V107_TEST_START ===")
+	if intro_video_layer != null:
+		intro_video_layer.visible = false
+	if splash_panel != null:
+		splash_panel.visible = false
+	AudioManager.set_bgm_muted(true)
+
+	# Login clean test profile on budget-Android HIGH preset
+	GameData.login_with_email("v107test@blackswan.dev")
+	GameData.graphics_quality = "HIGH"
+	GameData.set_camera_mode(0)
+	_enter_garage()
+	for _i in range(8):
+		await get_tree().process_frame
+
+	# 1. Verify relay & zero email privacy leak
+	assert(REWARD_ENDPOINT == "https://suhaila-rewards-relay.vercel.app/api/submit", "FAIL: REWARD_ENDPOINT changed!")
+	var _chk_em := "alamecoown" + "@gmail.com"
+	var ui_stack: Array = [ui_layer]
+	while ui_stack.size() > 0:
+		var n = ui_stack.pop_back()
+		if n is Label and str(n.text).to_lower().contains(_chk_em):
+			assert(false, "FAIL: owner email found in Label UI!")
+		elif n is RichTextLabel and str(n.text).to_lower().contains(_chk_em):
+			assert(false, "FAIL: owner email found in RichTextLabel UI!")
+		elif n is Button and str(n.text).to_lower().contains(_chk_em):
+			assert(false, "FAIL: owner email found in Button UI!")
+		for ch in n.get_children():
+			ui_stack.append(ch)
+	print("V107_RELAY_AND_PRIVACY_OK")
+
+	# 2. Start Level 1 (Dubai) and wait for countdown to finish -> verify ZERO auto-booster!
+	GameData.current_level = 1
+	_start_selected_race()
+	var safety := 0
+	while race_ctrl.countdown_active and safety < 240:
+		race_ctrl._process(0.05)
+		await get_tree().process_frame
+		safety += 1
+	assert(not race_ctrl.countdown_active, "FAIL: Countdown did not complete!")
+	for _f in range(15):
+		race_ctrl._process(0.033)
+		await get_tree().process_frame
+	assert(race_ctrl.boost_timer <= 0.0 and not race_ctrl.boost_pressed, "FAIL: Auto-booster triggered without tap!")
+	print("V107_ZERO_AUTOBOOST_OK")
+
+	# 3. Accelerate above 150 KM/H, then test FULL-STOP BRAKE (must reach exact 0.0 KM/H and stay 0.0!)
+	race_ctrl.joy_input = Vector2(0.0, -1.0)
+	for _a in range(95):
+		race_ctrl._process(0.033)
+	var peak_kmh := race_ctrl.player_speed * 2.85
+	print("V107_ACCEL_PEAK_KMH=%.1f" % peak_kmh)
+	assert(peak_kmh >= 150.0, "FAIL: Car did not accelerate above 150 KM/H (got %.1f)" % peak_kmh)
+
+	race_ctrl.joy_input = Vector2(0.0, 1.0) # Full Back / Brake
+	for _b in range(90):
+		race_ctrl._process(0.033)
+	var stopped_kmh := race_ctrl.player_speed * 2.85
+	var flames_node := race_ctrl.player_car.get_node_or_null("Visual/JetFlames")
+	var flames_vis: bool = (flames_node != null and bool(flames_node.visible))
+	print("V107_FULL_STOP_KMH=%.3f FLAMES=%s BRAKING=%s" % [stopped_kmh, str(flames_vis), str(race_ctrl.is_braking)])
+	assert(stopped_kmh <= 0.1, "FAIL: Car did not reach 0.0 KM/H under full brake (got %.2f)" % stopped_kmh)
+	assert(not flames_vis, "FAIL: Exhaust flames visible while stopped/braking!")
+	# Hold brake 20 more frames -> assert ZERO forward creep
+	for _c in range(20):
+		race_ctrl._process(0.033)
+	assert(race_ctrl.player_speed <= 0.05, "FAIL: Car crept forward while brake held!")
+	print("V107_FULL_STOP_BRAKE_OK")
+
+	# 4. Re-accelerate above 150 KM/H & capture HIGH-SPEED DRIFT action screenshot + assertions!
+	race_ctrl.joy_input = Vector2(0.0, -1.0)
+	for _a2 in range(95):
+		race_ctrl._process(0.033)
+	race_ctrl.player_lane_x = -3.6
+	race_ctrl.player_hp = 100.0
+	race_ctrl.set_camera_mode(0, false)
+	race_ctrl.joy_input = Vector2(0.85, -0.4)
+	race_ctrl.set_drift_held(true)
+	for _d in range(24):
+		race_ctrl._process(0.033)
+		await get_tree().process_frame
+	print("V107_DRIFT_STATE: is_drifting=%s angle=%.3f rad intensity=%.2f" % [str(race_ctrl.is_drifting), race_ctrl.drift_angle, race_ctrl.drift_intensity])
+	assert(race_ctrl.is_drifting, "FAIL: is_drifting not true during high-speed DRIFT + steer!")
+	assert(absf(race_ctrl.drift_angle) > 0.18, "FAIL: drift_angle too small (%.3f)" % race_ctrl.drift_angle)
+	var img_drift := get_viewport().get_texture().get_image()
+	if img_drift != null:
+		img_drift.save_png("/workspace/blackswan-racing-game/preview-v10.7-drift-action.png")
+		print("V107_SHOT_SAVED: preview-v10.7-drift-action.png")
+	race_ctrl.set_drift_held(false)
+	race_ctrl.joy_input = Vector2(0.0, -1.0)
+	for _s0 in range(18):
+		race_ctrl._process(0.033)
+		await get_tree().process_frame
+
+	# 5. Verify all 4 Camera Modes + capture WIDE REAR, ROOF/HOOD, and DASHBOARD screenshots!
+	# Mode 1: WIDE REAR
+	race_ctrl.player_lane_x = 0.0
+	race_ctrl.player_hp = 100.0
+	race_ctrl.set_camera_mode(1, false)
+	for _c1 in range(14):
+		race_ctrl._process(0.033)
+		await get_tree().process_frame
+	assert(not cockpit_overlay.visible, "FAIL: Cockpit overlay should NOT be visible in Mode 1!")
+	var img_wide := get_viewport().get_texture().get_image()
+	if img_wide != null:
+		img_wide.save_png("/workspace/blackswan-racing-game/preview-v10.7-cam-wide.png")
+		print("V107_SHOT_SAVED: preview-v10.7-cam-wide.png")
+
+	# Mode 2: ROOF / HOOD
+	race_ctrl.player_lane_x = 0.0
+	race_ctrl.set_camera_mode(2, false)
+	for _c2 in range(14):
+		race_ctrl._process(0.033)
+		await get_tree().process_frame
+	assert(not cockpit_overlay.visible, "FAIL: Cockpit overlay should NOT be visible in Mode 2!")
+	var img_roof := get_viewport().get_texture().get_image()
+	if img_roof != null:
+		img_roof.save_png("/workspace/blackswan-racing-game/preview-v10.7-cam-roof.png")
+		print("V107_SHOT_SAVED: preview-v10.7-cam-roof.png")
+
+	# Mode 3: DASHBOARD (with steering wheel turned slightly right to verify live rotation!)
+	race_ctrl.player_lane_x = -1.8
+	race_ctrl.set_camera_mode(3, false)
+	race_ctrl.joy_input = Vector2(0.55, -0.85)
+	for _c3 in range(16):
+		race_ctrl._process(0.033)
+		await get_tree().process_frame
+	assert(cockpit_overlay.visible, "FAIL: Cockpit overlay MUST be visible in Mode 3!")
+	var img_dash := get_viewport().get_texture().get_image()
+	if img_dash != null:
+		img_dash.save_png("/workspace/blackswan-racing-game/preview-v10.7-cam-dashboard.png")
+		print("V107_SHOT_SAVED: preview-v10.7-cam-dashboard.png")
+	race_ctrl.joy_input = Vector2.ZERO
+	race_ctrl.set_camera_mode(0, false)
+	print("V107_ALL_4_CAMERAS_OK")
+
+	# 6. 5-Race Budget Android HIGH Stability Check (VRAM <= 60 MB, ORPHANS == 0)
+	var max_vram_mb := 0.0
+	for lvl_idx in [1, 2, 3, 4, 5]:
+		GameData.current_level = lvl_idx
+		_start_selected_race()
+		for _rf in range(14):
+			await get_tree().process_frame
+		var vram := float(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)) / (1024.0 * 1024.0)
+		max_vram_mb = maxf(max_vram_mb, vram)
+		print("V107_RACE_L%d: VRAM=%.2fMB" % [lvl_idx, vram])
+		_enter_garage()
+		for _gf in range(6):
+			await get_tree().process_frame
+
+	var orphans := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
+	print("V107_STABILITY_SUMMARY: MAX_VRAM=%.2fMB ORPHANS=%d" % [max_vram_mb, orphans])
+	assert(max_vram_mb <= 60.0, "FAIL: MAX_VRAM %.2fMB > 60MB" % max_vram_mb)
+	assert(orphans == 0, "FAIL: ORPHANS=%d != 0" % orphans)
+	print("=== V107_TEST_PASSED ===")
 	get_tree().quit(0)
