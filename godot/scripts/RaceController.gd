@@ -84,6 +84,7 @@ var _flash_t: float = 0.0
 var countdown_active: bool = false
 var countdown_t: float = 0.0
 var _countdown_step: int = -1
+var _post_go_boost_lock: float = 0.0
 var _go_banner_t: float = 0.0
 var _last_fire_ms: int = -1000
 # v10.2.0 Need for Speed Audio State
@@ -147,6 +148,12 @@ func start_race(lvl: int, env_node: WorldEnvironment, sun_node: DirectionalLight
 	_go_banner_t = 0.0
 	nitro_fuel = 100.0
 	boost_timer = 0.0
+	boost_pressed = false
+	_was_boosting = false
+	boost_pressed = false
+	boost_timer = 0.0
+	_post_go_boost_lock = 0.0
+	_post_go_boost_lock = 0.0
 	barrel_roll_timer = 0.0
 	race_time = 0.0
 	active_weapon = {}
@@ -256,7 +263,7 @@ func _spawn_rivals() -> void:
 			"node": c,
 			"z": start_z,
 			"lane_x": lane,
-			"speed": max_base_speed * randf_range(0.86, 0.98) * (1.07 if int(level_cfg.level) >= 95 else 1.0),
+			"speed": max_base_speed * (randf_range(1.06, 1.15) + float(int(level_cfg.level) - 95) * 0.015 if int(level_cfg.level) >= 95 else randf_range(0.86, 0.98)),
 			"cur_speed": 0.0,
 			"hp": 100.0,
 			"name": r_name,
@@ -270,7 +277,7 @@ func _spawn_police() -> void:
 	var pmeta: Dictionary = level_cfg.police_meta
 	var pcount := mini(4, 2 + int(level_cfg.police_tier / 3))
 	if int(level_cfg.level) >= 95:
-		pcount = 5 # v9.4.0 boss levels: 5 aggressive SWAT interceptors
+		pcount = 6 # v10.5.0 boss levels 95-100: 6 relentless SWAT interceptors
 	for i in range(pcount):
 		var pc := CarBuilder.build_fast_ai_car(Color(0.06, 0.07, 0.09), Color(0.95, 0.96, 0.98), true, float(pmeta.scale))
 		track_root.add_child(pc)
@@ -451,12 +458,18 @@ func _prewarm_vfx() -> void:
 		if s: s.visible = false
 
 func set_boost_held(held: bool) -> void:
-	boost_pressed = held
-	if held:
-		trigger_power_booster()
+	if not held:
+		boost_pressed = false
+		return
+	# v10.5.0: NEVER latch boost during countdown or immediately upon GO! (fixes auto-booster bug)
+	if not is_running or is_paused or is_finished or countdown_active or _post_go_boost_lock > 0.0:
+		boost_pressed = false
+		return
+	boost_pressed = true
+	trigger_power_booster()
 
 func trigger_power_booster() -> void:
-	if not is_running or is_paused or is_finished:
+	if not is_running or is_paused or is_finished or countdown_active or _post_go_boost_lock > 0.0:
 		return
 	if nitro_fuel >= 18.0 and boost_timer <= 0.1:
 		boost_timer = 10.0 # 3X speed for 10 seconds with fast gas drain
@@ -690,8 +703,12 @@ func _process(delta: float) -> void:
 		steer = clampf((target_lane - player_lane_x) * 0.45, -1.0, 1.0)
 
 	# Speed & 3X Power Booster (fast gas drain over 10s)
+	if _post_go_boost_lock > 0.0:
+		_post_go_boost_lock = maxf(0.0, _post_go_boost_lock - delta)
+		boost_pressed = false
+		boost_timer = 0.0
 	var boost_mult := 1.0
-	if boost_pressed and nitro_fuel >= 10.0 and boost_timer <= 0.1:
+	if boost_pressed and nitro_fuel >= 10.0 and boost_timer <= 0.1 and _post_go_boost_lock <= 0.0:
 		boost_timer = 10.0
 	var boosting_now := (boost_timer > 0.0 and nitro_fuel > 0.0)
 	if boosting_now and not _was_boosting:
@@ -883,12 +900,19 @@ func _update_rivals(delta: float) -> void:
 
 		# Gentle rubber-banding for exciting close races
 		var dz_to_p := float(r.z) - player_z
-		if dz_to_p > 120.0:
-			spd *= 1.18
-		elif dz_to_p < -220.0:
-			spd *= 0.88
+		if boss_level:
+			# v10.5.0 Levels 95-100 EXTREME BOSS RIVALS: relentless overtaking & tight pack pressure
+			if dz_to_p > 55.0:
+				spd *= 1.28
+			elif dz_to_p < -180.0:
+				spd *= 0.97
+		else:
+			if dz_to_p > 120.0:
+				spd *= 1.18
+			elif dz_to_p < -220.0:
+				spd *= 0.88
 
-		var r_accel := 0.82 if race_time < 3.5 else 1.45
+		var r_accel := (1.25 if race_time < 3.5 else 2.15) if boss_level else (0.82 if race_time < 3.5 else 1.45)
 		r.cur_speed = lerpf(float(r.get("cur_speed", 0.0)), spd, clampf(delta * r_accel, 0.0, 1.0))
 		r.z -= float(r.cur_speed) * delta
 		var rx := WorldBuilder.get_road_x(float(r.z), float(level_cfg.curve_seed), float(level_cfg.curve_amp), int(level_cfg.get("curve_style", 0)))
@@ -948,12 +972,12 @@ func _update_police(delta: float) -> void:
 		if boss_level:
 			# v9.4.0 boss: pursuit speed matches/exceeds the player's cruise so police catch up, flank & box in
 			var slot_z: float = player_z + float([2.0, 2.0, -5.0, 7.0, -1.0][_pi % 5])
-			if float(p.z) > slot_z + 3.0:
-				spd = maxf(spd, maxf(max_base_speed * 1.12, player_speed * 1.10))
-			elif float(p.z) < slot_z - 6.0:
-				spd = minf(spd, player_speed * 0.92)
+			if float(p.z) > slot_z + 2.5:
+				spd = maxf(spd, maxf(max_base_speed * 1.22, player_speed * 1.16))
+			elif float(p.z) < slot_z - 5.5:
+				spd = minf(spd, player_speed * 0.95)
 			else:
-				spd = player_speed
+				spd = maxf(player_speed, max_base_speed * 1.05)
 		elif float(p.z) > desired_z + 20.0:
 			spd *= 1.25
 		elif float(p.z) < desired_z - 40.0:
@@ -962,7 +986,7 @@ func _update_police(delta: float) -> void:
 		if boss_level:
 			var flank: float = float([3.1, -3.1, 0.0, 5.6, -5.6][_pi % 5])
 			var tgt_lane := player_lane_x + (flank if absf(float(p.z) - player_z) < 22.0 else 0.0)
-			p.lane_x = lerpf(float(p.lane_x), clampf(tgt_lane, -8.8, 8.8), delta * 1.9)
+			p.lane_x = lerpf(float(p.lane_x), clampf(tgt_lane, -8.8, 8.8), delta * 2.65)
 		else:
 			p.lane_x = lerpf(float(p.lane_x), player_lane_x, delta * 1.35)
 		var rx := WorldBuilder.get_road_x(float(p.z), float(level_cfg.curve_seed), float(level_cfg.curve_amp), int(level_cfg.get("curve_style", 0)))
@@ -988,8 +1012,8 @@ func _update_police(delta: float) -> void:
 				else:
 					p.z += 16.0
 			elif boss_level and absf(float(p.z) - player_z) < 12.0 and absf(float(p.lane_x) - player_lane_x) < 5.5:
-				# Aggressive side pressure while flanking close
-				player_speed = maxf(18.0, player_speed - delta * 9.0)
+				# Aggressive side pressure while flanking close (brutal on L95-100)
+				player_speed = maxf(16.0, player_speed - delta * 13.5)
 
 	# v10.2.0 Doppler Police Siren & Radio Dispatch state machine
 	if police_cars.size() > 0 and best_pol_dist < 900.0:
@@ -1037,12 +1061,13 @@ func _update_helicopter(delta: float) -> void:
 	heli_bomb_cd -= delta
 	if heli_bomb_cd <= 0.0 and boss_level:
 		var lvl_b := int(level_cfg.level)
-		heli_bomb_cd = randf_range(1.35, 1.85)
+		heli_bomb_cd = randf_range(0.78, 1.10) if lvl_b >= 98 else randf_range(0.98, 1.35)
 		AudioManager.play_sfx("bomb_whistle", -4.0)
 		_drop_boss_heli_bomb(0.0, 0.0)
+		_drop_boss_heli_bomb(3.5 if player_lane_x <= 0.0 else -3.5, 5.5)
 		if lvl_b >= 98:
-			# 2-bomb staggered carpet drop: second bomb offset to the side & dropped from higher (lands later)
-			_drop_boss_heli_bomb(3.6 if player_lane_x <= 0.0 else -3.6, 7.0)
+			# v10.5.0 L98-100: 3-bomb lethal staggered carpet barrage across highway lanes!
+			_drop_boss_heli_bomb(-3.8 if player_lane_x <= 0.0 else 3.8, 10.5)
 		return
 	if heli_bomb_cd <= 0.0:
 		heli_bomb_cd = 3.8
@@ -1359,7 +1384,7 @@ func _drop_boss_heli_bomb(lane_offset: float, extra_height: float) -> void:
 	if track_root == null or police_heli == null:
 		return
 	var lvl_b := int(level_cfg.level)
-	var blast := 7.5 if lvl_b >= 98 else 6.8
+	var blast := 8.8 if lvl_b >= 98 else 8.0
 	var land_z := player_z - player_speed * (0.95 + extra_height / 14.0) - 4.0
 	var rx := WorldBuilder.get_road_x(land_z, float(level_cfg.curve_seed), float(level_cfg.curve_amp), int(level_cfg.get("curve_style", 0)))
 	var bomb := MeshInstance3D.new()
@@ -1405,12 +1430,12 @@ func _update_boss_busted(delta: float) -> void:
 				pinned = true
 	var safe := _is_ghost_now() or _is_flying_now()
 	if flanked and not safe:
-		if pinned or player_speed < 42.0 or _boss_ram_hits >= 2:
-			busted_meter += 38.0 * delta
+		if pinned or player_speed < 50.0 or _boss_ram_hits >= 2:
+			busted_meter += 52.0 * delta
 		else:
-			busted_meter += 18.0 * delta
-	elif nearest > 16.0:
-		busted_meter -= 12.0 * delta
+			busted_meter += 26.0 * delta
+	elif nearest > 18.0:
+		busted_meter -= 8.0 * delta
 		_boss_ram_hits = 0
 	busted_meter = clampf(busted_meter, 0.0, 100.0)
 	if busted_meter >= 100.0:
@@ -1576,6 +1601,10 @@ func _step_countdown(delta: float) -> void:
 				emit_signal("countdown_updated", "READY...", Color(0.18, 0.92, 1.0), true)
 			4:
 				countdown_active = false
+				boost_pressed = false
+				boost_timer = 0.0
+				_was_boosting = false
+				_post_go_boost_lock = 0.18
 				_go_banner_t = 0.85
 				AudioManager.set_bgm_mode(true)
 				AudioManager.play_sfx("launch_burnout", -3.0)
@@ -1637,7 +1666,8 @@ func _spawn_civilian_traffic() -> void:
 	var lanes := [-7.4, -2.5, 2.5, 7.4]
 	var cur_z := -350.0
 	var style: int = int(level_cfg.get("curve_style", 0))
-	for i in range(10):
+	var t_count := 16 if boss_level else 10
+	for i in range(t_count):
 		var c := CarBuilder.build_civilian_traffic_car(civ_colors[i % civ_colors.size()], i)
 		var lane: float = lanes[(i * 3 + 1) % lanes.size()]
 		var rx := WorldBuilder.get_road_x(cur_z, float(level_cfg.curve_seed), float(level_cfg.curve_amp), style)
@@ -1652,7 +1682,7 @@ func _spawn_civilian_traffic() -> void:
 			"speed": randf_range(16.0, 25.5), # 58-92 KM/H slow civilian highway cruise!
 			"hit_cd": 0.0
 		})
-		cur_z -= randf_range(95.0, 130.0)
+		cur_z -= randf_range(62.0, 88.0) if boss_level else randf_range(95.0, 130.0)
 
 func _update_civilian_traffic(delta: float) -> void:
 	var is_ghost: bool = (not active_weapon.is_empty() and _is_ghost_now())

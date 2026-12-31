@@ -476,7 +476,7 @@ func get_level_config(level: int) -> Dictionary:
 		"has_heli": has_heli,
 		"reward": get_level_reward(lvl),
 		"req_upgrades": get_required_upgrade_score(lvl),
-		"hurdle_count": 14 + mini(32, int(lvl / 2))
+		"hurdle_count": (14 + mini(32, int(lvl / 2))) + (18 if lvl >= 95 else 0)
 	}
 
 func get_weapons_for_level(level: int) -> Array:

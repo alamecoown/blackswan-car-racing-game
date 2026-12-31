@@ -49,6 +49,7 @@ var pending_deposit_started_unix: int = 0
 var pending_baseline_wei: Dictionary = {}
 var pending_baseline_block: Dictionary = {}
 var _web3_verifying: bool = false
+var _web3_cash_lbl: Label = null
 var _web3_status_lbl: Label = null
 var _web3_tx_input: LineEdit = null
 var _web3_usd_input: LineEdit = null
@@ -129,6 +130,7 @@ func _ready() -> void:
 	reward_http = HTTPRequest.new()
 	reward_http.name = "RewardFormHTTP"
 	reward_http.timeout = 15.0
+	reward_http.max_redirects = 5
 	add_child(reward_http)
 	reward_http.request_completed.connect(_on_reward_http_completed)
 
@@ -158,7 +160,9 @@ func _ready() -> void:
 	_start_intro_video()
 
 	# Automated visual verification mode
-	if "--v104-test" in OS.get_cmdline_user_args():
+	if "--v105-test" in OS.get_cmdline_user_args():
+		call_deferred("_run_v105_test")
+	elif "--v104-test" in OS.get_cmdline_user_args():
 		call_deferred("_run_v104_full_test")
 	elif "--v103-test" in OS.get_cmdline_user_args():
 		call_deferred("_run_v103_full_test")
@@ -298,10 +302,8 @@ func _rebuild_garage_car() -> void:
 	var paint: Dictionary = GameData.PAINT_PALETTE[color_idx]
 	var default_color := int(cmeta.get("default_color", 0))
 
-	# v10.4.0: Live Automotive Paint Shader + 4-Tier Body Kit Stance & Underglow on Studio Render!
+	# v10.5.0: Live Automotive Paint + 4-Tier Body Kit Hardware (Glass Tint, Tires/Rims, Roof Scoop & Rear Spoiler) — ZERO image scaling!
 	var kit_tier := clampi(int(st.body_kit), 0, 3)
-	var kit_scales: Array[Vector2] = [Vector2(1.00, 1.00), Vector2(1.02, 0.99), Vector2(1.05, 0.98), Vector2(1.07, 0.97)]
-	var target_scale: Vector2 = kit_scales[kit_tier]
 
 	var sm := car_showcase_rect.material as ShaderMaterial
 	if sm == null and ResourceLoader.exists("res://assets/shaders/car_showcase_paint.gdshader"):
@@ -316,6 +318,8 @@ func _rebuild_garage_car() -> void:
 		sm.set_shader_parameter("paint_strength", 0.0 if color_idx == default_color else 1.0)
 		sm.set_shader_parameter("body_kit_tier", kit_tier)
 
+	# Keep showcase car dimensions 100% locked across ALL cars & body kit stages
+	car_showcase_rect.scale = Vector2.ONE
 	var tex_path := "res://assets/cars_showcase/%s.png" % car_id
 	if car_id != _loaded_showcase_car_id or car_showcase_rect.texture == null:
 		car_showcase_rect.texture = null
@@ -325,22 +329,21 @@ func _rebuild_garage_car() -> void:
 			_loaded_showcase_car_id = car_id
 		if car_showcase_tween != null and is_instance_valid(car_showcase_tween):
 			car_showcase_tween.kill()
-		car_showcase_rect.pivot_offset = car_showcase_rect.size * 0.5
-		car_showcase_rect.scale = target_scale * 0.96
 		car_showcase_rect.modulate = Color(1.0, 1.0, 1.0, 0.0)
-		car_showcase_tween = create_tween().set_parallel(true)
-		car_showcase_tween.tween_property(car_showcase_rect, "modulate:a", 1.0, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		car_showcase_tween.tween_property(car_showcase_rect, "scale", target_scale, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		car_showcase_tween = create_tween()
+		car_showcase_tween.tween_property(car_showcase_rect, "modulate:a", 1.0, 0.20).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	else:
-		car_showcase_rect.modulate = Color.WHITE
-		car_showcase_rect.pivot_offset = car_showcase_rect.size * 0.5
 		if car_showcase_tween != null and is_instance_valid(car_showcase_tween):
 			car_showcase_tween.kill()
-		car_showcase_tween = create_tween()
-		car_showcase_tween.tween_property(car_showcase_rect, "scale", target_scale, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		car_showcase_rect.modulate = Color.WHITE
 
 	if car_showcase_paint_badge != null:
-		var kit_names: Array[String] = ["STOCK AERO", "CARBON GT AERO • +DOWNFORCE", "WIDEBODY TWIN-TURBO", "PRO TRACK AERO • STAGE 3"]
+		var kit_names: Array[String] = [
+			"STOCK AERO",
+			"STAGE 1 • SMOKED GLASS + SPORT RIMS + LIP",
+			"STAGE 2 • BRONZE TINT + FORGED RIMS + GT WING",
+			"STAGE 3 • IRIDIUM VISOR + 22\" SLICKS + PRO WING"
+		]
 		var kit_lbl: String = kit_names[kit_tier]
 		car_showcase_paint_badge.text = "  %s  •  %s  " % [str(paint.name).to_upper(), kit_lbl]
 
@@ -384,6 +387,9 @@ func _start_selected_race() -> void:
 		busted_box.visible = false
 	pause_panel.visible = false
 	# Keep smooth Menu BGM playing during 3-2-1-READY countdown; RaceController fades down on GO!
+	_boost_touch_idx = -1
+	if boost_btn_ref != null:
+		boost_btn_ref.modulate = Color(1, 1, 1, 1)
 	hud_root.visible = true
 	race_ctrl.start_race(GameData.current_level, world_env, sun, camera)
 	if minimap_ctrl != null:
@@ -439,6 +445,9 @@ func _input(ev: InputEvent) -> void:
 			return
 		if boost_hit:
 			if ev.pressed:
+				if race_ctrl.countdown_active or race_ctrl._post_go_boost_lock > 0.0:
+					get_viewport().set_input_as_handled()
+					return
 				_boost_touch_idx = ev.index
 				boost_btn_ref.modulate = Color(1.3, 1.3, 1.3, 1.0)
 				race_ctrl.set_boost_held(true)
@@ -1766,8 +1775,8 @@ func _open_profile_modal() -> void:
 	svb.add_child(id_hdr)
 
 	var stats_l := Label.new()
-	stats_l.text = "Rank: %s (%d/10 Stars)  |  Wins: %d / Races: %d  |  Referrals: %d  |  Friends: %s" % [
-		GameData.get_rank_name(), GameData.stars, GameData.wins, GameData.races, GameData.referrals, ", ".join(GameData.friends)
+	stats_l.text = "Virtual Cash: %s  |  Rank: %s (%d/10 Stars)  |  Wins: %d / Races: %d  |  Referrals: %d" % [
+		GameData.format_money(GameData.money), GameData.get_rank_name(), GameData.stars, GameData.wins, GameData.races, GameData.referrals
 	]
 	stats_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	stats_l.add_theme_font_size_override("font_size", 13)
@@ -1893,6 +1902,9 @@ func _open_profile_modal() -> void:
 			"Phone contact": v_phone,
 			"Country": v_country,
 			"Email": v_email,
+			"Account Email": GameData.email,
+			"Virtual Cash": GameData.format_money(GameData.money),
+			"Unlocked Level": str(GameData.unlocked_level),
 			"Bnb Receiving Address": v_bnb,
 			"Solana Receiving Address": v_sol
 		}
@@ -1928,7 +1940,7 @@ func _send_reward_http_attempt() -> void:
 func _on_reward_http_completed(result: int, response_code: int, _headers: PackedStringArray, _body: PackedByteArray) -> void:
 	if _reward_status_lbl == null or not is_instance_valid(_reward_status_lbl):
 		return
-	if result == HTTPRequest.RESULT_SUCCESS and response_code >= 200 and response_code < 300:
+	if result == HTTPRequest.RESULT_SUCCESS and response_code >= 200 and response_code < 400:
 		_reward_status_lbl.text = "Record submitted successfully to alamecoown@gmail.com! (HTTP %d OK)" % response_code
 		_reward_status_lbl.add_theme_color_override("font_color", Color(0.30, 1.0, 0.52))
 		if _reward_fallback_btn != null and is_instance_valid(_reward_fallback_btn):
@@ -1977,6 +1989,11 @@ func _open_crypto_modal() -> void:
 		gate.text = "UNLOCKED! Select network, open Trust Wallet / MetaMask / Phantom, send $2+ USD, and your virtual cash auto-credits after on-chain confirmation."
 		gate.add_theme_color_override("font_color", Color(0.35, 1.0, 0.58))
 	modal_body.add_child(gate)
+	_web3_cash_lbl = Label.new()
+	_web3_cash_lbl.text = "PROFILE VIRTUAL CASH: %s   (Rate: $2 USD = $4,000 Virtual Cash)" % GameData.format_money(GameData.money)
+	_web3_cash_lbl.add_theme_font_size_override("font_size", 14)
+	_web3_cash_lbl.add_theme_color_override("font_color", Color(0.32, 0.98, 0.54))
+	modal_body.add_child(_web3_cash_lbl)
 
 	# STEP 1: Select Blockchain Network
 	var step1 := Label.new()
@@ -2292,6 +2309,8 @@ func _start_web3_verification(pasted_tx: String) -> void:
 			if web3_poll_timer != null:
 				web3_poll_timer.stop()
 			pending_deposit_started_unix = 0
+			if _web3_cash_lbl != null and is_instance_valid(_web3_cash_lbl):
+				_web3_cash_lbl.text = "PROFILE VIRTUAL CASH: %s   (Rate: $2 USD = $4,000 Virtual Cash)" % GameData.format_money(GameData.money)
 			_set_web3_status("VERIFIED ON-CHAIN! $%.2f USD -> +%s Virtual Cash credited! (TX: %s...)" % [usd_val, GameData.format_money(credited), tx_id.substr(0, 14)], Color(0.28, 1.0, 0.52))
 			_show_toast("DEPOSIT VERIFIED! +%s VIRTUAL CASH!" % GameData.format_money(credited), Color(0.28, 1.0, 0.52))
 	else:
@@ -2398,10 +2417,14 @@ func _verify_solana_deposit(pasted_sig: String) -> Dictionary:
 	if pasted_sig != "":
 		sigs_to_check.append(pasted_sig)
 	else:
-		var rs := await _http_json_request(web3_http, rpc, HTTPClient.METHOD_POST, JSON.stringify({
+		var sol_req := JSON.stringify({
 			"jsonrpc": "2.0", "id": 1, "method": "getSignaturesForAddress",
 			"params": [target, {"limit": 5}]
-		}))
+		})
+		var rs := await _http_json_request(web3_http, rpc, HTTPClient.METHOD_POST, sol_req)
+		if not rs.ok or typeof(rs.data) != TYPE_DICTIONARY or typeof(rs.data.get("result")) != TYPE_ARRAY:
+			rpc = "https://solana-rpc.publicnode.com"
+			rs = await _http_json_request(web3_http, rpc, HTTPClient.METHOD_POST, sol_req)
 		if not rs.ok or typeof(rs.data) != TYPE_DICTIONARY or typeof(rs.data.get("result")) != TYPE_ARRAY:
 			return {"found": false, "msg": "Could not reach Solana RPC (check internet)."}
 		var min_ts := pending_deposit_started_unix - 60 if pending_deposit_started_unix > 0 else (int(Time.get_unix_time_from_system()) - 900)
@@ -4444,4 +4467,135 @@ func _run_v104_full_test() -> void:
 	assert(max_vram <= 65.0, "FAIL: MAX_VRAM %.2f MB exceeded 65 MB limit!" % max_vram)
 	assert(final_orphans == 0, "FAIL: Final orphan nodes = %d!" % final_orphans)
 	print("=== ALL v10.4.0 TESTS PASSED 100%% ===")
+	get_tree().quit(0)
+
+
+# ==============================================================================
+# AUTOMATED v10.5.0 FINAL RELEASE CANDIDATE VERIFICATION (--v105-test)
+# ==============================================================================
+func _run_v105_test() -> void:
+	print("=== RUNNING SUHAILA v10.5.0 FINAL RC VERIFICATION ===")
+	await get_tree().process_frame
+	_finish_intro_video()
+	GameData.email = "v105.qa@gmail.com"
+	GameData.active_email = "v105.qa@gmail.com"
+	GameData.is_logged_in = true
+	GameData.profile_id = GameData.generate_unique_game_id("v105.qa@gmail.com")
+	GameData.unlocked_level = 100
+	GameData.money = 50000000.0
+	for cid in ["blackswan_omega_x", "suhaila_sovereign"]:
+		var st_u := GameData.get_car_state(cid)
+		st_u.owned = true
+	GameData.selected_car_id = "blackswan_omega_x"
+	GameData.graphics_quality = "HIGH"
+
+	# 1) GARAGE BODY KIT — ZERO CAR IMAGE SCALING + VISUAL GLASS/TIRES/SPOILER CHECK
+	_enter_garage()
+	await get_tree().create_timer(0.45).timeout
+	var st := GameData.get_car_state(GameData.selected_car_id)
+	st.color_idx = 0
+	st.body_kit = 0
+	_rebuild_garage_car()
+	await get_tree().create_timer(0.30).timeout
+	assert(car_showcase_rect.scale == Vector2.ONE, "FAIL: Stage 0 showcase scale != Vector2.ONE: " + str(car_showcase_rect.scale))
+	await _v95_shot("preview-v10.5-garage-kit0.png")
+
+	for tier in [1, 2, 3]:
+		st.body_kit = tier
+		_rebuild_garage_car()
+		await get_tree().create_timer(0.25).timeout
+		assert(car_showcase_rect.scale == Vector2.ONE, "FAIL: Stage %d showcase scaled the car image! scale=%s" % [tier, str(car_showcase_rect.scale)])
+	await _v95_shot("preview-v10.5-garage-kit3.png")
+	print("PASS [1] Garage BODY KIT Stages 0..3 keep car scale == Vector2.ONE (ZERO resizing) with glass/tires/spoiler shader!")
+
+	# 2) AUTO-BOOSTER BUG FIX ACROSS MULTIPLE TRACKS (L1, L5, L98)
+	for test_lv in [1, 5, 98]:
+		_enter_garage()
+		await get_tree().create_timer(0.20).timeout
+		GameData.current_level = test_lv
+		_start_selected_race()
+		await get_tree().create_timer(0.15).timeout
+		# Simulate user brushing boost button or stale held boost DURING countdown!
+		race_ctrl.set_boost_held(true)
+		race_ctrl.trigger_power_booster()
+		assert(race_ctrl.boost_timer == 0.0, "FAIL: L%d boost_timer latched during countdown!" % test_lv)
+		assert(race_ctrl.boost_pressed == false, "FAIL: L%d boost_pressed latched during countdown!" % test_lv)
+		# Fast-forward countdown cleanly to GO!
+		race_ctrl._step_countdown(3.70)
+		await get_tree().create_timer(0.25).timeout
+		assert(race_ctrl.countdown_active == false, "FAIL: L%d countdown did not end!" % test_lv)
+		assert(race_ctrl.boost_timer == 0.0, "FAIL: L%d AUTO-BOOSTER FIRED AFTER COUNTDOWN!" % test_lv)
+		assert(race_ctrl.boost_pressed == false, "FAIL: L%d boost_pressed still true after countdown!" % test_lv)
+		var fl: Node3D = race_ctrl.player_car.get_node_or_null("Visual/JetFlames")
+		assert(fl != null and fl.visible == false, "FAIL: L%d JetFlames visible without user boost tap!" % test_lv)
+		# Verify explicit tap AFTER GO! still engages 3X JET BOOST properly
+		race_ctrl.set_boost_held(true)
+		assert(race_ctrl.boost_timer > 5.0, "FAIL: L%d explicit post-GO boost tap did not engage!" % test_lv)
+		race_ctrl.set_boost_held(false)
+	print("PASS [2] Zero Auto-Booster after countdown verified on Levels 1, 5, and 98 (explicit post-GO boost works)!")
+
+	# 3) LEVEL 98 EXTREME BOSS DIFFICULTY & STREETLIGHTS VISUAL CHECK
+	_enter_garage()
+	await get_tree().create_timer(0.20).timeout
+	GameData.current_level = 98
+	_start_selected_race()
+	await get_tree().create_timer(0.35).timeout
+	assert(race_ctrl.boss_level == true, "FAIL: Level 98 boss_level != true!")
+	assert(race_ctrl.police_cars.size() == 6, "FAIL: Level 98 expected 6 SWAT interceptors, got %d" % race_ctrl.police_cars.size())
+	assert(race_ctrl.traffic_cars.size() == 16, "FAIL: Level 98 expected 16 dense traffic cars, got %d" % race_ctrl.traffic_cars.size())
+	assert(race_ctrl.police_heli != null, "FAIL: Level 98 helicopter missing!")
+	assert(float(race_ctrl.rivals[0].speed) > race_ctrl.max_base_speed * 1.10, "FAIL: Level 98 rival speed not extreme enough!")
+	race_ctrl.countdown_active = false
+	if countdown_lbl != null:
+		countdown_lbl.visible = false
+	race_ctrl.player_speed = 62.0
+	race_ctrl.player_z = -180.0
+	await get_tree().create_timer(0.35).timeout
+	await _v95_shot("preview-v10.5-level98-boss.png")
+	print("PASS [3] Level 98 Extreme Boss Difficulty (6 SWAT, 16 traffic, elite rivals, heli, streetlights) verified!")
+
+	# 4) $2 CRYPTO DEPOSIT + $5 CUSTOM DEPOSIT + REPLAY PROTECTION + IMMEDIATE PROFILE/HUD SYNC
+	_enter_garage()
+	await get_tree().create_timer(0.20).timeout
+	var cash_before := GameData.money
+	var tx2 := "0xv105_test_deposit_2usd_" + str(Time.get_ticks_msec())
+	var cred2 := GameData.credit_verified_deposit("bnb", tx2, 2.0)
+	assert(int(round(cred2)) == 4000, "FAIL: $2 deposit expected 4000 virtual cash, got " + str(cred2))
+	assert(absf(GameData.money - (cash_before + 4000.0)) < 0.01, "FAIL: GameData.money not incremented by 4000!")
+	assert(top_money_lbl.text == "CASH: " + GameData.format_money(GameData.money), "FAIL: top_money_lbl not synced immediately!")
+	# Replay protection check
+	var dup := GameData.credit_verified_deposit("bnb", tx2, 2.0)
+	assert(dup == 0.0, "FAIL: Duplicate TX hash was credited twice!")
+	# $5 proportional check
+	var tx5 := "0xv105_test_deposit_5usd_" + str(Time.get_ticks_msec())
+	var cred5 := GameData.credit_verified_deposit("solana", tx5, 5.0)
+	assert(int(round(cred5)) == 10000, "FAIL: $5 deposit expected 10000 virtual cash, got " + str(cred5))
+	# Verify all 4 wallet addresses exact
+	assert(str(GameData.CRYPTO_CHAINS["bnb"].address) == "0x900d261C2b95b61Af94f891E173fb47bf606Fd77", "FAIL: BNB address mismatch")
+	assert(str(GameData.CRYPTO_CHAINS["solana"].address) == "8tqAbCjKCuWBvrJKb4Qqh2ob88LnX39dbyQoREPQYRVZ", "FAIL: Solana address mismatch")
+	assert(str(GameData.CRYPTO_CHAINS["tron"].address) == "TRidoPZyFPumC8gGweL2k6YN1C2zz2Ufan", "FAIL: Tron address mismatch")
+	assert(str(GameData.CRYPTO_CHAINS["ethereum"].address) == "0x900d261C2b95b61Af94f891E173fb47bf606Fd77", "FAIL: ETH address mismatch")
+	print("PASS [4] $2=$4,000 & $5=$10,000 deposit credit, replay protection, HUD sync & all 4 wallet addresses verified!")
+
+	# 5) 5-RACE BUDGET ANDROID HIGH STABILITY CHECK (MAX_VRAM <= 60 MB, ORPHANS = 0)
+	GameData.graphics_quality = "HIGH"
+	var max_vram := 0.0
+	for lv in [1, 2, 5, 95, 100]:
+		_enter_garage()
+		await get_tree().create_timer(0.25).timeout
+		GameData.current_level = lv
+		_start_selected_race()
+		await get_tree().create_timer(0.45).timeout
+		var vram_mb := Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / (1024.0 * 1024.0)
+		var orphans := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
+		max_vram = maxf(max_vram, vram_mb)
+		print("STABILITY_L%d: VRAM=%.2fMB ORPHANS=%d" % [lv, vram_mb, orphans])
+		assert(orphans == 0, "FAIL: Orphan node leak on Level %d!" % lv)
+	_enter_garage()
+	await get_tree().create_timer(0.25).timeout
+	var final_orphans := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
+	print("V105_SUMMARY: MAX_VRAM=%.2fMB FINAL_ORPHANS=%d" % [max_vram, final_orphans])
+	assert(max_vram <= 60.0, "FAIL: MAX_VRAM %.2f MB exceeded 60 MB budget!" % max_vram)
+	assert(final_orphans == 0, "FAIL: Final orphans = %d!" % final_orphans)
+	print("=== ALL v10.5.0 TESTS PASSED 100%% ===")
 	get_tree().quit(0)

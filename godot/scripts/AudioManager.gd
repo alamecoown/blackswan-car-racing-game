@@ -388,13 +388,14 @@ func update_engine_rpm(rpm_norm: float, throttle: float, speed_norm: float, acti
 	if spd < 0.08:
 		w_idle = maxf(w_idle, 0.85)
 
-	var idle_db := -9.0 + linear_to_db(maxf(0.01, w_idle)) + load_boost * 0.4
-	var mid_db := -6.5 + linear_to_db(maxf(0.01, w_mid)) + load_boost * 0.7
-	var high_db := -5.5 + linear_to_db(maxf(0.01, w_high)) + load_boost
+	# v10.5.0: Warm, realistic, non-fatiguing V10/V12 engine mix & natural RPM pitch range
+	var idle_db := -13.5 + linear_to_db(maxf(0.01, w_idle)) + load_boost * 0.30
+	var mid_db := -11.5 + linear_to_db(maxf(0.01, w_mid)) + load_boost * 0.45
+	var high_db := -11.0 + linear_to_db(maxf(0.01, w_high)) + load_boost * 0.55
 
-	update_loop("engine_idle_loop", w_idle > 0.05, idle_db, 0.82 + r * 0.48)
-	update_loop("engine_mid_loop", w_mid > 0.05, mid_db, 0.76 + r * 0.78)
-	update_loop("engine_high_loop", w_high > 0.05, high_db, 0.72 + r * 0.88 + maxf(0.0, spd - 1.0) * 0.28)
+	update_loop("engine_idle_loop", w_idle > 0.05, idle_db, 0.85 + r * 0.30)
+	update_loop("engine_mid_loop", w_mid > 0.05, mid_db, 0.80 + r * 0.52)
+	update_loop("engine_high_loop", w_high > 0.05, high_db, 0.78 + r * 0.54 + maxf(0.0, spd - 1.0) * 0.14)
 	# Keep legacy single engine_v12 silent so there is zero double-layer buzz
 	update_loop("engine_v12", false)
 

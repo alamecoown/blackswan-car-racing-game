@@ -219,14 +219,39 @@ static func _is_paint_material(mname: String, model_key: String) -> bool:
 		return false # Preserve authentic police black-and-white livery!
 	return n.contains("paint") or n.contains("body")
 
-static func _apply_2026_materials(model: Node3D, model_key: String, primary_color: Color, accent_color: Color, is_police: bool, cast_shadows: bool) -> void:
+static func _apply_2026_materials(model: Node3D, model_key: String, primary_color: Color, accent_color: Color, is_police: bool, cast_shadows: bool, body_kit: int = 0) -> void:
 	var paint_mat := _make_clearcoat_paint(primary_color)
+	var cal_col := accent_color
+	if not is_police and body_kit == 1:
+		cal_col = Color(0.95, 0.12, 0.10)
+	elif not is_police and body_kit == 2:
+		cal_col = Color(1.0, 0.76, 0.08)
+	elif not is_police and body_kit >= 3:
+		cal_col = Color(0.08, 0.86, 1.0)
 	var caliper_mat := StandardMaterial3D.new()
-	caliper_mat.albedo_color = accent_color
-	caliper_mat.metallic = 0.65
-	caliper_mat.roughness = 0.22
+	caliper_mat.albedo_color = cal_col
+	caliper_mat.metallic = 0.70
+	caliper_mat.roughness = 0.20
 	caliper_mat.clearcoat_enabled = true
-	caliper_mat.clearcoat = 0.9
+	caliper_mat.clearcoat = 0.95
+
+	# v10.5.0 Per-Body-Kit Glass Tint Material (Stage 0 Stock -> 1 Smoked -> 2 Bronze Stealth -> 3 Mirror-Iridium Visor)
+	var kit_glass_mat := _glass_mat
+	if not is_police and body_kit >= 1:
+		kit_glass_mat = _glass_mat.duplicate()
+		if body_kit == 1:
+			kit_glass_mat.albedo_color = Color(0.04, 0.06, 0.10, 0.86)
+			kit_glass_mat.metallic = 0.35
+			kit_glass_mat.roughness = 0.08
+		elif body_kit == 2:
+			kit_glass_mat.albedo_color = Color(0.12, 0.08, 0.03, 0.92)
+			kit_glass_mat.metallic = 0.58
+			kit_glass_mat.roughness = 0.06
+		else:
+			kit_glass_mat.albedo_color = Color(0.04, 0.18, 0.28, 0.94)
+			kit_glass_mat.metallic = 0.82
+			kit_glass_mat.roughness = 0.04
+	var wheel_boost := 1.0 + float(clampi(body_kit, 0, 3)) * 0.05 if not is_police else 1.0
 
 	var shadow_mode := GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var stack: Array = [model]
@@ -248,13 +273,16 @@ static func _apply_2026_materials(model: Node3D, model_key: String, primary_colo
 				elif ml.contains("glass_blue"):
 					nd.set_surface_override_material(si, _blue_lamp_mat)
 				elif ml.contains("window") or ml.contains("glassmtl") or ml.contains("80202020") or ml.contains("glass_tint"):
-					nd.set_surface_override_material(si, _glass_mat)
+					nd.set_surface_override_material(si, kit_glass_mat)
 				elif ml.contains("caliper") or ml.contains("calliper"):
 					nd.set_surface_override_material(si, caliper_mat)
 				elif ml.contains("lightemissive"):
 					nd.set_surface_override_material(si, _headlight_mat)
 				elif ml.contains("tire") or ml.contains("tyre") or ml.contains("rubber"):
 					nd.set_surface_override_material(si, _tire_rubber_mat)
+					if wheel_boost > 1.001 and not nd.has_meta("_kit_wheel_scaled"):
+						nd.set_meta("_kit_wheel_scaled", true)
+						nd.scale *= Vector3(wheel_boost, wheel_boost, wheel_boost)
 				elif ml.contains("grille") or ml.contains("diffuser") or ml.contains("vent") or ml.contains("plastic") or ml.contains("black_trim"):
 					nd.set_surface_override_material(si, _dark_trim_mat)
 				elif om is StandardMaterial3D:
@@ -297,7 +325,7 @@ static func build_supercar(primary_color: Color, accent_color: Color, is_police:
 		model.rotation.y = float(cfg["rot_y"])
 		var ms: float = float(cfg["scale"])
 		model.scale = Vector3(ms, ms, ms)
-		_apply_2026_materials(model, model_key, primary_color, accent_color, is_police, cast_sh)
+		_apply_2026_materials(model, model_key, primary_color, accent_color, is_police, cast_sh, body_kit)
 		visual.add_child(model)
 
 	# --- Sleek Recessed Quad Titanium Exhaust Tips + Tapered Asphalt-9 Nitro Afterburners ---
@@ -375,30 +403,58 @@ static func build_supercar(primary_color: Color, accent_color: Color, is_police:
 				ug.position = Vector3(side * 0.96, 0.09, 0.05)
 				visual.add_child(ug)
 
-		# Tier 2+: Widebody stance + Swan-Neck Carbon GT Wing
-		if body_kit >= 2:
-			var glb_m := visual.get_node_or_null("GLBModel")
-			if glb_m != null:
-				glb_m.scale.x *= (1.06 if body_kit >= 3 else 1.04)
-		if body_kit >= 2 and (model_key in ["bugatti", "koenigsegg", "lemans_gt"] or body_kit >= 3):
+		# v10.5.0 Synced 3D Roof Aero Scoop + Progressive Rear Carbon GT Spoiler (ALL 20 cars!)
+		if body_kit >= 1:
+			# Roof air scoop (grows from sleek shark fin -> carbon intake -> twin-duct pro roof scoop)
+			var scoop := MeshInstance3D.new()
+			var scm := BoxMesh.new()
+			scm.size = Vector3(0.22 if body_kit == 1 else (0.42 if body_kit == 2 else 0.56), 0.07 if body_kit == 1 else (0.12 if body_kit == 2 else 0.16), 0.52 if body_kit == 1 else (0.76 if body_kit == 2 else 0.94))
+			scoop.mesh = scm
+			scoop.material_override = _carbon_mat
+			scoop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			scoop.position = Vector3(0.0, 1.19 + float(body_kit) * 0.02, 0.12)
+			visual.add_child(scoop)
+
+		if body_kit == 1:
+			# Stage 1: Carbon Rear Deck Lip Spoiler
+			var lip := MeshInstance3D.new()
+			var lpm := BoxMesh.new(); lpm.size = Vector3(1.68, 0.06, 0.18)
+			lip.mesh = lpm; lip.material_override = _carbon_mat
+			lip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			lip.position = Vector3(0.0, 0.95, 2.02)
+			lip.rotation_degrees = Vector3(-10, 0, 0)
+			visual.add_child(lip)
+		elif body_kit >= 2:
+			# Stage 2/3: Elevated Carbon GT Wing + Endplates
+			var wing_w := 1.88 if body_kit == 2 else 2.12
+			var wing_h := 1.18 if body_kit == 2 else 1.32
 			var blade := MeshInstance3D.new()
 			var bm := BoxMesh.new()
-			bm.size = Vector3(1.88, 0.04, 0.28)
+			bm.size = Vector3(wing_w, 0.045, 0.28 if body_kit == 2 else 0.34)
 			blade.mesh = bm
 			blade.material_override = _carbon_mat
 			blade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			blade.position = Vector3(0, 1.18, 1.92)
-			blade.rotation_degrees = Vector3(-6, 0, 0)
+			blade.position = Vector3(0, wing_h, 1.94)
+			blade.rotation_degrees = Vector3(-7, 0, 0)
 			visual.add_child(blade)
 			for side in [-0.52, 0.52]:
 				var strut := MeshInstance3D.new()
 				var sm := BoxMesh.new()
-				sm.size = Vector3(0.05, 0.34, 0.22)
+				sm.size = Vector3(0.05, 0.34 if body_kit == 2 else 0.46, 0.22)
 				strut.mesh = sm
 				strut.material_override = _carbon_mat
 				strut.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				strut.position = Vector3(side, 1.02, 1.94)
+				strut.position = Vector3(side, wing_h - 0.18, 1.96)
 				visual.add_child(strut)
+			for ep_side in [-1.0, 1.0]:
+				var ep := MeshInstance3D.new()
+				var epm := BoxMesh.new()
+				epm.size = Vector3(0.04, 0.20 if body_kit == 2 else 0.26, 0.36 if body_kit == 2 else 0.42)
+				ep.mesh = epm
+				ep.material_override = _carbon_mat
+				ep.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				ep.position = Vector3(ep_side * (wing_w * 0.5), wing_h, 1.94)
+				visual.add_child(ep)
 
 	# --- Police Roof LED Strobe Bar ---
 	if is_police:
