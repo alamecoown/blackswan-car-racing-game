@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://n13qmken716c"
-path="res://.godot/imported/bugatti_noir_3.png-af9e668ecc998b6f614668e4b4ceb9aa.ctex"
+path.s3tc="res://.godot/imported/bugatti_noir_3.png-af9e668ecc998b6f614668e4b4ceb9aa.s3tc.ctex"
+path.etc2="res://.godot/imported/bugatti_noir_3.png-af9e668ecc998b6f614668e4b4ceb9aa.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "a9a249d0b1f0338feec2af7f1fb1cff6"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/supercars/bugatti_noir_3.png"
-dest_files=["res://.godot/imported/bugatti_noir_3.png-af9e668ecc998b6f614668e4b4ceb9aa.ctex"]
+dest_files=["res://.godot/imported/bugatti_noir_3.png-af9e668ecc998b6f614668e4b4ceb9aa.s3tc.ctex", "res://.godot/imported/bugatti_noir_3.png-af9e668ecc998b6f614668e4b4ceb9aa.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

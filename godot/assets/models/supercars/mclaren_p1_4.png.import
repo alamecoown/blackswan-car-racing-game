@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bgbi2dmmhpv4c"
-path="res://.godot/imported/mclaren_p1_4.png-aa93148cfc680741de5e3c25d67cb85c.ctex"
+path.s3tc="res://.godot/imported/mclaren_p1_4.png-aa93148cfc680741de5e3c25d67cb85c.s3tc.ctex"
+path.etc2="res://.godot/imported/mclaren_p1_4.png-aa93148cfc680741de5e3c25d67cb85c.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "bcdc8adacd3049ae9e92083a18baa024"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/supercars/mclaren_p1_4.png"
-dest_files=["res://.godot/imported/mclaren_p1_4.png-aa93148cfc680741de5e3c25d67cb85c.ctex"]
+dest_files=["res://.godot/imported/mclaren_p1_4.png-aa93148cfc680741de5e3c25d67cb85c.s3tc.ctex", "res://.godot/imported/mclaren_p1_4.png-aa93148cfc680741de5e3c25d67cb85c.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

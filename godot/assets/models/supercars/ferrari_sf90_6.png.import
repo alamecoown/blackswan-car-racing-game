@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dtys6dg1mgo86"
-path="res://.godot/imported/ferrari_sf90_6.png-691429cee1fc9c9c6a3d0670ddde0d2c.ctex"
+path.s3tc="res://.godot/imported/ferrari_sf90_6.png-691429cee1fc9c9c6a3d0670ddde0d2c.s3tc.ctex"
+path.etc2="res://.godot/imported/ferrari_sf90_6.png-691429cee1fc9c9c6a3d0670ddde0d2c.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "727023856dbf8f4cf01bb3a2eaff49c8"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/supercars/ferrari_sf90_6.png"
-dest_files=["res://.godot/imported/ferrari_sf90_6.png-691429cee1fc9c9c6a3d0670ddde0d2c.ctex"]
+dest_files=["res://.godot/imported/ferrari_sf90_6.png-691429cee1fc9c9c6a3d0670ddde0d2c.s3tc.ctex", "res://.godot/imported/ferrari_sf90_6.png-691429cee1fc9c9c6a3d0670ddde0d2c.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

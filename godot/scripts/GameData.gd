@@ -620,7 +620,10 @@ func complete_level(level: int, position: int) -> float:
 	return reward
 
 func apply_graphics_quality(quality: String) -> void:
-	graphics_quality = quality
+	var uq := quality.to_upper()
+	if not (uq in ["LOW", "MEDIUM", "HIGH", "ULTRA"]):
+		uq = get_default_graphics_quality()
+	graphics_quality = uq
 	Engine.max_fps = 60
 	# Mobile GLES3 stability (PowerVR GE8320 / Mali-G52, 2-3GB RAM):
 	# NEVER enable MSAA_2X or scaling_3d_scale != 1.0 (offscreen blit/MSAA FBOs crash budget mobile GPUs!).
@@ -628,7 +631,8 @@ func apply_graphics_quality(quality: String) -> void:
 	if vp:
 		vp.scaling_3d_scale = 1.0
 		vp.msaa_3d = Viewport.MSAA_DISABLED
-	emit_signal("graphics_changed", quality)
+	_save_session()
+	emit_signal("graphics_changed", graphics_quality)
 
 func _normalize_email(raw_email: String) -> String:
 	return raw_email.strip_edges().to_lower()
@@ -676,7 +680,7 @@ func _migrate_gfx(q: String) -> String:
 	var uq := q.to_upper()
 	if uq == "BALANCED":
 		uq = "MEDIUM"
-	if not (uq in ["MEDIUM", "HIGH", "ULTRA"]):
+	if not (uq in ["LOW", "MEDIUM", "HIGH", "ULTRA"]):
 		uq = get_default_graphics_quality()
 	# Protect budget Android (<=3.5GB RAM / PowerVR) from heavy shadow/glow FBOs even if ULTRA was saved
 	if is_budget_android() and uq == "ULTRA":

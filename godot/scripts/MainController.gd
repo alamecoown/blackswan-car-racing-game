@@ -151,7 +151,9 @@ func _ready() -> void:
 	_start_intro_video()
 
 	# Automated visual verification mode
-	if "--v10-test" in OS.get_cmdline_user_args():
+	if "--v101-test" in OS.get_cmdline_user_args():
+		call_deferred("_run_v101_full_test")
+	elif "--v10-test" in OS.get_cmdline_user_args():
 		call_deferred("_run_v10_full_test")
 	elif "--v95-test" in OS.get_cmdline_user_args():
 		call_deferred("_run_v95_full_test")
@@ -184,7 +186,11 @@ func _process(delta: float) -> void:
 		if intro_title_rect != null:
 			var vp_w := get_viewport().get_visible_rect().size.x
 			var target_x := (vp_w - intro_title_rect.size.x) * 0.5
-			intro_title_rect.position.x = lerpf(-intro_title_rect.size.x - 120.0, target_x, eased)
+			intro_title_rect.position.x = target_x
+			intro_title_rect.pivot_offset = intro_title_rect.size * 0.5
+			var sc := lerpf(1.18, 1.0, eased)
+			intro_title_rect.scale = Vector2(sc, sc)
+			intro_title_rect.modulate.a = clampf(eased * 1.15, 0.0, 1.0)
 		if intro_load_bar != null:
 			var lp := clampf(intro_anim_t / 1.4, 0.0, 1.0) * 100.0
 			intro_load_bar.value = lp
@@ -325,6 +331,19 @@ func _on_graphics_changed(q: String) -> void:
 	if in_race and not race_ctrl.level_cfg.is_empty():
 		WorldBuilder.setup_environment(world_env, sun, race_ctrl.level_cfg.biome, q)
 		race_ctrl._apply_race_brightness_boost(race_ctrl.level_cfg.biome)
+	elif garage_root != null:
+		var garage_biome := {
+			"hdri": "res://assets/hdri/studio_showroom_2026.jpg",
+			"sky_energy": 1.45,
+			"sun_color": Color(1.0, 0.98, 0.94),
+			"sun_energy": 2.25,
+			"sun_pitch": -36.0,
+			"sun_yaw": 34.0,
+			"showroom": true,
+			"night": false
+		}
+		WorldBuilder.setup_environment(world_env, sun, garage_biome, q)
+	_refresh_garage_ui()
 
 
 func _on_countdown_updated(txt: String, col: Color, vis: bool) -> void:
@@ -666,25 +685,28 @@ func _build_splash_ui() -> void:
 
 	var shade := ColorRect.new()
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
-	shade.color = Color(0.02, 0.03, 0.07, 0.62)
+	shade.color = Color(0.02, 0.03, 0.07, 0.44)
 	splash_panel.add_child(shade)
 
-	# HUGE Animated Left-to-Right "SUHAILA" Title with Swirling Smoke INSIDE the Letters!
+	# AAA Brushed-Chrome & Amber-Gold Metallic "SUHAILA" Motorsport Emblem + Kinetic Diagonal Light-Sweep!
 	intro_title_rect = TextureRect.new()
-	intro_title_rect.size = Vector2(980, 230)
-	intro_title_rect.position = Vector2(-1060, 28)
+	intro_title_rect.size = Vector2(920, 240)
+	intro_title_rect.position = Vector2(180, 20)
 	intro_title_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	intro_title_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	if ResourceLoader.exists("res://assets/art/suhaila_title.png"):
+	if ResourceLoader.exists("res://assets/ui/suhaila_title_aaa.png"):
+		intro_title_rect.texture = load("res://assets/ui/suhaila_title_aaa.png")
+	elif ResourceLoader.exists("res://assets/art/suhaila_title.png"):
 		intro_title_rect.texture = load("res://assets/art/suhaila_title.png")
-	if ResourceLoader.exists("res://assets/shaders/suhaila_smoke_text.gdshader"):
+	if ResourceLoader.exists("res://assets/shaders/emblem_sheen_2026.gdshader"):
 		var sm := ShaderMaterial.new()
-		sm.shader = load("res://assets/shaders/suhaila_smoke_text.gdshader")
+		sm.shader = load("res://assets/shaders/emblem_sheen_2026.gdshader")
 		intro_title_rect.material = sm
 	splash_panel.add_child(intro_title_rect)
 
+	# Sleek Translucent Dark Glassmorphism Motorsport Login Card (keeps existing splash artwork visible!)
 	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", _make_panel_style(Color(0.04, 0.06, 0.13, 0.88), Color(1.0, 0.52, 0.10, 0.95), 16))
+	card.add_theme_stylebox_override("panel", _make_panel_style(Color(0.04, 0.07, 0.14, 0.78), Color(1.0, 0.62, 0.14, 0.94), 18))
 	card.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	card.custom_minimum_size = Vector2(680, 280)
 	card.position = Vector2(-340, -315)
@@ -696,7 +718,7 @@ func _build_splash_ui() -> void:
 	card.add_child(vb)
 
 	var sponsor := Label.new()
-	sponsor.text = "The game sponsored and developed by Blackswan Team\nwww.blackswanofficial.xyz  •  Native Godot 4 3D Engine (v9.2.0 ULTIMATE)"
+	sponsor.text = "The game sponsored and developed by Blackswan Team\nwww.blackswanofficial.xyz  •  Native Godot 4 3D Engine (v10.1.0 TRUE HD)"
 	sponsor.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sponsor.add_theme_font_size_override("font_size", 16)
 	sponsor.add_theme_color_override("font_color", Color(0.92, 0.96, 1.0))
@@ -1215,7 +1237,7 @@ func _build_pause_ui() -> void:
 
 	var q_row := HBoxContainer.new()
 	vb.add_child(q_row)
-	for q in ["MEDIUM", "HIGH", "ULTRA"]:
+	for q in ["LOW", "MEDIUM", "HIGH", "ULTRA"]:
 		var qb := _make_btn(q, Color(0.18, 0.28, 0.44), 14)
 		qb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var qv: String = q
@@ -2431,12 +2453,12 @@ func _open_settings_modal() -> void:
 		)
 		sens_row.add_child(sb)
 
-	var gfx_hdr := Label.new(); gfx_hdr.text = "GRAPHICS QUALITY (3-Year-Old Phone Optimizer):"
+	var gfx_hdr := Label.new(); gfx_hdr.text = "GRAPHICS QUALITY (LOW = Max FPS | MEDIUM | HIGH = Budget HD | ULTRA = Full 2026 HD):"
 	gfx_hdr.add_theme_color_override("font_color", Color(1.0, 0.68, 0.2))
 	modal_body.add_child(gfx_hdr)
 	var gfx_row := HBoxContainer.new(); gfx_row.add_theme_constant_override("separation", 8)
 	modal_body.add_child(gfx_row)
-	for q in ["MEDIUM", "HIGH", "ULTRA"]:
+	for q in ["LOW", "MEDIUM", "HIGH", "ULTRA"]:
 		var active_q: bool = (GameData.graphics_quality == q)
 		var qb := _make_btn(q, Color(0.12, 0.55, 0.85) if active_q else Color(0.14, 0.26, 0.44), 15)
 		qb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -3666,4 +3688,143 @@ func _run_v10_full_test() -> void:
 	assert(not GameData.is_logged_in and splash_panel.visible, "FAIL: HOME/LOGOUT")
 	print("PASS [3] 5-Consecutive-Race Stability & HOME/LOGOUT verified (MAX_VRAM=%.1fMB <= 65MB, ORPHANS=0)" % max_vram)
 	print("ALL_V1000_TESTS_PASSED!")
+	get_tree().quit(0)
+
+func _run_v101_full_test() -> void:
+	print("=== RUNNING SUHAILA v10.1.0 TRUE HD GRAPHICS & FULL REGRESSION TEST ===")
+	await get_tree().process_frame
+	if intro_video_layer != null and is_instance_valid(intro_video_layer):
+		intro_video_layer.queue_free()
+		intro_video_layer = null
+		if not GameData.is_logged_in:
+			splash_panel.visible = true
+		await get_tree().process_frame
+
+	# 1) Verify fresh launch shows Home/Login & capture AAA Title + Existing Splash Artwork + Glassmorphism Menu!
+	assert(splash_panel.visible and not GameData.is_logged_in, "FAIL: fresh launch must show Home/Login")
+	intro_anim_t = 1.6
+	for _f in range(5):
+		await get_tree().process_frame
+	await _v95_shot("preview-v10.1-title-menu.png")
+	await _v95_login_via_ui("v101test@gmail.com")
+	assert(GameData.is_logged_in and GameData.active_email == "v101test@gmail.com", "FAIL: login")
+	assert(GameData.money == 20000.0 and GameData.unlocked_level == 10, "FAIL: fresh state")
+	assert(GameData.weapons.size() == 55, "FAIL: expected 55 weapons")
+	assert(GameData.CAR_CATALOG.size() == 20, "FAIL: expected 20 cars")
+	assert(GameData.get_level_reward(1) == 2000.0 and GameData.get_level_reward(2) == 10000.0 and GameData.get_police_bonus(11) == 5000.0, "FAIL: economy")
+	assert(GameData.get_required_car_index_for_level(11) == 3 and GameData.get_required_car_index_for_level(96) == 19, "FAIL: 5-level car tiers")
+	print("PASS [1] Core v9.5.0 logic 100%% intact: 55 weapons, 20 Supercars, $2K/$10K+$5K, 5-level tiers, isolated accounts")
+
+	# 2) Verify all 4 explicit quality presets switch cleanly (LOW -> MEDIUM -> HIGH -> ULTRA)
+	for q_preset in ["LOW", "MEDIUM", "HIGH", "ULTRA"]:
+		GameData.apply_graphics_quality(q_preset)
+		assert(GameData.graphics_quality == q_preset, "FAIL: quality preset " + q_preset)
+		await get_tree().process_frame
+	print("PASS [2] All 4 quality presets (LOW, MEDIUM, HIGH, ULTRA) switched cleanly!")
+
+	# 3) Shot 1: Bright Well-Lit Modern Dealership Garage Showroom (Ferrari SF90 XX)
+	GameData.apply_graphics_quality("ULTRA")
+	_enter_garage()
+	GameData.selected_car_id = "diablo_v12"
+	GameData.get_car_state("diablo_v12").color_idx = 2 # Crimson Ferrari SF90 XX!
+	_rebuild_garage_car()
+	_refresh_garage_ui()
+	garage_orbit_angle = -2.42
+	camera.global_position = Vector3(sin(garage_orbit_angle) * 5.20, 1.50, cos(garage_orbit_angle) * 5.20)
+	camera.look_at(Vector3(0, 0.62, 0), Vector3.UP)
+	for _f in range(5):
+		await get_tree().process_frame
+	await _v95_shot("preview-v10.1-garage-hd.png")
+
+	# 4) Shot 2: Settings Modal clearly showing LOW / MEDIUM / HIGH / ULTRA buttons
+	_open_settings_modal()
+	for _f in range(4):
+		await get_tree().process_frame
+	await _v95_shot("preview-v10.1-settings-quality.png")
+	modal_panel.visible = false
+	await get_tree().process_frame
+
+	# 5) Shot 3: HD Daytime Race (Level 1 — Real 3D Spectators in Stepped Pavilions, Brushed-Steel Truss Gantry, 3D Trackside Grass, Realistic Top-Right SAT-GPS Minimap!)
+	GameData.selected_car_id = "diablo_v12"
+	GameData.current_level = 1
+	_start_selected_race()
+	for _f in range(12):
+		await get_tree().process_frame
+	race_ctrl.countdown_active = false
+	race_ctrl.countdown_t = 0.0
+	if countdown_lbl != null:
+		countdown_lbl.visible = false
+	race_ctrl.player_speed = 32.0
+	for _f in range(8):
+		await get_tree().process_frame
+	await _v95_shot("preview-v10.1-race-day-hd.png")
+
+	# 6) Shot 4: Close-Up Track Edge Shot (PBR Asphalt + Fine Cracks + 3D Beveled Red-White Curb + 3D Wind-Swaying Grass Blades!)
+	hud_root.visible = false
+	race_ctrl.is_paused = true
+	var edge_z := -145.0
+	var edge_rx := WorldBuilder.get_road_x(edge_z, float(race_ctrl.level_cfg.curve_seed), float(race_ctrl.level_cfg.curve_amp), int(race_ctrl.level_cfg.get("curve_style", 0)))
+	camera.global_position = Vector3(edge_rx + 9.2, 1.45, edge_z + 5.5)
+	camera.look_at(Vector3(edge_rx + 12.6, 0.35, edge_z - 6.0), Vector3.UP)
+	camera.fov = 52.0
+	for _f in range(5):
+		await get_tree().process_frame
+	await _v95_shot("preview-v10.1-track-edge-closeup.png")
+	race_ctrl.is_paused = false
+	hud_root.visible = true
+
+	# 7) Shot 5: HD Night Race (Level 98 — Soft Radial Contact Shadow, Translucent Twin Headlight Cones on Wet Reflective Asphalt, Lit Glass Skyscrapers, ZERO Grey Circle!)
+	GameData.get_car_state("blackswan_omega_x").owned = true
+	GameData.selected_car_id = "blackswan_omega_x"
+	GameData.unlocked_level = 100
+	GameData.current_level = 98
+	_start_selected_race()
+	for _f in range(10):
+		await get_tree().process_frame
+	race_ctrl.countdown_active = false
+	race_ctrl.countdown_t = 0.0
+	if countdown_lbl != null:
+		countdown_lbl.visible = false
+	race_ctrl.player_speed = 62.0
+	# Advance cleanly without triggering missile smoke right under car so night headlight cones & wet road shine clearly!
+	for _f in range(8):
+		await get_tree().process_frame
+	await _v95_shot("preview-v10.1-race-night-hd.png")
+
+	# 8) Verify Budget Android HIGH Preset 5-Consecutive-Race Stability (MAX_VRAM <= 65MB, ORPHANS = 0!)
+	GameData.apply_graphics_quality("HIGH")
+	var vram_samples: Array[float] = []
+	var ram_samples: Array[float] = []
+	for r_idx in range(5):
+		var lv: int = int([1, 2, 3, 11, 98][r_idx])
+		GameData.current_level = lv
+		_start_selected_race()
+		for _f in range(5):
+			await get_tree().process_frame
+		assert(sun.shadow_enabled == false, "FAIL: HIGH must keep shadow_enabled=false")
+		assert(world_env.environment.glow_enabled == false, "FAIL: HIGH must keep glow_enabled=false")
+		assert(get_viewport().msaa_3d == Viewport.MSAA_DISABLED, "FAIL: MSAA must be disabled")
+		var vram_mb := float(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)) / 1048576.0
+		var ram_mb := float(Performance.get_monitor(Performance.MEMORY_STATIC)) / 1048576.0
+		vram_samples.append(vram_mb)
+		ram_samples.append(ram_mb)
+		print("RACE %d/5 (L%d) HIGH-BUDGET -> VRAM=%.1fMB | RAM=%.1fMB" % [r_idx + 1, lv, vram_mb, ram_mb])
+		_enter_garage()
+		for _f in range(8):
+			await get_tree().process_frame
+
+	var max_vram := 0.0
+	for v in vram_samples:
+		max_vram = maxf(max_vram, v)
+	var orphans := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
+	print("5-RACE STABILITY -> MAX_VRAM=%.1fMB | RAM_RANGE=%.1f..%.1fMB | ORPHANS=%d" % [max_vram, ram_samples[0], ram_samples[4], orphans])
+	assert(max_vram <= 65.0, "FAIL: Budget VRAM exceeded 65MB (got %.1fMB)" % max_vram)
+	assert(orphans == 0, "FAIL: Orphan nodes leaked (%d)" % orphans)
+
+	# 9) Verify HOME/LOGOUT
+	home_logout_btn.button_down.emit()
+	await get_tree().process_frame
+	assert(not GameData.is_logged_in and splash_panel.visible, "FAIL: HOME/LOGOUT")
+	print("PASS [3] 5-Consecutive-Race Stability & HOME/LOGOUT verified (MAX_VRAM=%.1fMB <= 65MB, ORPHANS=0)" % max_vram)
+	print("ALL_V1010_TESTS_PASSED!")
 	get_tree().quit(0)

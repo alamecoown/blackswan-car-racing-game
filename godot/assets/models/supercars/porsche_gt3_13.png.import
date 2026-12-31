@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bxoo4882q4t3t"
-path="res://.godot/imported/porsche_gt3_13.png-2cd2b812fb36596e9b100942b3e9a461.ctex"
+path.s3tc="res://.godot/imported/porsche_gt3_13.png-2cd2b812fb36596e9b100942b3e9a461.s3tc.ctex"
+path.etc2="res://.godot/imported/porsche_gt3_13.png-2cd2b812fb36596e9b100942b3e9a461.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "e5a8244499808e7cac7cc0ea39964699"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/supercars/porsche_gt3_13.png"
-dest_files=["res://.godot/imported/porsche_gt3_13.png-2cd2b812fb36596e9b100942b3e9a461.ctex"]
+dest_files=["res://.godot/imported/porsche_gt3_13.png-2cd2b812fb36596e9b100942b3e9a461.s3tc.ctex", "res://.godot/imported/porsche_gt3_13.png-2cd2b812fb36596e9b100942b3e9a461.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

@@ -106,7 +106,7 @@ func start_race(lvl: int, env_node: WorldEnvironment, sun_node: DirectionalLight
 	track_root = Node3D.new()
 	track_root.name = "TrackRoot"
 	add_child(track_root)
-	WorldBuilder.build_race_track(track_root, level_cfg)
+	WorldBuilder.build_race_track(track_root, level_cfg, GameData.graphics_quality)
 
 	# Build Player Supercar
 	var car_id := GameData.selected_car_id
@@ -115,6 +115,7 @@ func start_race(lvl: int, env_node: WorldEnvironment, sun_node: DirectionalLight
 	var paint: Dictionary = GameData.PAINT_PALETTE[int(st.color_idx) % GameData.PAINT_PALETTE.size()]
 	var pc_meta := GameData.get_car_meta(car_id)
 	player_car = CarBuilder.build_supercar(paint.primary, paint.accent, false, 1.0, int(st.body_kit), true, str(pc_meta.get("model", "sport")), int(pc_meta.get("spoiler", 0)))
+	CarBuilder.set_headlight_beams(player_car, bool(level_cfg.biome.get("night", false)))
 	track_root.add_child(player_car)
 
 	max_base_speed = 64.0 + float(stats.top_speed) * 0.42
@@ -534,6 +535,19 @@ func _do_net_trap() -> void:
 			cage.visible = true
 		emit_signal("toast_message", "NET TRAP LOCKED ON " + str(best.name) + "!", Color(0.95, 0.35, 0.9))
 
+func _spawn_drift_puff(pos: Vector3, is_dust: bool) -> void:
+	if track_root == null or not is_instance_valid(track_root) or explosions.size() >= MAX_EXPLOSIONS:
+		return
+	var puff := MeshInstance3D.new()
+	puff.mesh = _shared_trail_mesh
+	puff.material_override = _shared_trail_mat
+	puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	puff.position = pos + Vector3(randf_range(-0.65, 0.65), 0.0, randf_range(-0.2, 0.3))
+	var sc := 0.85 if is_dust else 0.65
+	puff.scale = Vector3.ONE * sc
+	track_root.add_child(puff)
+	explosions.append({"node": puff, "life": 0.34, "base_scale": sc})
+
 func _spawn_explosion(pos: Vector3, scale_val: float = 1.0) -> void:
 	if track_root == null or not is_instance_valid(track_root):
 		return
@@ -728,13 +742,23 @@ func _update_player_transform(delta: float) -> void:
 	var rx_ahead := WorldBuilder.get_road_x(player_z - 12.0, float(level_cfg.curve_seed), float(level_cfg.curve_amp), int(level_cfg.get("curve_style", 0)))
 	var road_yaw := atan2(rx - rx_ahead, 12.0)
 
-	player_car.position = Vector3(rx + player_lane_x, player_y, player_z)
-	var roll := 0.0
+	# v10.1.0: Dynamic suspension micro-bounce + curb rumble + steering body roll & accel pitch!
+	var spd_ratio := clampf(player_speed / maxf(1.0, max_base_speed), 0.0, 1.5)
+	var on_curb := absf(player_lane_x) > 8.6
+	var cur_steer := clampf(joy_input.x + touch_steer_dir, -1.0, 1.0)
+	var susp_amp := (0.042 if on_curb else 0.014) * minf(1.0, spd_ratio)
+	var susp_bounce := sin(_flash_t * (38.0 if on_curb else 22.0)) * susp_amp
+	player_car.position = Vector3(rx + player_lane_x, player_y + maxf(0.0, susp_bounce), player_z)
+	var roll := clampf(-cur_steer * 0.075 * minf(1.0, spd_ratio), -0.09, 0.09)
 	if barrel_roll_timer > 0.0:
 		roll = (1.0 - barrel_roll_timer / 0.85) * TAU
-	player_car.rotation = Vector3(0.0, road_yaw, roll)
+	var pitch := (0.025 if boost_timer > 0.0 else 0.008 * spd_ratio)
+	player_car.rotation = Vector3(pitch, road_yaw, roll)
 
 	CarBuilder.spin_wheels(player_car, player_speed * delta * 2.4)
+	# Lightweight pooled tire drift smoke / curb dust (zero CPUParticles3D, zero OOM!)
+	if not countdown_active and player_speed > 28.0 and (absf(cur_steer) > 0.55 or on_curb) and int(_flash_t * 14.0) != int((_flash_t - delta) * 14.0):
+		_spawn_drift_puff(player_car.position + Vector3(0.0, 0.18, 2.05), on_curb)
 
 	# Scale twin rear jet flames dynamically
 	var flames := player_car.get_node_or_null("Visual/JetFlames")
@@ -763,7 +787,10 @@ func _update_player_transform(delta: float) -> void:
 			shake_v = Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * camera_shake * 0.55
 		camera.global_position = camera.global_position.lerp(player_car.global_position + cam_offset + shake_v, clampf(delta * 10.0, 0.0, 1.0))
 		camera.look_at(player_car.global_position + Vector3(-sin(road_yaw) * 14.0, 1.35, -cos(road_yaw) * 14.0), Vector3.UP)
-		camera.fov = lerpf(camera.fov, 82.0 if boost_timer > 0.0 else 66.0, delta * 5.0)
+		var target_fov := clampf(62.0 + spd_ratio * 12.0, 62.0, 74.0)
+		if boost_timer > 0.0:
+			target_fov = 76.0
+		camera.fov = lerpf(camera.fov, target_fov, delta * 5.0)
 
 func _update_rivals(delta: float) -> void:
 	var is_ghost: bool = (not active_weapon.is_empty() and _is_ghost_now())
@@ -2073,18 +2100,19 @@ func _execute_weapon(m: String) -> void:
 		_:
 			_fire_rocket()
 
-# v9.4.0: In-race brightness boost (forward pass only — NO adjustment/glow FBOs, zero VRAM cost)
+# v10.1.0: Crisp HD in-race lighting (preserves ULTRA shadows/glow on flagship/desktop, zero FBOs on LOW/MEDIUM/HIGH/budget!)
 func _apply_race_brightness_boost(biome: Dictionary) -> void:
+	var is_ultra: bool = (GameData.graphics_quality == "ULTRA") and (not GameData.is_budget_android())
 	if world_env != null and is_instance_valid(world_env) and world_env.environment != null:
 		var env := world_env.environment
-		env.tonemap_exposure = 1.21
 		var bname := str(biome.get("name", "")).to_lower()
 		var dark := bool(biome.get("night", false)) or bname.contains("dusk") or bname.contains("sunset") or bname.contains("rain") or bname.contains("storm")
-		var floor_amb := 0.84 if dark else 0.98
+		env.tonemap_exposure = 1.14 if dark else 1.06
+		var floor_amb := 0.76 if dark else 0.80
 		env.ambient_light_energy = maxf(env.ambient_light_energy, floor_amb)
 		env.adjustment_enabled = false
-		env.glow_enabled = false
+		env.glow_enabled = is_ultra
 	if sun != null and is_instance_valid(sun):
 		var dark_sun := bool(biome.get("night", false))
-		sun.light_energy = maxf(sun.light_energy * 1.25, 0.95 if dark_sun else 1.25)
-		sun.shadow_enabled = false
+		sun.light_energy = maxf(sun.light_energy * 1.18, 0.92 if dark_sun else 1.48)
+		sun.shadow_enabled = is_ultra

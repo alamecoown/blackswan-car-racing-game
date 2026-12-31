@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ghb8ht8ghosb"
-path="res://.godot/imported/koenigsegg_gemera_11.png-8c921a8308f25e0f492a1face3ea2082.ctex"
+path.s3tc="res://.godot/imported/koenigsegg_gemera_11.png-8c921a8308f25e0f492a1face3ea2082.s3tc.ctex"
+path.etc2="res://.godot/imported/koenigsegg_gemera_11.png-8c921a8308f25e0f492a1face3ea2082.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "db9c96d2c08da3283ae403da11258930"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/supercars/koenigsegg_gemera_11.png"
-dest_files=["res://.godot/imported/koenigsegg_gemera_11.png-8c921a8308f25e0f492a1face3ea2082.ctex"]
+dest_files=["res://.godot/imported/koenigsegg_gemera_11.png-8c921a8308f25e0f492a1face3ea2082.s3tc.ctex", "res://.godot/imported/koenigsegg_gemera_11.png-8c921a8308f25e0f492a1face3ea2082.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

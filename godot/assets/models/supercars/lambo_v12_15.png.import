@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dxajnx7w77gpp"
-path="res://.godot/imported/lambo_v12_15.png-719a64a9478a2486667072c145d2dc4b.ctex"
+path.s3tc="res://.godot/imported/lambo_v12_15.png-719a64a9478a2486667072c145d2dc4b.s3tc.ctex"
+path.etc2="res://.godot/imported/lambo_v12_15.png-719a64a9478a2486667072c145d2dc4b.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "0c18867a8c55aa87522561c4e70f58c6"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/supercars/lambo_v12_15.png"
-dest_files=["res://.godot/imported/lambo_v12_15.png-719a64a9478a2486667072c145d2dc4b.ctex"]
+dest_files=["res://.godot/imported/lambo_v12_15.png-719a64a9478a2486667072c145d2dc4b.s3tc.ctex", "res://.godot/imported/lambo_v12_15.png-719a64a9478a2486667072c145d2dc4b.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

@@ -20,6 +20,8 @@ static var _ai_cycle_idx: int = 0
 static var _shared_ready: bool = false
 static var _shadow_mesh: PlaneMesh = null
 static var _shadow_mat: StandardMaterial3D = null
+static var _beam_mesh: PlaneMesh = null
+static var _beam_mat: StandardMaterial3D = null
 static var _glass_mat: StandardMaterial3D = null
 static var _taillight_mat: StandardMaterial3D = null
 static var _headlight_mat: StandardMaterial3D = null
@@ -61,16 +63,30 @@ static func _ensure_shared() -> void:
 		return
 	_shared_ready = true
 
-	# Soft elliptical contact shadow decal (zero shadow-map cost, grounds every car cleanly!)
+	# Soft elliptical radial alpha-gradient contact shadow decal (zero shadow-map cost, zero hard edges!)
 	_shadow_mesh = PlaneMesh.new()
-	_shadow_mesh.size = Vector2(2.65, 5.25)
+	_shadow_mesh.size = Vector2(2.70, 5.30)
 	_shadow_mat = StandardMaterial3D.new()
-	_shadow_mat.albedo_color = Color(0.01, 0.01, 0.02, 0.85)
+	_shadow_mat.albedo_color = Color(0.0, 0.0, 0.0, 0.90)
 	if ResourceLoader.exists("res://assets/textures/contact_shadow_2026.png"):
 		_shadow_mat.albedo_texture = load("res://assets/textures/contact_shadow_2026.png")
 	_shadow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_shadow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_shadow_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	_shadow_mat.render_priority = -1
+
+	# Soft additive translucent twin headlight light-cones projecting forward onto asphalt at night!
+	_beam_mesh = PlaneMesh.new()
+	_beam_mesh.size = Vector2(2.55, 11.5)
+	_beam_mat = StandardMaterial3D.new()
+	_beam_mat.albedo_color = Color(0.92, 0.96, 1.0, 0.65)
+	if ResourceLoader.exists("res://assets/textures/headlight_beam_2026.png"):
+		_beam_mat.albedo_texture = load("res://assets/textures/headlight_beam_2026.png")
+	_beam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_beam_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_beam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_beam_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	_beam_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 
 	# 2026 Obsidian Tinted Cockpit Glass
 	_glass_mat = StandardMaterial3D.new()
@@ -243,6 +259,7 @@ static func build_supercar(primary_color: Color, accent_color: Color, is_police:
 	visual.name = "Visual"
 	root.add_child(visual)
 	_add_contact_shadow(visual)
+	_add_headlight_beams(visual)
 
 	var model_key := _resolve_model_key(model_style, is_police)
 	var cfg: Dictionary = SUPERCAR_MODELS[model_key]
@@ -507,9 +524,30 @@ static func _add_contact_shadow(parent: Node3D) -> void:
 	sh.name = "ContactShadow"
 	sh.mesh = _shadow_mesh
 	sh.material_override = _shadow_mat
-	sh.position = Vector3(0, 0.03, 0)
+	sh.position = Vector3(0, 0.025, 0)
 	sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(sh)
+
+static func _add_headlight_beams(parent: Node3D) -> void:
+	_ensure_shared()
+	var grp := Node3D.new()
+	grp.name = "HeadlightBeams"
+	grp.visible = false
+	for side in [-1.0, 1.0]:
+		var bm := MeshInstance3D.new()
+		bm.mesh = _beam_mesh
+		bm.material_override = _beam_mat
+		bm.position = Vector3(side * 0.72, 0.06, -7.8)
+		bm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		grp.add_child(bm)
+	parent.add_child(grp)
+
+static func set_headlight_beams(car_root: Node3D, on: bool) -> void:
+	if car_root == null:
+		return
+	var hb := car_root.get_node_or_null("Visual/HeadlightBeams")
+	if hb != null:
+		hb.visible = on
 
 static func set_car_ghost_mode(car_root: Node3D, ghost: bool) -> void:
 	var model := car_root.get_node_or_null("Visual/GLBModel")

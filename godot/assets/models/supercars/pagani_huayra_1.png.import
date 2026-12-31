@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dddr1ggkqbpf5"
-path="res://.godot/imported/pagani_huayra_1.png-4ec306902ed26b1b40107fcd205c66ad.ctex"
+path.s3tc="res://.godot/imported/pagani_huayra_1.png-4ec306902ed26b1b40107fcd205c66ad.s3tc.ctex"
+path.etc2="res://.godot/imported/pagani_huayra_1.png-4ec306902ed26b1b40107fcd205c66ad.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "64bd2f367a1fdaf0269dd49e42094056"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/supercars/pagani_huayra_1.png"
-dest_files=["res://.godot/imported/pagani_huayra_1.png-4ec306902ed26b1b40107fcd205c66ad.ctex"]
+dest_files=["res://.godot/imported/pagani_huayra_1.png-4ec306902ed26b1b40107fcd205c66ad.s3tc.ctex", "res://.godot/imported/pagani_huayra_1.png-4ec306902ed26b1b40107fcd205c66ad.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1
