@@ -158,7 +158,9 @@ func _ready() -> void:
 	_start_intro_video()
 
 	# Automated visual verification mode
-	if "--v103-test" in OS.get_cmdline_user_args():
+	if "--v104-test" in OS.get_cmdline_user_args():
+		call_deferred("_run_v104_full_test")
+	elif "--v103-test" in OS.get_cmdline_user_args():
 		call_deferred("_run_v103_full_test")
 	elif "--v102-test" in OS.get_cmdline_user_args():
 		call_deferred("_run_v102_full_test")
@@ -189,6 +191,8 @@ func _process(delta: float) -> void:
 		garage_orbit_angle += delta * 0.28
 		camera.global_position = Vector3(sin(garage_orbit_angle) * 5.45, 1.68, cos(garage_orbit_angle) * 5.45)
 		camera.look_at(Vector3(0, 0.68, 0), Vector3.UP)
+	if not in_race and car_showcase_rect != null and car_showcase_rect.material is ShaderMaterial:
+		(car_showcase_rect.material as ShaderMaterial).set_shader_parameter("glow_time", garage_orbit_angle * 3.5)
 
 	if splash_panel != null and splash_panel.visible:
 		intro_anim_t += delta
@@ -294,7 +298,24 @@ func _rebuild_garage_car() -> void:
 	var paint: Dictionary = GameData.PAINT_PALETTE[color_idx]
 	var default_color := int(cmeta.get("default_color", 0))
 
-	# v10.3.0: On-demand photorealistic 3D studio showcase render per car (zero VRAM bloat!)
+	# v10.4.0: Live Automotive Paint Shader + 4-Tier Body Kit Stance & Underglow on Studio Render!
+	var kit_tier := clampi(int(st.body_kit), 0, 3)
+	var kit_scales: Array[Vector2] = [Vector2(1.00, 1.00), Vector2(1.02, 0.99), Vector2(1.05, 0.98), Vector2(1.07, 0.97)]
+	var target_scale: Vector2 = kit_scales[kit_tier]
+
+	var sm := car_showcase_rect.material as ShaderMaterial
+	if sm == null and ResourceLoader.exists("res://assets/shaders/car_showcase_paint.gdshader"):
+		sm = ShaderMaterial.new()
+		sm.shader = load("res://assets/shaders/car_showcase_paint.gdshader")
+		car_showcase_rect.material = sm
+	if sm != null:
+		var p_col: Color = paint.primary
+		var a_col: Color = paint.accent
+		sm.set_shader_parameter("target_color", Vector3(p_col.r, p_col.g, p_col.b))
+		sm.set_shader_parameter("accent_color", Vector3(a_col.r, a_col.g, a_col.b))
+		sm.set_shader_parameter("paint_strength", 0.0 if color_idx == default_color else 1.0)
+		sm.set_shader_parameter("body_kit_tier", kit_tier)
+
 	var tex_path := "res://assets/cars_showcase/%s.png" % car_id
 	if car_id != _loaded_showcase_car_id or car_showcase_rect.texture == null:
 		car_showcase_rect.texture = null
@@ -305,19 +326,22 @@ func _rebuild_garage_car() -> void:
 		if car_showcase_tween != null and is_instance_valid(car_showcase_tween):
 			car_showcase_tween.kill()
 		car_showcase_rect.pivot_offset = car_showcase_rect.size * 0.5
-		car_showcase_rect.scale = Vector2(0.96, 0.96)
-		var base_tint := Color.WHITE if color_idx == default_color else Color.WHITE.lerp(paint.primary.lightened(0.55), 0.14)
-		car_showcase_rect.modulate = Color(base_tint.r, base_tint.g, base_tint.b, 0.0)
+		car_showcase_rect.scale = target_scale * 0.96
+		car_showcase_rect.modulate = Color(1.0, 1.0, 1.0, 0.0)
 		car_showcase_tween = create_tween().set_parallel(true)
 		car_showcase_tween.tween_property(car_showcase_rect, "modulate:a", 1.0, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		car_showcase_tween.tween_property(car_showcase_rect, "scale", Vector2(1.0, 1.0), 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		car_showcase_tween.tween_property(car_showcase_rect, "scale", target_scale, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	else:
-		var base_tint := Color.WHITE if color_idx == default_color else Color.WHITE.lerp(paint.primary.lightened(0.55), 0.14)
-		car_showcase_rect.modulate = Color(base_tint.r, base_tint.g, base_tint.b, 1.0)
+		car_showcase_rect.modulate = Color.WHITE
+		car_showcase_rect.pivot_offset = car_showcase_rect.size * 0.5
+		if car_showcase_tween != null and is_instance_valid(car_showcase_tween):
+			car_showcase_tween.kill()
+		car_showcase_tween = create_tween()
+		car_showcase_tween.tween_property(car_showcase_rect, "scale", target_scale, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 	if car_showcase_paint_badge != null:
-		var kit_names: Array[String] = ["STOCK AERO", "CARBON GT KIT", "TRACK PRO KIT"]
-		var kit_lbl: String = kit_names[clampi(int(st.body_kit), 0, 2)]
+		var kit_names: Array[String] = ["STOCK AERO", "CARBON GT AERO • +DOWNFORCE", "WIDEBODY TWIN-TURBO", "PRO TRACK AERO • STAGE 3"]
+		var kit_lbl: String = kit_names[kit_tier]
 		car_showcase_paint_badge.text = "  %s  •  %s  " % [str(paint.name).to_upper(), kit_lbl]
 
 func _trigger_garage_sparks() -> void:
@@ -1663,7 +1687,7 @@ func _cycle_body_kit() -> void:
 	if not GameData.is_car_owned(GameData.selected_car_id):
 		return
 	var st := GameData.get_car_state(GameData.selected_car_id)
-	st.body_kit = (int(st.body_kit) + 1) % 3
+	st.body_kit = (int(st.body_kit) + 1) % 4
 	AudioManager.play_sfx("garage_wrench", -3.0)
 	_trigger_garage_sparks()
 	GameData.save_game()
@@ -4293,4 +4317,131 @@ func _run_v103_full_test() -> void:
 	assert(GameData.weapons.size() == 55, "FAIL: Weapons count changed!")
 	assert(AudioServer.get_bus_index("Music") != -1 and AudioServer.get_bus_index("SFX") != -1, "FAIL: NFS Audio buses missing!")
 	print("=== ALL v10.3.0 TESTS PASSED 100% ===")
+	get_tree().quit(0)
+
+
+# ==============================================================================
+# AUTOMATED v10.4.0 VISUAL POLISH, FLAMES, STREETLIGHTS & STABILITY TEST (--v104-test)
+# ==============================================================================
+func _run_v104_full_test() -> void:
+	print("=== STARTING v10.4.0 VISUAL POLISH & STABILITY FULL TEST ===")
+	await get_tree().create_timer(0.4).timeout
+	_finish_intro_video()
+	await get_tree().create_timer(0.2).timeout
+
+	if not GameData.signed_up:
+		GameData.sign_in_with_email("v104test@blackswan.io")
+	splash_panel.visible = false
+	menu_root.visible = true
+	_enter_garage()
+	await get_tree().create_timer(0.6).timeout
+
+	# 1) Verify Garage PAINT & BODY KIT visibly update shader uniforms + stance!
+	GameData.selected_car_id = "diablo_v12"
+	var st := GameData.get_car_state("diablo_v12")
+	st.color_idx = 0
+	st.body_kit = 0
+	_rebuild_garage_car()
+	await get_tree().create_timer(0.35).timeout
+	var sm := car_showcase_rect.material as ShaderMaterial
+	assert(sm != null, "FAIL: CarShowcaseRect missing ShaderMaterial!")
+	assert(absf(float(sm.get_shader_parameter("paint_strength")) - 0.0) < 0.01, "FAIL: Default color paint_strength should be 0.0!")
+
+	# Click PAINT -> Bugatti Racing Blue (index 1) + BODY KIT -> Tier 3 (PRO TRACK AERO)
+	_cycle_paint()
+	_cycle_body_kit()
+	_cycle_body_kit()
+	_cycle_body_kit()
+	await get_tree().create_timer(0.35).timeout
+	assert(int(st.color_idx) == 1, "FAIL: PAINT did not advance color_idx!")
+	assert(int(st.body_kit) == 3, "FAIL: BODY KIT did not reach tier 3!")
+	assert(absf(float(sm.get_shader_parameter("paint_strength")) - 1.0) < 0.01, "FAIL: PAINT did not activate shader paint_strength = 1.0!")
+	assert(int(sm.get_shader_parameter("body_kit_tier")) == 3, "FAIL: BODY KIT did not set shader body_kit_tier = 3!")
+	assert(car_showcase_rect.scale.x > 1.05, "FAIL: BODY KIT tier 3 did not widen stance!")
+	await _v95_shot("preview-v10.4-garage-paint.png")
+	print("PASS [1] Garage PAINT shader + 4-tier BODY KIT verified!")
+
+	# 2) Starting Grid at 0 KM/H — verify ZERO exhaust flames + realistic OEM rival cars
+	GameData.current_level = 1
+	_start_selected_race()
+	await get_tree().create_timer(0.45).timeout
+	var flames: Node3D = race_ctrl.player_car.get_node_or_null("Visual/JetFlames")
+	assert(flames != null, "FAIL: Missing Visual/JetFlames on player car!")
+	assert(flames.visible == false, "FAIL: Exhaust flames MUST be OFF at 0 KM/H on starting grid!")
+	await _v95_shot("preview-v10.4-race-grid-noflame.png")
+	print("PASS [2] Starting grid 0 KM/H ZERO exhaust flames verified!")
+
+	# 3) Level 98 Neon Night Metropolis — verify streetlights + light pools + crisp night visibility
+	_enter_garage()
+	await get_tree().create_timer(0.3).timeout
+	GameData.unlocked_level = 100
+	GameData.current_level = 98
+	_start_selected_race()
+	await get_tree().create_timer(0.45).timeout
+	var night_poles := race_ctrl.track_root.get_node_or_null("HighwayStreetlightPoles") as MultiMeshInstance3D
+	var night_pools := race_ctrl.track_root.get_node_or_null("HighwayStreetlightPools") as MultiMeshInstance3D
+	assert(night_poles != null and night_poles.multimesh.instance_count >= 40, "FAIL: Night track missing dual-side HighwayStreetlightPoles!")
+	assert(night_pools != null and night_pools.multimesh.instance_count >= 40, "FAIL: Night track missing HighwayStreetlightPools!")
+	# Advance into driving without boost — flames still OFF!
+	race_ctrl.countdown_active = false
+	if countdown_lbl != null:
+		countdown_lbl.visible = false
+	race_ctrl.player_speed = 42.0
+	race_ctrl.player_z = -145.0
+	await get_tree().create_timer(0.35).timeout
+	var nf: Node3D = race_ctrl.player_car.get_node_or_null("Visual/JetFlames")
+	assert(nf != null and nf.visible == false, "FAIL: Exhaust flames should be OFF during normal cruise without boost!")
+	await _v95_shot("preview-v10.4-race-night-lights.png")
+	print("PASS [3] Level 98 Neon Night streetlights (%d) + light pools verified!" % night_poles.multimesh.instance_count)
+
+	# 4) Level 5 Desert Dusk Expressway — verify warm streetlights + boost flames ON ONLY during active Nitro!
+	_enter_garage()
+	await get_tree().create_timer(0.3).timeout
+	GameData.current_level = 5
+	_start_selected_race()
+	await get_tree().create_timer(0.45).timeout
+	var dusk_poles := race_ctrl.track_root.get_node_or_null("HighwayStreetlightPoles") as MultiMeshInstance3D
+	var dusk_pools := race_ctrl.track_root.get_node_or_null("HighwayStreetlightPools") as MultiMeshInstance3D
+	assert(dusk_poles != null and dusk_poles.multimesh.instance_count >= 40, "FAIL: Dusk track missing HighwayStreetlightPoles!")
+	assert(dusk_pools != null and dusk_pools.multimesh.instance_count >= 40, "FAIL: Dusk track missing HighwayStreetlightPools!")
+	race_ctrl.countdown_active = false
+	if countdown_lbl != null:
+		countdown_lbl.visible = false
+	race_ctrl.player_speed = 58.0
+	race_ctrl.player_z = -165.0
+	race_ctrl.boost_timer = 3.0
+	await get_tree().create_timer(0.25).timeout
+	var df: Node3D = race_ctrl.player_car.get_node_or_null("Visual/JetFlames")
+	assert(df != null and df.visible == true, "FAIL: Exhaust flames MUST turn ON during active 3X JET BOOST!")
+	await _v95_shot("preview-v10.4-race-dusk-lights.png")
+	# Immediately shut boost off & brake -> flames must turn OFF!
+	race_ctrl.boost_timer = 0.0
+	race_ctrl.player_speed = 0.0
+	await get_tree().create_timer(0.15).timeout
+	assert(df.visible == false, "FAIL: Exhaust flames did not shut OFF after stopping!")
+	print("PASS [4] Desert Dusk streetlights + dynamic Nitro flame ON/OFF verified!")
+
+	# 5) 5-Race Budget Android HIGH Stability Check (VRAM <= 65 MB, ORPHANS = 0)
+	GameData.graphics_quality = "HIGH"
+	var max_vram := 0.0
+	var test_levels := [1, 2, 3, 5, 98]
+	for lv in test_levels:
+		_enter_garage()
+		await get_tree().create_timer(0.25).timeout
+		GameData.current_level = lv
+		_start_selected_race()
+		await get_tree().create_timer(0.45).timeout
+		var vram_mb := Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / (1024.0 * 1024.0)
+		var ram_mb := OS.get_static_memory_usage() / (1024.0 * 1024.0)
+		var orphans := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
+		max_vram = maxf(max_vram, vram_mb)
+		print("STABILITY_L%d: VRAM=%.2fMB RAM=%.2fMB ORPHANS=%d" % [lv, vram_mb, ram_mb, orphans])
+		assert(orphans == 0, "FAIL: Orphan node leak detected on Level %d!" % lv)
+	_enter_garage()
+	await get_tree().create_timer(0.25).timeout
+	var final_orphans := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
+	print("V104_SUMMARY: MAX_VRAM=%.2fMB FINAL_ORPHANS=%d" % [max_vram, final_orphans])
+	assert(max_vram <= 65.0, "FAIL: MAX_VRAM %.2f MB exceeded 65 MB limit!" % max_vram)
+	assert(final_orphans == 0, "FAIL: Final orphan nodes = %d!" % final_orphans)
+	print("=== ALL v10.4.0 TESTS PASSED 100%% ===")
 	get_tree().quit(0)

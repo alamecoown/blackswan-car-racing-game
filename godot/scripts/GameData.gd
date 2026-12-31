@@ -60,7 +60,8 @@ const PAINT_PALETTE := [
 	{"name": "Pagani Obsidian Carbon", "primary": Color(0.08, 0.09, 0.12), "accent": Color(1.0, 0.22, 0.10)},
 	{"name": "Porsche GT Silver", "primary": Color(0.68, 0.72, 0.77), "accent": Color(1.0, 0.38, 0.05)},
 	{"name": "Koenigsegg Pearl White", "primary": Color(0.90, 0.92, 0.96), "accent": Color(0.05, 0.52, 0.95)},
-	{"name": "Aston Racing Green", "primary": Color(0.03, 0.26, 0.12), "accent": Color(0.96, 0.74, 0.14)}
+	{"name": "Aston Racing Green", "primary": Color(0.03, 0.26, 0.12), "accent": Color(0.96, 0.74, 0.14)},
+	{"name": "Blackswan Royal Violet", "primary": Color(0.28, 0.06, 0.46), "accent": Color(0.95, 0.76, 0.20)}
 ]
 
 const CAR_CATALOG := [
@@ -125,32 +126,36 @@ const BIOMES := [
 	{
 		"name": "Sunset Canyon Highway",
 		"hdri": "res://assets/hdri/sunset_canyon_2026.jpg",
-		"sky_energy": 1.15,
-		"sun_color": Color(1.0, 0.66, 0.36),
-		"sun_energy": 1.75,
+		"sky_energy": 1.18,
+		"sun_color": Color(1.0, 0.70, 0.42),
+		"sun_energy": 1.78,
 		"sun_pitch": -18.0,
 		"sun_yaw": -45.0,
-		"fog_color": Color(0.88, 0.56, 0.38),
-		"fog_density": 0.00065,
+		"fog_color": Color(0.88, 0.58, 0.40),
+		"fog_density": 0.00058,
 		"ocean": false,
 		"city": false,
 		"terrain_tex": "sand",
-		"night": false
+		"night": false,
+		"dusk": true,
+		"streetlights": true
 	},
 	{
 		"name": "Neon Night Metropolis",
 		"hdri": "res://assets/hdri/night_metropolis_2026.jpg",
-		"sky_energy": 0.95,
-		"sun_color": Color(0.55, 0.70, 1.0),
-		"sun_energy": 0.95,
+		"sky_energy": 1.12,
+		"sun_color": Color(0.68, 0.80, 1.0),
+		"sun_energy": 1.28,
 		"sun_pitch": -42.0,
 		"sun_yaw": 25.0,
-		"fog_color": Color(0.06, 0.10, 0.22),
-		"fog_density": 0.0008,
+		"fog_color": Color(0.10, 0.16, 0.32),
+		"fog_density": 0.00058,
 		"ocean": true,
 		"city": true,
 		"terrain_tex": "grass",
-		"night": true
+		"night": true,
+		"dusk": false,
+		"streetlights": true
 	},
 	{
 		"name": "Alpine Mountain Pass",
@@ -170,17 +175,19 @@ const BIOMES := [
 	{
 		"name": "Desert Dusk Expressway",
 		"hdri": "res://assets/hdri/desert_dusk_2026.jpg",
-		"sky_energy": 1.1,
-		"sun_color": Color(1.0, 0.75, 0.48),
-		"sun_energy": 1.65,
+		"sky_energy": 1.15,
+		"sun_color": Color(1.0, 0.76, 0.50),
+		"sun_energy": 1.72,
 		"sun_pitch": -22.0,
 		"sun_yaw": 55.0,
 		"fog_color": Color(0.78, 0.58, 0.42),
-		"fog_density": 0.0007,
+		"fog_density": 0.00060,
 		"ocean": false,
 		"city": true,
 		"terrain_tex": "sand",
-		"night": false
+		"night": false,
+		"dusk": true,
+		"streetlights": true
 	}
 ]
 

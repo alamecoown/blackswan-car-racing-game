@@ -37,8 +37,27 @@ static func get_road_curvature(z: float, seed_val: float, amp: float, style: int
 	var xp := get_road_x(z - 10.0, seed_val, amp, style)
 	return (xp - 2.0 * x0 + xm) / 100.0
 
+static var _light_pool_tex: ImageTexture = null
+
+static func _get_light_pool_tex() -> ImageTexture:
+	if _light_pool_tex != null:
+		return _light_pool_tex
+	var sz := 64
+	var img := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
+	for y in range(sz):
+		var ny := (float(y) + 0.5) / float(sz) * 2.0 - 1.0
+		for x in range(sz):
+			var nx := (float(x) + 0.5) / float(sz) * 2.0 - 1.0
+			var r := sqrt(nx * nx + ny * ny)
+			var falloff := clampf(1.0 - r, 0.0, 1.0)
+			var alpha := falloff * falloff * (1.25 - 0.25 * r)
+			img.set_pixel(x, y, Color(1.0, 1.0, 1.0, clampf(alpha, 0.0, 1.0)))
+	_light_pool_tex = ImageTexture.create_from_image(img)
+	return _light_pool_tex
+
 static func setup_environment(world_env: WorldEnvironment, sun: DirectionalLight3D, biome: Dictionary, quality: String) -> void:
 	var is_night: bool = bool(biome.get("night", false))
+	var is_dusk: bool = bool(biome.get("dusk", false))
 	var is_showroom: bool = bool(biome.get("showroom", false))
 	var is_low: bool = (quality == "LOW")
 	var is_ultra: bool = (quality == "ULTRA") and (not GameData.is_budget_android())
@@ -68,12 +87,14 @@ static func setup_environment(world_env: WorldEnvironment, sun: DirectionalLight
 	if is_showroom:
 		env.ambient_light_energy = 0.55
 	elif is_night:
-		env.ambient_light_energy = 0.68
+		env.ambient_light_energy = 0.88
+	elif is_dusk:
+		env.ambient_light_energy = 0.80
 	else:
 		env.ambient_light_energy = 0.58
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.05 if is_showroom else (1.02 if not is_night else 1.10)
+	env.tonemap_exposure = 1.05 if is_showroom else (1.16 if is_night else (1.08 if is_dusk else 1.02))
 	env.tonemap_white = 5.4
 
 	# Adaptive 4-Tier Quality:
@@ -101,7 +122,9 @@ static func setup_environment(world_env: WorldEnvironment, sun: DirectionalLight
 	if is_showroom:
 		sun.light_energy = 1.45
 	elif is_night:
-		sun.light_energy = 0.95
+		sun.light_energy = 1.28
+	elif is_dusk:
+		sun.light_energy = clampf(float(biome.get("sun_energy", 1.75)) * 0.90, 1.32, 1.66)
 	else:
 		sun.light_energy = clampf(float(biome.get("sun_energy", 1.8)) * 0.88, 1.35, 1.68)
 	sun.rotation_degrees = Vector3(float(biome.get("sun_pitch", -34.0)), float(biome.get("sun_yaw", 38.0)), 0.0)
@@ -123,6 +146,8 @@ static func build_race_track(parent: Node3D, level_cfg: Dictionary, quality: Str
 	var amp: float = float(level_cfg.curve_amp)
 	var style: int = int(level_cfg.get("curve_style", 0))
 	var is_night: bool = bool(biome.get("night", false))
+	var is_dusk: bool = bool(biome.get("dusk", false))
+	var has_streetlights: bool = bool(biome.get("streetlights", is_night or is_dusk))
 	var is_desert: bool = (biome.get("terrain_tex", "grass") == "sand")
 	var road_half_w := 12.0
 
@@ -338,7 +363,7 @@ static func build_race_track(parent: Node3D, level_cfg: Dictionary, quality: Str
 		_build_city_skyline(parent, track_len, is_night, seed_val, amp, style)
 
 	# --- 6. Coastal Palm Trees, Layered Hillside Foliage, Overhead Steel-Truss LED Gantries & Street Lamps ---
-	_build_coastal_foliage_and_furniture(parent, track_len, seed_val, amp, style, is_desert, is_night)
+	_build_coastal_foliage_and_furniture(parent, track_len, seed_val, amp, style, is_desert, is_night, is_dusk, has_streetlights)
 
 	# --- 7. 2026 STEPPED 3D STADIUM PAVILIONS WITH REAL 3D VOLUMETRIC SPECTATORS, STEEL-TRUSS GANTRIES & CHECKERED GRID! ---
 	_build_grandstand_complex(parent, -24.0, get_road_x(-24.0, seed_val, amp, style), "START  •  SUHAILA GRAND PRIX 2026", is_night, true, quality)
@@ -692,7 +717,7 @@ static func _build_city_skyline(parent: Node3D, track_len: float, is_night: bool
 	var beacon_mmi := MultiMeshInstance3D.new(); beacon_mmi.multimesh = mm_beacon; beacon_mmi.material_override = beacon_mat
 	parent.add_child(beacon_mmi)
 
-static func _build_coastal_foliage_and_furniture(parent: Node3D, track_len: float, seed_val: float, amp: float, style: int, is_desert: bool, is_night: bool) -> void:
+static func _build_coastal_foliage_and_furniture(parent: Node3D, track_len: float, seed_val: float, amp: float, style: int, is_desert: bool, is_night: bool, is_dusk: bool = false, has_streetlights: bool = false) -> void:
 	# 1. Lush Coastal Palm Trees with 8 Layered Fronds & Textured Bark Trunks
 	var palm_pos: Array[Vector3] = []
 	var z := 20.0
@@ -812,31 +837,76 @@ static func _build_coastal_foliage_and_furniture(parent: Node3D, track_len: floa
 	var gb_mmi := MultiMeshInstance3D.new(); gb_mmi.multimesh = g_beam_mm; gb_mmi.material_override = sign_m
 	parent.add_child(gb_mmi)
 
-	var pole_count := mini(150, int(track_len / 68.0))
+	# v10.4.0: Dual-Side Overhead Highway Streetlights + Luminous Asphalt Light-Pool Decals on ALL Sunset/Dusk/Night/Neon tracks!
+	var use_lit_highway := has_streetlights or is_night or is_dusk
+	var spacing := 28.0 if use_lit_highway else 68.0
+	var pairs := mini(240 if use_lit_highway else 120, int((track_len + 80.0) / spacing))
+	var total_poles := pairs * 2 if use_lit_highway else pairs
+
 	var pole_mm := MultiMesh.new(); pole_mm.transform_format = MultiMesh.TRANSFORM_3D
-	var pcyl := CylinderMesh.new(); pcyl.top_radius = 0.09; pcyl.bottom_radius = 0.15; pcyl.height = 8.6; pcyl.radial_segments = 6
-	pole_mm.mesh = pcyl; pole_mm.instance_count = pole_count
+	var pcyl := CylinderMesh.new(); pcyl.top_radius = 0.09; pcyl.bottom_radius = 0.16; pcyl.height = 8.8; pcyl.radial_segments = 6
+	pole_mm.mesh = pcyl; pole_mm.instance_count = total_poles
+
+	var arm_mm := MultiMesh.new(); arm_mm.transform_format = MultiMesh.TRANSFORM_3D
+	var abox := BoxMesh.new(); abox.size = Vector3(3.8, 0.16, 0.18)
+	arm_mm.mesh = abox; arm_mm.instance_count = total_poles
 
 	var lamp_mm := MultiMesh.new(); lamp_mm.transform_format = MultiMesh.TRANSFORM_3D
-	var lbox := BoxMesh.new(); lbox.size = Vector3(1.6, 0.22, 0.44)
-	lamp_mm.mesh = lbox; lamp_mm.instance_count = pole_count
+	var lbox := BoxMesh.new(); lbox.size = Vector3(1.85, 0.24, 0.56)
+	lamp_mm.mesh = lbox; lamp_mm.instance_count = total_poles
 
-	for pi in range(pole_count):
-		var pz := 15.0 - float(pi) * 68.0
+	var pool_mm: MultiMesh = null
+	if use_lit_highway:
+		pool_mm = MultiMesh.new(); pool_mm.transform_format = MultiMesh.TRANSFORM_3D
+		var pmesh := PlaneMesh.new(); pmesh.size = Vector2(14.5, 17.5)
+		pool_mm.mesh = pmesh; pool_mm.instance_count = total_poles
+
+	var idx_p := 0
+	for pi in range(pairs):
+		var pz := 18.0 - float(pi) * spacing
 		var prx := get_road_x(pz, seed_val, amp, style)
-		pole_mm.set_instance_transform(pi, Transform3D(Basis.IDENTITY, Vector3(prx + 14.4, 4.3, pz)))
-		lamp_mm.set_instance_transform(pi, Transform3D(Basis.IDENTITY, Vector3(prx + 13.4, 8.55, pz)))
+		var pyaw := get_road_heading(pz, seed_val, amp, style)
+		var pb := Basis(Vector3.UP, pyaw)
+		var base_pos := Vector3(prx, 0.0, pz)
+		var sides: Array = [-1.0, 1.0] if use_lit_highway else [1.0]
+		for side in sides:
+			pole_mm.set_instance_transform(idx_p, Transform3D(pb, base_pos + pb * Vector3(side * 13.6, 4.4, 0.0)))
+			arm_mm.set_instance_transform(idx_p, Transform3D(pb, base_pos + pb * Vector3(side * 11.8, 8.70, 0.0)))
+			lamp_mm.set_instance_transform(idx_p, Transform3D(pb, base_pos + pb * Vector3(side * 10.1, 8.52, 0.0)))
+			if pool_mm != null:
+				pool_mm.set_instance_transform(idx_p, Transform3D(pb, base_pos + pb * Vector3(side * 5.6, 0.048, 0.0)))
+			idx_p += 1
 
-	var pole_mmi := MultiMeshInstance3D.new(); pole_mmi.multimesh = pole_mm; pole_mmi.material_override = steel_m
+	var pole_mmi := MultiMeshInstance3D.new(); pole_mmi.name = "HighwayStreetlightPoles"; pole_mmi.multimesh = pole_mm; pole_mmi.material_override = steel_m
+	pole_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(pole_mmi)
 
-	var lamp_mmi := MultiMeshInstance3D.new(); lamp_mmi.multimesh = lamp_mm
+	var arm_mmi := MultiMeshInstance3D.new(); arm_mmi.name = "HighwayStreetlightArms"; arm_mmi.multimesh = arm_mm; arm_mmi.material_override = steel_m
+	arm_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(arm_mmi)
+
+	var lamp_mmi := MultiMeshInstance3D.new(); lamp_mmi.name = "HighwayStreetlightFixtures"; lamp_mmi.multimesh = lamp_mm
 	var lmat := StandardMaterial3D.new()
 	lmat.albedo_color = Color(0.96, 0.98, 1.0); lmat.emission_enabled = true
-	lmat.emission = Color(0.85, 0.94, 1.0) if is_night else Color(1.0, 0.94, 0.80)
-	lmat.emission_energy_multiplier = 4.5 if is_night else 2.2
+	lmat.emission = Color(0.84, 0.94, 1.0) if is_night else Color(1.0, 0.88, 0.68)
+	lmat.emission_energy_multiplier = 4.2 if is_night else (3.6 if is_dusk else 1.8)
 	lamp_mmi.material_override = lmat
+	lamp_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(lamp_mmi)
+
+	if pool_mm != null:
+		var pool_mmi := MultiMeshInstance3D.new(); pool_mmi.name = "HighwayStreetlightPools"; pool_mmi.multimesh = pool_mm
+		var pmat := StandardMaterial3D.new()
+		pmat.albedo_texture = _get_light_pool_tex()
+		pmat.albedo_color = Color(0.82, 0.92, 1.0, 0.36) if is_night else Color(1.0, 0.92, 0.78, 0.32)
+		pmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		pmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		pmat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		pmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		pool_mmi.material_override = pmat
+		pool_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(pool_mmi)
 
 static func _build_spectator_body_mesh() -> ArrayMesh:
 	# Sculpted 3D volumetric human torso + shoulders + cheering arms (zero flat billboard!)

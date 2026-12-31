@@ -90,6 +90,7 @@ var _last_fire_ms: int = -1000
 var _current_gear: int = 1
 var _virtual_rpm: float = 0.15
 var _was_boosting: bool = false
+var _backfire_flame_t: float = 0.0
 var _last_horn_ms: int = -1000
 var _last_near_miss_ms: int = -1000
 var _last_traffic_honk_ms: int = -1000
@@ -130,7 +131,7 @@ func start_race(lvl: int, env_node: WorldEnvironment, sun_node: DirectionalLight
 	var paint: Dictionary = GameData.PAINT_PALETTE[int(st.color_idx) % GameData.PAINT_PALETTE.size()]
 	var pc_meta := GameData.get_car_meta(car_id)
 	player_car = CarBuilder.build_supercar(paint.primary, paint.accent, false, 1.0, int(st.body_kit), true, str(pc_meta.get("model", "sport")), int(pc_meta.get("spoiler", 0)))
-	CarBuilder.set_headlight_beams(player_car, bool(level_cfg.biome.get("night", false)))
+	CarBuilder.set_headlight_beams(player_car, bool(level_cfg.biome.get("night", false)) or bool(level_cfg.biome.get("dusk", false)))
 	track_root.add_child(player_car)
 
 	max_base_speed = 64.0 + float(stats.top_speed) * 0.42
@@ -190,6 +191,7 @@ func clear_race() -> void:
 	_current_gear = 1
 	_virtual_rpm = 0.15
 	_was_boosting = false
+	_backfire_flame_t = 0.0
 	_police_chase_state = 0
 	_prev_nearest_police_dist = 999.0
 	_nearest_police_dist = 999.0
@@ -217,16 +219,17 @@ func clear_race() -> void:
 		world_env.environment = null
 
 func _spawn_rivals() -> void:
+	# v10.4.0 Authentic Deep OEM Automotive Colors (zero cartoon/candy neon toy look!)
 	var rival_colors := [
-		[Color(0.08, 0.35, 0.92), Color(0.2, 0.85, 1.0)],
-		[Color(0.30, 0.85, 0.14), Color(0.1, 0.1, 0.12)],
-		[Color(0.88, 0.12, 0.16), Color(1.0, 0.8, 0.1)],
-		[Color(0.95, 0.65, 0.08), Color(0.12, 0.12, 0.15)],
-		[Color(0.55, 0.15, 0.85), Color(0.95, 0.7, 1.0)],
-		[Color(0.94, 0.95, 0.98), Color(0.1, 0.45, 0.95)],
-		[Color(0.12, 0.75, 0.68), Color(0.9, 0.95, 1.0)],
-		[Color(0.92, 0.25, 0.55), Color(0.15, 0.15, 0.18)],
-		[Color(0.25, 0.28, 0.34), Color(1.0, 0.38, 0.05)]
+		[Color(0.62, 0.66, 0.71), Color(0.88, 0.24, 0.08)], # Deep Metallic Silver
+		[Color(0.18, 0.20, 0.24), Color(0.95, 0.52, 0.08)], # Gunmetal Charcoal
+		[Color(0.66, 0.04, 0.06), Color(0.96, 0.78, 0.16)], # Rosso Scuderia Dark Red
+		[Color(0.04, 0.17, 0.46), Color(0.75, 0.82, 0.90)], # Sapphire Metallic Blue
+		[Color(0.06, 0.07, 0.09), Color(0.92, 0.16, 0.10)], # Obsidian Black
+		[Color(0.84, 0.86, 0.90), Color(0.12, 0.36, 0.78)], # Pearl White
+		[Color(0.03, 0.22, 0.11), Color(0.92, 0.74, 0.18)], # British Racing Green
+		[Color(0.56, 0.44, 0.28), Color(0.14, 0.14, 0.16)], # Champagne Bronze
+		[Color(0.58, 0.24, 0.08), Color(0.16, 0.16, 0.18)]  # Burnished Copper
 	]
 	var names := ["NovaGT", "ApexKing", "ViperX", "TurboZ", "DesertFox", "CyberRacer", "DriftLord", "SkylinePro", "NitroQueen"]
 	var count := 9
@@ -810,11 +813,25 @@ func _update_player_transform(delta: float) -> void:
 	if not countdown_active and player_speed > 28.0 and (absf(cur_steer) > 0.55 or on_curb) and int(_flash_t * 14.0) != int((_flash_t - delta) * 14.0):
 		_spawn_drift_puff(player_car.position + Vector3(0.0, 0.18, 2.05), on_curb)
 
-	# Scale twin rear jet flames dynamically
+	# v10.4.0: Speed & Boost Driven Exhaust Flames — ZERO fire when stopped, on grid, coasting, or braking!
+	_backfire_flame_t = maxf(0.0, _backfire_flame_t - delta)
 	var flames := player_car.get_node_or_null("Visual/JetFlames")
 	if flames:
-		var s := (1.55 + sin(_flash_t * 42.0) * 0.25) if boost_timer > 0.0 else (0.55 + (player_speed / max_base_speed) * 0.45)
-		flames.scale = Vector3(1.0, 1.0, s)
+		var is_braking := (joy_input.y > 0.35)
+		if countdown_active or player_speed < 8.0 or is_braking:
+			flames.visible = false
+			flames.scale = Vector3.ZERO
+		elif boost_timer > 0.0 and player_speed > 15.0:
+			flames.visible = true
+			var s := clampf(0.95 + (player_speed / maxf(10.0, max_base_speed)) * 0.65 + sin(_flash_t * 42.0) * 0.22, 0.80, 1.95)
+			flames.scale = Vector3(1.0, 1.0, s)
+		elif _backfire_flame_t > 0.0 and player_speed > 52.0:
+			flames.visible = true
+			var bf := clampf((_backfire_flame_t / 0.14) * 0.82, 0.18, 0.85)
+			flames.scale = Vector3(0.78, 0.78, bf)
+		else:
+			flames.visible = false
+			flames.scale = Vector3.ZERO
 
 	# Progressive damage visuals (smoke at <65% HP, fire at <45% HP)
 	var smoke: Node3D = player_car.get_node_or_null("Visual/DamageSmoke")
@@ -1285,9 +1302,13 @@ func _update_audio_loops(delta: float = 0.016) -> void:
 	if target_gear > _current_gear and player_speed > 16.0:
 		_current_gear = target_gear
 		AudioManager.play_gear_shift(true) # crisp turbo blow-off valve!
+		if player_speed > 52.0:
+			_backfire_flame_t = 0.14
 	elif target_gear < _current_gear:
 		_current_gear = target_gear
 		AudioManager.play_gear_shift(false) # punchy exhaust backfire pop!
+		if player_speed > 52.0:
+			_backfire_flame_t = 0.14
 
 	var gear_low := float(_current_gear - 1) / 3.85
 	var gear_span := 1.0 / 3.85
@@ -1609,9 +1630,9 @@ func _ensure_shared_vfx() -> void:
 func _spawn_civilian_traffic() -> void:
 	# Fixed 10-car zero-leak slow civilian highway traffic pool (starts past -340m, staggered cleanly so overtaking is always fair!)
 	var civ_colors := [
-		Color(0.90, 0.92, 0.95), Color(0.68, 0.72, 0.78), Color(0.22, 0.34, 0.52),
-		Color(0.92, 0.76, 0.14), Color(0.54, 0.16, 0.20), Color(0.32, 0.36, 0.40),
-		Color(0.84, 0.86, 0.88), Color(0.18, 0.44, 0.38), Color(0.76, 0.48, 0.22), Color(0.45, 0.48, 0.54)
+		Color(0.82, 0.85, 0.88), Color(0.58, 0.62, 0.67), Color(0.14, 0.22, 0.36),
+		Color(0.48, 0.42, 0.32), Color(0.46, 0.10, 0.14), Color(0.22, 0.24, 0.28),
+		Color(0.74, 0.77, 0.80), Color(0.12, 0.28, 0.24), Color(0.52, 0.32, 0.18), Color(0.34, 0.37, 0.42)
 	]
 	var lanes := [-7.4, -2.5, 2.5, 7.4]
 	var cur_z := -350.0

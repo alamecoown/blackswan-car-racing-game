@@ -26,7 +26,9 @@ static var _glass_mat: StandardMaterial3D = null
 static var _taillight_mat: StandardMaterial3D = null
 static var _headlight_mat: StandardMaterial3D = null
 static var _carbon_mat: StandardMaterial3D = null
-static var _titanium_mat: StandardMaterial3D = null
+static var _titanium_mat: StandardMaterial3D
+static var _tire_rubber_mat: StandardMaterial3D
+static var _dark_trim_mat: StandardMaterial3D = null
 static var _inner_flame_mat: StandardMaterial3D = null
 static var _outer_flame_mat: StandardMaterial3D = null
 static var _red_lamp_mat: StandardMaterial3D = null
@@ -88,15 +90,27 @@ static func _ensure_shared() -> void:
 	_beam_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	_beam_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 
-	# 2026 Obsidian Tinted Cockpit Glass
+	# v10.4.0 Deep Dark Smoked Automotive Glass
 	_glass_mat = StandardMaterial3D.new()
-	_glass_mat.albedo_color = Color(0.03, 0.05, 0.09, 0.80)
+	_glass_mat.albedo_color = Color(0.02, 0.03, 0.05, 0.88)
 	_glass_mat.metallic = 0.35
 	_glass_mat.roughness = 0.04
 	_glass_mat.clearcoat_enabled = true
 	_glass_mat.clearcoat = 1.0
 	_glass_mat.clearcoat_roughness = 0.03
 	_glass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+
+	# v10.4.0 Deep Matte Charcoal Rubber Tires
+	_tire_rubber_mat = StandardMaterial3D.new()
+	_tire_rubber_mat.albedo_color = Color(0.06, 0.06, 0.07)
+	_tire_rubber_mat.metallic = 0.0
+	_tire_rubber_mat.roughness = 0.88
+
+	# v10.4.0 Matte Dark Carbon / Aero Trim / Grille / Diffuser
+	_dark_trim_mat = StandardMaterial3D.new()
+	_dark_trim_mat.albedo_color = Color(0.07, 0.08, 0.09)
+	_dark_trim_mat.metallic = 0.22
+	_dark_trim_mat.roughness = 0.46
 
 	# Glowing Crimson LED Taillights
 	_taillight_mat = StandardMaterial3D.new()
@@ -171,19 +185,20 @@ static func _ensure_shared() -> void:
 	_net_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 
 static func _make_clearcoat_paint(col: Color) -> StandardMaterial3D:
-	# v10.2.0 Forza-Style Dual-Layer Automotive Clearcoat Metallic Paint with Fresnel Rim Gleam
+	# v10.4.0 Hyper-Realistic OEM Automotive Metallic + Clearcoat PBR (heavy painted metal, zero plastic toy look!)
 	var m := StandardMaterial3D.new()
-	m.albedo_color = col
 	var lum := col.r * 0.299 + col.g * 0.587 + col.b * 0.114
-	m.metallic = 0.78 if lum > 0.72 else 0.86
-	m.metallic_specular = 0.68
-	m.roughness = 0.15
+	var deepen := 0.84 if lum > 0.70 else 0.76
+	m.albedo_color = Color(col.r * deepen, col.g * deepen, col.b * deepen)
+	m.metallic = 0.84 if lum > 0.72 else 0.90
+	m.metallic_specular = 0.78
+	m.roughness = 0.24
 	m.clearcoat_enabled = true
 	m.clearcoat = 1.0
-	m.clearcoat_roughness = 0.04
+	m.clearcoat_roughness = 0.05
 	m.rim_enabled = true
-	m.rim = 0.36
-	m.rim_tint = 0.62
+	m.rim = 0.14
+	m.rim_tint = 0.35
 	return m
 
 static func _is_paint_material(mname: String, model_key: String) -> bool:
@@ -238,6 +253,10 @@ static func _apply_2026_materials(model: Node3D, model_key: String, primary_colo
 					nd.set_surface_override_material(si, caliper_mat)
 				elif ml.contains("lightemissive"):
 					nd.set_surface_override_material(si, _headlight_mat)
+				elif ml.contains("tire") or ml.contains("tyre") or ml.contains("rubber"):
+					nd.set_surface_override_material(si, _tire_rubber_mat)
+				elif ml.contains("grille") or ml.contains("diffuser") or ml.contains("vent") or ml.contains("plastic") or ml.contains("black_trim"):
+					nd.set_surface_override_material(si, _dark_trim_mat)
 				elif om is StandardMaterial3D:
 					# Boost metallic/clearcoat sheen subtly on carbon & painted trims without overwriting textures
 					if ml.contains("carbon"):
@@ -297,14 +316,17 @@ static func build_supercar(primary_color: Color, accent_color: Color, is_police:
 			tip.position = Vector3(sx, 0.32, 2.24)
 			visual.add_child(tip)
 
-		# Sleek tapered nitro flames (hidden in Garage, flaring on 3X JET BOOST in race!)
+		# v10.4.0: Tapered nitro flames anchored directly at exhaust tips (z=2.24) & initialized OFF until boost/shift!
 		var flame_group := Node3D.new()
 		flame_group.name = "JetFlames"
+		flame_group.position = Vector3(0.0, 0.32, 2.24)
+		flame_group.visible = false
+		flame_group.scale = Vector3.ZERO
 		visual.add_child(flame_group)
 		for side in [-1.0, 1.0]:
 			var outer := MeshInstance3D.new()
 			var oc := CylinderMesh.new()
-			oc.top_radius = 0.095
+			oc.top_radius = 0.105
 			oc.bottom_radius = 0.006
 			oc.height = 1.25
 			oc.radial_segments = 10
@@ -312,12 +334,12 @@ static func build_supercar(primary_color: Color, accent_color: Color, is_police:
 			outer.material_override = _outer_flame_mat
 			outer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			outer.rotation_degrees = Vector3(-90, 0, 0)
-			outer.position = Vector3(side * 0.29, 0.32, 2.92)
+			outer.position = Vector3(side * 0.29, 0.0, 0.62)
 			flame_group.add_child(outer)
 
 			var inner := MeshInstance3D.new()
 			var ic := CylinderMesh.new()
-			ic.top_radius = 0.055
+			ic.top_radius = 0.062
 			ic.bottom_radius = 0.004
 			ic.height = 0.85
 			ic.radial_segments = 8
@@ -325,28 +347,40 @@ static func build_supercar(primary_color: Color, accent_color: Color, is_police:
 			inner.material_override = _inner_flame_mat
 			inner.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			inner.rotation_degrees = Vector3(-90, 0, 0)
-			inner.position = Vector3(side * 0.29, 0.32, 2.74)
+			inner.position = Vector3(side * 0.29, 0.0, 0.42)
 			flame_group.add_child(inner)
 
-		# Subtle Ground Underglow Accent Strip (Body Kit >= 1 adds sleek neon rim!)
+		# v10.4.0 Synced 4-Tier 3D Body Kit Upgrades (1: Carbon GT Aero, 2: Widebody Twin-Turbo, 3: Pro Track Aero)
 		if body_kit >= 1:
+			# Carbon front aero splitter + sleek underglow accent strip
+			var splitter := MeshInstance3D.new()
+			var spm := BoxMesh.new(); spm.size = Vector3(2.02, 0.05, 0.42)
+			splitter.mesh = spm; splitter.material_override = _carbon_mat
+			splitter.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			splitter.position = Vector3(0.0, 0.13, -2.26)
+			visual.add_child(splitter)
+			var ug_col := Color(1.0, 0.56, 0.12) if body_kit == 1 else (Color(0.08, 0.84, 1.0) if body_kit == 2 else Color(1.0, 0.22, 0.10))
 			var ug_mat := StandardMaterial3D.new()
-			ug_mat.albedo_color = accent_color
+			ug_mat.albedo_color = ug_col
 			ug_mat.emission_enabled = true
-			ug_mat.emission = accent_color
-			ug_mat.emission_energy_multiplier = 2.6
+			ug_mat.emission = ug_col
+			ug_mat.emission_energy_multiplier = 2.6 if body_kit < 3 else 3.2
 			for side in [-1.0, 1.0]:
 				var ug := MeshInstance3D.new()
 				var ugm := BoxMesh.new()
-				ugm.size = Vector3(0.035, 0.025, 2.20)
+				ugm.size = Vector3(0.04, 0.028, 2.35)
 				ug.mesh = ugm
 				ug.material_override = ug_mat
 				ug.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				ug.position = Vector3(side * 0.94, 0.09, 0.05)
+				ug.position = Vector3(side * 0.96, 0.09, 0.05)
 				visual.add_child(ug)
 
-		# Optional Body-Kit Swan-Neck Carbon GT Wing (only when user upgrades Body Kit >= 2 on models without huge wing)
-		if body_kit >= 2 and model_key in ["bugatti", "koenigsegg", "lemans_gt"]:
+		# Tier 2+: Widebody stance + Swan-Neck Carbon GT Wing
+		if body_kit >= 2:
+			var glb_m := visual.get_node_or_null("GLBModel")
+			if glb_m != null:
+				glb_m.scale.x *= (1.06 if body_kit >= 3 else 1.04)
+		if body_kit >= 2 and (model_key in ["bugatti", "koenigsegg", "lemans_gt"] or body_kit >= 3):
 			var blade := MeshInstance3D.new()
 			var bm := BoxMesh.new()
 			bm.size = Vector3(1.88, 0.04, 0.28)
@@ -661,14 +695,14 @@ static func _ensure_traffic_models() -> void:
 			_traffic_scenes.append(sc)
 
 	_traffic_glass_mat = StandardMaterial3D.new()
-	_traffic_glass_mat.albedo_color = Color(0.04, 0.06, 0.11, 0.84)
-	_traffic_glass_mat.metallic = 0.55; _traffic_glass_mat.roughness = 0.05
+	_traffic_glass_mat.albedo_color = Color(0.02, 0.03, 0.05, 0.88)
+	_traffic_glass_mat.metallic = 0.35; _traffic_glass_mat.roughness = 0.04
 	_traffic_glass_mat.clearcoat_enabled = true; _traffic_glass_mat.clearcoat = 1.0
 	_traffic_glass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 
 	_traffic_wheel_mat = StandardMaterial3D.new()
-	_traffic_wheel_mat.albedo_color = Color(0.18, 0.19, 0.22)
-	_traffic_wheel_mat.metallic = 0.68; _traffic_wheel_mat.roughness = 0.30
+	_traffic_wheel_mat.albedo_color = Color(0.06, 0.06, 0.07)
+	_traffic_wheel_mat.metallic = 0.0; _traffic_wheel_mat.roughness = 0.88
 
 	_traffic_optics_mat = StandardMaterial3D.new()
 	_traffic_optics_mat.albedo_color = Color(0.95, 0.97, 1.0)
