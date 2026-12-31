@@ -63,52 +63,52 @@ const PAINT_PALETTE := [
 ]
 
 const CAR_CATALOG := [
-	{"id": "diablo_v12", "name": "Diablo V12", "tier": "STARTER", "free": true, "price": 0, "default_color": 0, "model": "sport", "spoiler": 0,
+	{"id": "diablo_v12", "name": "Diablo V12", "tier": "STARTER", "free": true, "price": 0, "default_color": 0, "model": "ferrari", "spoiler": 0,
 		"base_torque": 62, "base_top_speed": 68, "base_avg_speed": 64, "base_booster": 66, "desc": "Flagship silver & orange twin-jet hypercar."},
-	{"id": "shadow_phantom", "name": "Shadow Phantom", "tier": "STARTER", "free": true, "price": 0, "default_color": 4, "model": "coupe", "spoiler": 1,
+	{"id": "shadow_phantom", "name": "Shadow Phantom", "tier": "STARTER", "free": true, "price": 0, "default_color": 4, "model": "widebody", "spoiler": 1,
 		"base_torque": 70, "base_top_speed": 66, "base_avg_speed": 68, "base_booster": 62, "desc": "Stealth matte coupe built for police chases."},
-	{"id": "valkyrie_gtr", "name": "Valkyrie GT-R", "tier": "STARTER", "free": true, "price": 0, "default_color": 1, "model": "sport", "spoiler": 2,
+	{"id": "valkyrie_gtr", "name": "Valkyrie GT-R", "tier": "STARTER", "free": true, "price": 0, "default_color": 1, "model": "lemans_gt", "spoiler": 2,
 		"base_torque": 68, "base_top_speed": 70, "base_avg_speed": 67, "base_booster": 64, "desc": "Midnight blue track interceptor with razor handling."},
-	{"id": "apex_veneno", "name": "Apex Veneno", "tier": "PRO", "free": false, "price": 150000, "default_color": 3, "model": "sport", "spoiler": 1,
+	{"id": "apex_veneno", "name": "Apex Veneno", "tier": "PRO", "free": false, "price": 150000, "default_color": 3, "model": "pagani", "spoiler": 1,
 		"base_torque": 66, "base_top_speed": 73, "base_avg_speed": 65, "base_booster": 70, "desc": "Venom lime aero-blade with wild boost."},
-	{"id": "solaris_huracan", "name": "Solaris Huracan", "tier": "PRO", "free": false, "price": 220000, "default_color": 7, "model": "coupe", "spoiler": 0,
+	{"id": "solaris_huracan", "name": "Solaris Huracan", "tier": "PRO", "free": false, "price": 220000, "default_color": 7, "model": "ferrari", "spoiler": 0,
 		"base_torque": 72, "base_top_speed": 71, "base_avg_speed": 70, "base_booster": 68, "desc": "Solar gold V10 screamer with relentless pull."},
-	{"id": "blackswan_hyperion", "name": "Blackswan Hyperion", "tier": "ELITE", "free": false, "price": 300000, "default_color": 5, "model": "sport", "spoiler": 2,
+	{"id": "blackswan_hyperion", "name": "Blackswan Hyperion", "tier": "ELITE", "free": false, "price": 300000, "default_color": 5, "model": "koenigsegg", "spoiler": 2,
 		"base_torque": 70, "base_top_speed": 76, "base_avg_speed": 69, "base_booster": 74, "desc": "Royal violet hypercar from the Blackswan works."},
-	{"id": "cobra_venom_f5", "name": "Cobra Venom F5", "tier": "ELITE", "free": false, "price": 400000, "default_color": 2, "model": "coupe", "spoiler": 2,
+	{"id": "cobra_venom_f5", "name": "Cobra Venom F5", "tier": "ELITE", "free": false, "price": 400000, "default_color": 2, "model": "lemans_gt", "spoiler": 2,
 		"base_torque": 76, "base_top_speed": 78, "base_avg_speed": 72, "base_booster": 70, "desc": "Crimson top-speed monster with twin turbines."},
-	{"id": "mirage_jesko", "name": "Mirage Jesko", "tier": "ELITE", "free": false, "price": 520000, "default_color": 6, "model": "sport", "spoiler": 0,
+	{"id": "mirage_jesko", "name": "Mirage Jesko", "tier": "ELITE", "free": false, "price": 520000, "default_color": 6, "model": "koenigsegg", "spoiler": 0,
 		"base_torque": 74, "base_top_speed": 80, "base_avg_speed": 75, "base_booster": 73, "desc": "Pearl white aero king of the long straights."},
-	{"id": "obsidian_chiron", "name": "Obsidian Chiron", "tier": "ELITE", "free": false, "price": 650000, "default_color": 4, "model": "coupe", "spoiler": 1,
+	{"id": "obsidian_chiron", "name": "Obsidian Chiron", "tier": "ELITE", "free": false, "price": 650000, "default_color": 4, "model": "bugatti", "spoiler": 1,
 		"base_torque": 82, "base_top_speed": 77, "base_avg_speed": 76, "base_booster": 72, "desc": "Quad-turbo torque titan in obsidian black."},
-	{"id": "vortex_aventador", "name": "Vortex Aventador", "tier": "ELITE", "free": false, "price": 800000, "default_color": 0, "model": "sport", "spoiler": 1,
+	{"id": "vortex_aventador", "name": "Vortex Aventador", "tier": "ELITE", "free": false, "price": 800000, "default_color": 0, "model": "pagani", "spoiler": 1,
 		"base_torque": 78, "base_top_speed": 81, "base_avg_speed": 74, "base_booster": 78, "desc": "Sharp-edged V12 with howling jet thrust."},
-	{"id": "titan_mclaren_p1", "name": "Titan McLaren P1", "tier": "LEGEND", "free": false, "price": 950000, "default_color": 1, "model": "coupe", "spoiler": 0,
+	{"id": "titan_mclaren_p1", "name": "Titan McLaren P1", "tier": "LEGEND", "free": false, "price": 950000, "default_color": 1, "model": "ferrari", "spoiler": 0,
 		"base_torque": 80, "base_top_speed": 82, "base_avg_speed": 80, "base_booster": 79, "desc": "Hybrid hypercar with instant electric torque."},
-	{"id": "kestrel_pagani_zonda", "name": "Kestrel Pagani Zonda", "tier": "LEGEND", "free": false, "price": 1150000, "default_color": 5, "model": "sport", "spoiler": 2,
+	{"id": "kestrel_pagani_zonda", "name": "Kestrel Pagani Zonda", "tier": "LEGEND", "free": false, "price": 1150000, "default_color": 5, "model": "pagani", "spoiler": 2,
 		"base_torque": 83, "base_top_speed": 80, "base_avg_speed": 79, "base_booster": 77, "desc": "Hand-built V12 art with quad exhausts."},
-	{"id": "eclipse_laferrari", "name": "Eclipse LaFerrari", "tier": "LEGEND", "free": false, "price": 1350000, "default_color": 2, "model": "sport", "spoiler": 0,
+	{"id": "eclipse_laferrari", "name": "Eclipse LaFerrari", "tier": "LEGEND", "free": false, "price": 1350000, "default_color": 2, "model": "ferrari", "spoiler": 0,
 		"base_torque": 81, "base_top_speed": 84, "base_avg_speed": 81, "base_booster": 82, "desc": "Crimson hybrid legend with active aero."},
-	{"id": "inferno_gt40", "name": "Inferno GT40", "tier": "LEGEND", "free": false, "price": 1600000, "default_color": 7, "model": "coupe", "spoiler": 1,
+	{"id": "inferno_gt40", "name": "Inferno GT40", "tier": "LEGEND", "free": false, "price": 1600000, "default_color": 7, "model": "lemans_gt", "spoiler": 1,
 		"base_torque": 86, "base_top_speed": 79, "base_avg_speed": 82, "base_booster": 76, "desc": "Le Mans endurance brute with brutal torque."},
-	{"id": "tempest_rimac", "name": "Tempest Rimac", "tier": "LEGEND", "free": false, "price": 1850000, "default_color": 1, "model": "sport", "spoiler": 1,
+	{"id": "tempest_rimac", "name": "Tempest Rimac", "tier": "LEGEND", "free": false, "price": 1850000, "default_color": 1, "model": "koenigsegg", "spoiler": 1,
 		"base_torque": 88, "base_top_speed": 83, "base_avg_speed": 80, "base_booster": 85, "desc": "Electric hypercar with lightning launch."},
-	{"id": "aether_koenigsegg", "name": "Aether Koenigsegg", "tier": "HYPER", "free": false, "price": 2100000, "default_color": 6, "model": "coupe", "spoiler": 2,
+	{"id": "aether_koenigsegg", "name": "Aether Koenigsegg", "tier": "HYPER", "free": false, "price": 2100000, "default_color": 6, "model": "koenigsegg", "spoiler": 2,
 		"base_torque": 84, "base_top_speed": 88, "base_avg_speed": 83, "base_booster": 84, "desc": "Megacar built to chase 400+ KM/H."},
-	{"id": "falcon_porsche_gt2", "name": "Falcon Porsche GT2", "tier": "HYPER", "free": false, "price": 2400000, "default_color": 3, "model": "sport", "spoiler": 2,
+	{"id": "falcon_porsche_gt2", "name": "Falcon Porsche GT2", "tier": "HYPER", "free": false, "price": 2400000, "default_color": 3, "model": "widebody", "spoiler": 2,
 		"base_torque": 85, "base_top_speed": 86, "base_avg_speed": 86, "base_booster": 82, "desc": "Rear-engine widowmaker tuned for corners."},
-	{"id": "nyx_aston_vulcan", "name": "Nyx Aston Vulcan", "tier": "HYPER", "free": false, "price": 2750000, "default_color": 4, "model": "coupe", "spoiler": 0,
+	{"id": "nyx_aston_vulcan", "name": "Nyx Aston Vulcan", "tier": "HYPER", "free": false, "price": 2750000, "default_color": 4, "model": "pagani", "spoiler": 0,
 		"base_torque": 87, "base_top_speed": 85, "base_avg_speed": 85, "base_booster": 86, "desc": "Track-only V12 with a giant swan-neck wing."},
-	{"id": "suhaila_sovereign", "name": "Suhaila Sovereign", "tier": "HYPER", "free": false, "price": 3100000, "default_color": 7, "model": "sport", "spoiler": 1,
+	{"id": "suhaila_sovereign", "name": "Suhaila Sovereign", "tier": "HYPER", "free": false, "price": 3100000, "default_color": 7, "model": "ferrari", "spoiler": 1,
 		"base_torque": 89, "base_top_speed": 88, "base_avg_speed": 86, "base_booster": 88, "desc": "Royal gold Suhaila flagship with quad jets."},
-	{"id": "blackswan_omega_x", "name": "Blackswan Omega X", "tier": "MYTHIC", "free": false, "price": 3500000, "default_color": 5, "model": "coupe", "spoiler": 2,
+	{"id": "blackswan_omega_x", "name": "Blackswan Omega X", "tier": "MYTHIC", "free": false, "price": 3500000, "default_color": 5, "model": "bugatti", "spoiler": 2,
 		"base_torque": 90, "base_top_speed": 90, "base_avg_speed": 88, "base_booster": 90, "desc": "Ultimate Blackswan prototype. Nothing faster."}
 ]
 
 const BIOMES := [
 	{
 		"name": "Coastal Ocean Overpass",
-		"hdri": "res://assets/hdri/alpine_day.jpg",
+		"hdri": "res://assets/hdri/coastal_day_2026.jpg",
 		"sky_energy": 1.25,
 		"sun_color": Color(1.0, 0.97, 0.90),
 		"sun_energy": 1.85,
@@ -123,7 +123,7 @@ const BIOMES := [
 	},
 	{
 		"name": "Sunset Canyon Highway",
-		"hdri": "res://assets/hdri/sunset_highway.jpg",
+		"hdri": "res://assets/hdri/sunset_canyon_2026.jpg",
 		"sky_energy": 1.15,
 		"sun_color": Color(1.0, 0.66, 0.36),
 		"sun_energy": 1.75,
@@ -138,7 +138,7 @@ const BIOMES := [
 	},
 	{
 		"name": "Neon Night Metropolis",
-		"hdri": "res://assets/hdri/night_city.jpg",
+		"hdri": "res://assets/hdri/night_metropolis_2026.jpg",
 		"sky_energy": 0.95,
 		"sun_color": Color(0.55, 0.70, 1.0),
 		"sun_energy": 0.95,
@@ -153,7 +153,7 @@ const BIOMES := [
 	},
 	{
 		"name": "Alpine Mountain Pass",
-		"hdri": "res://assets/hdri/alpine_day.jpg",
+		"hdri": "res://assets/hdri/coastal_day_2026.jpg",
 		"sky_energy": 1.2,
 		"sun_color": Color(0.98, 0.99, 1.0),
 		"sun_energy": 1.7,
@@ -168,7 +168,7 @@ const BIOMES := [
 	},
 	{
 		"name": "Desert Dusk Expressway",
-		"hdri": "res://assets/hdri/desert_dusk.jpg",
+		"hdri": "res://assets/hdri/desert_dusk_2026.jpg",
 		"sky_energy": 1.1,
 		"sun_color": Color(1.0, 0.75, 0.48),
 		"sun_energy": 1.65,
@@ -215,7 +215,7 @@ var races: int = 0
 var referrals: int = 0
 var friends: Array = ["ApexRacer99", "KarachiDrift", "DubaiNitro"]
 var selected_car_id: String = "diablo_v12"
-var graphics_quality: String = "HIGH" # ULTRA / HIGH / BALANCED
+var graphics_quality: String = "ULTRA" # ULTRA / HIGH / MEDIUM (auto-downgraded to HIGH on budget Android)
 var control_mode: String = "BIG_JOYSTICK" # BIG_JOYSTICK / PUBG_FLOATING / TOUCH_STEER
 var steer_sensitivity: String = "HIGH" # NORMAL / HIGH / TURBO
 var sound_enabled: bool = true
@@ -636,14 +636,52 @@ func _normalize_email(raw_email: String) -> String:
 func get_account_save_path(norm_email: String) -> String:
 	return "user://suhaila_acct_" + norm_email.sha256_text().substr(0, 16) + ".json"
 
+var _budget_android_cached: int = -1 # -1=unset, 0=modern/desktop, 1=budget Android
+
 func _is_android() -> bool:
 	return OS.has_feature("android") or OS.get_name() == "Android"
 
+func is_budget_android() -> bool:
+	if _budget_android_cached != -1:
+		return _budget_android_cached == 1
+	if not _is_android():
+		_budget_android_cached = 0
+		return false
+	var budget := false
+	var adapter := RenderingServer.get_video_adapter_name().to_lower()
+	for weak_gpu in ["powervr", "ge8320", "ge8300", "mali-g52", "mali-g31", "mali-t", "adreno (tm) 5", "adreno (tm) 4", "adreno (tm) 3", "adreno 5", "adreno 4", "adreno 3"]:
+		if adapter.contains(weak_gpu):
+			budget = true
+			break
+	if not budget and FileAccess.file_exists("/proc/meminfo"):
+		var mf := FileAccess.open("/proc/meminfo", FileAccess.READ)
+		if mf != null:
+			var txt := mf.get_as_text()
+			mf.close()
+			for line in txt.split("\n"):
+				if line.begins_with("MemTotal:"):
+					var parts := line.replace("MemTotal:", "").strip_edges().split(" ", false)
+					if parts.size() > 0:
+						var kb := int(parts[0])
+						if kb > 0 and kb <= 3700000: # <= ~3.55 GB RAM (e.g. Infinix Hot 10i 2GB/3GB)
+							budget = true
+					break
+	_budget_android_cached = 1 if budget else 0
+	return budget
+
+func get_default_graphics_quality() -> String:
+	return "HIGH" if is_budget_android() else "ULTRA"
+
 func _migrate_gfx(q: String) -> String:
-	# Auto-migrate legacy saved ULTRA -> HIGH on Android (prevents old saves from triggering heavy effects!)
-	if _is_android() and q == "ULTRA":
+	var uq := q.to_upper()
+	if uq == "BALANCED":
+		uq = "MEDIUM"
+	if not (uq in ["MEDIUM", "HIGH", "ULTRA"]):
+		uq = get_default_graphics_quality()
+	# Protect budget Android (<=3.5GB RAM / PowerVR) from heavy shadow/glow FBOs even if ULTRA was saved
+	if is_budget_android() and uq == "ULTRA":
 		return "HIGH"
-	return q
+	return uq
 
 func _read_json_dict(path: String) -> Dictionary:
 	if not FileAccess.file_exists(path):
